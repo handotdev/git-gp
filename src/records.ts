@@ -41,27 +41,25 @@ export class Championship {
   cup: Cup
   latest?: Year
   best?: Race
-  available: boolean
   result = ''
   detail = ''
   private serial = 0
-  constructor(latest: Year, entry?: Entry, available = true) {
+  constructor(latest: Year, entry?: Entry) {
     this.cup = event([entry?.track ?? latest])
     if (entry && !sameYear(entry.track, latest)) this.latest = latest
     this.best = entry?.run
-    this.available = available
   }
   restore(cup: Cup) {
     this.cup = cup
     if (!this.best) return
     const run = cup.a[0]
     if (this.best.ms === run.ms) {
-      this.result = this.best.keys === run.keys ? 'World record' : 'World record tied'
+      this.result = this.best.keys === run.keys ? 'Fastest lap time' : 'Fastest lap time tied'
       this.detail = 'Verified finish'
     } else if (this.best.ms < run.ms) this.result = this.gap(run, this.best)
   }
   private gap(run: Race, best: Race) {
-    return 'World record ' + time(best.ms) + '  ·  +' + ((run.ms - best.ms) / 1000).toFixed(3) + ' s'
+    return 'Fastest lap time ' + time(best.ms) + '  ·  +' + ((run.ms - best.ms) / 1000).toFixed(3) + ' s'
   }
   async finish(r: Race) {
     const version = ++this.serial
@@ -75,34 +73,27 @@ export class Championship {
       if (!response || !sameYear(y, response.track)) throw Error('Course changed.')
       if (!this.best || this.best.ms > response.run.ms) this.best = response.run
       if (version !== this.serial) return
-      this.available = true
       if (this.best.ms === r.ms) {
         this.detail = response.won
           ? response.previous === null
-            ? 'Your ghost sets the pace'
-            : ((response.previous - r.ms) / 1000).toFixed(3) + ' s faster  ·  Ghost saved'
+            ? 'First verified lap'
+            : ((response.previous - r.ms) / 1000).toFixed(3) + ' s faster'
           : 'Equal to the millisecond'
       }
       this.result =
         response.won && this.best.ms === r.ms
-          ? response.previous === null
-            ? 'First world record'
-            : 'New world record'
+          ? 'Fastest lap time'
           : this.best.ms === r.ms
-            ? 'World record tied'
+            ? 'Fastest lap time tied'
             : this.gap(r, this.best)
     } catch {
       if (version !== this.serial) return
-      this.result = 'World record unavailable · Local finish'
+      this.result = 'Lap saved locally'
     }
   }
 }
 export async function championship(handle: string, lookup: (name: string) => Promise<Year>) {
   const [calendar, leader] = await Promise.allSettled([lookup(handle), request(handle)])
   if (calendar.status === 'rejected') throw calendar.reason
-  return new Championship(
-    calendar.value,
-    leader.status === 'fulfilled' ? leader.value : undefined,
-    leader.status === 'fulfilled',
-  )
+  return new Championship(calendar.value, leader.status === 'fulfilled' ? leader.value : undefined)
 }

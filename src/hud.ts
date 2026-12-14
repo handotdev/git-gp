@@ -727,17 +727,6 @@ export class Hud {
         const year = t.cal.data.origin === 'import' ? '365 DAYS' : '365 DAYS ON GITHUB'
         if (st.standings && !yes) {
           this.text(st.standings, W * 0.5, H * 0.807, sm ? 11 : 14, ink, 'center', mono, 600, W * 0.89)
-          this.text(
-            'Fastest run shared as an anonymous ghost',
-            W * 0.5,
-            H * 0.807 + (sm ? 17 : 21),
-            sm ? 11 : 13,
-            dim,
-            'center',
-            sans,
-            500,
-            W * 0.9,
-          )
         }
         const note = yes
           ? 'FINISH   /   ' + km
@@ -817,7 +806,7 @@ export class Hud {
                 ? 'AUTO GAS  /  TAP TO STEER'
                 : 'AUTO THROTTLE   /   TAP TO STEER'
               : (st.autogas ? 'AUTO THROTTLE' : 'W  THROTTLE') +
-                '    A D  STEER    S  BRAKE    SHIFT / SPACE  DRIFT'
+                '    A D  STEER    S  BRAKE    SHIFT  DRIFT'
       const short = W < 480
       const w = Math.min(W - 24, line.length * (short ? 7.1 : 8.36) + 24)
       const x = W * 0.5

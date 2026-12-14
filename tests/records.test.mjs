@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { HANDLING, idle } from '../src/drive.ts'
-import { id, Replay } from '../src/replay.ts'
-import { paceCar } from '../src/pace.ts'
+import { id } from '../src/replay.ts'
 import { challenge } from '../server/records.mjs'
 import { localStore, objectTag } from '../server/record-store.mjs'
 import { drive } from '../tools/challenge.mjs'
@@ -26,8 +25,6 @@ const disk = async (t) => {
 test('first finisher sets the anonymous record. New clients race that same frozen road after midnight', async (t) => {
   const { store, dir } = await disk(t)
   assert.deepEqual(await challenge('A', undefined, store), { record: null })
-  const pace = paceCar(track)
-  assert(pace.demo && new Replay(track, pace).result.finish === fast.ms)
   const record = await challenge('A', submit({ ...slow, player: 'never shared' }), store, calendar)
   assert.equal(record.won, true)
   assert.equal(record.previous, null)

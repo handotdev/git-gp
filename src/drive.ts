@@ -62,8 +62,13 @@ export const inReverse = (c: Car) => c.v < 0 || c.s <= GRID_BACK
 function rollingYaw(c: Pick<Car, 'v' | 'side' | 'slip'>) {
   return Math.atan2(c.side * clamp(c.v * 0.5, -1, 1), Math.abs(c.v) + 3) + 0.27 * c.slip
 }
-export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & { yawOffset?: number }) {
-  return rollingYaw(c) + (c.yawOffset ?? 0)
+// Collision inertia belongs to the contact. Do not keep filtering the
+// driver's next turn through the old collision's angular spring.
+export function visibleOffset(c: { yawOffset?: number; hit?: number }) {
+  return (c.yawOffset ?? 0) * (c.hit === undefined ? 1 : smooth(0, 0.38, c.hit))
+}
+export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & { yawOffset?: number; hit?: number }) {
+  return rollingYaw(c) + visibleOffset(c)
 }
 
 // Project the rotated wings and wheels onto the wall normal. A nose or
@@ -143,7 +148,7 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     p = t.at(c.s),
     classic = t.cal.data.generator === 1,
     physical = handling >= 4 && !classic,
-    heading = bodyYaw(c),
+    heading = rollingYaw(c) + c.yawOffset,
     v = c.v
   c.ticks++
   c.boost = Math.max(0, c.boost - dt)

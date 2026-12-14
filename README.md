@@ -26,12 +26,12 @@ Choose **Race demo** for a 5.31 km sprint with 23 turns. A 40-day streak lights 
 | --- | --- |
 | Accelerate, brake, steer | W S A D or arrows |
 | Reverse | Release the throttle and hold ↓ or S through a stop |
-| Drift | Hold either Shift key or Space into a bend, release when the meter turns lime |
+| Drift | Hold either Shift key into a bend, release when the meter turns lime |
 | Restart once racing, recover | R, C |
 | Pause, year map, photo mode | Esc or P, M, F |
 | Change camera, hold for rear view, switch light | V, B, N |
 
-Hold the throttle during the five red lights. The wait varies each race. All five reds switch off at once as the clock starts. Both drivers in a live room get the same signal.
+Hold the throttle during the five red lights. The wait varies each race. Restarting returns you to the grid for a fresh countdown. All five reds switch off at once as the clock starts. Both drivers in a live room get the same signal.
 
 The mirror opens automatically in reverse. To look behind while racing, hold B, the left bumper on a gamepad, or the turn sign on the screen. On the starting grid you can back up 36 m to the hatched apron.
 
@@ -43,9 +43,9 @@ Tap a day on the finish calendar to watch that section. **Race data** compares m
 
 ## Race a friend
 
-Enter a GitHub name to race its **world record**. Until the first verified finish, a labeled CPU car sets the pace. The server replays each new contender and shares the fastest anonymous ghost. The first record freezes the track, so the same race works tomorrow. If the year has changed, choose **Pause → Race latest year** for a fresh unranked drive.
+Enter a GitHub name to race its **world record**. The first driver races alone. The server replays each new contender and shares the fastest anonymous ghost. The first record freezes the track, so the same race works tomorrow. If the year has changed, choose **Pause → Race latest year** for a fresh unranked drive.
 
-Choose **Beat my time → World record link** to send a short URL that follows the current leader. The default **Beat my time** link includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
+Choose **Beat my time → Fastest lap link** to send a short URL that follows the current leader. The default **Beat my time** link includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
 
 Course labels are unverified. Anyone with a link or replay file can read its calendars and inputs. Runs are checked by simulating the inputs again. The checksum catches copying mistakes. These are friendly races with no identity or competitive integrity guarantees.
 

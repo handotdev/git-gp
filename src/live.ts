@@ -3,7 +3,7 @@ import type { Race } from './replay.ts'
 import { mix, clamp } from './calendar.ts'
 import type { Ghost } from './car.ts'
 import type { Car } from './drive.ts'
-import { HZ, GRID_BACK } from './drive.ts'
+import { HZ, GRID_BACK, visibleOffset } from './drive.ts'
 import { LIMIT, type Course } from './course.ts'
 type Callbacks = {
   seat: (id: string, seat: 'a' | 'b') => void
@@ -186,7 +186,7 @@ export class Room {
     const now = performance.now()
     if (this.closed || now - this.lastFrame < 49 || this.socket.bufferedAmount > 10000) return
     this.lastFrame = now
-    const f = [c.s, c.u, c.side, c.v, c.slip, c.turn, c.dist, (c.ticks * 1000) / HZ, c.yawOffset].map(
+    const f = [c.s, c.u, c.side, c.v, c.slip, c.turn, c.dist, (c.ticks * 1000) / HZ, visibleOffset(c)].map(
       (x) => Math.round(x * 1000) / 1000,
     )
     this.timing.record(0, f[0], f[7])

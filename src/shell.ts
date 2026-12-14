@@ -209,7 +209,7 @@ export function guide() {
     <div class="keys">
       <span>Throttle / brake</span><b>W S &nbsp; ↑ ↓</b>
       <span>Steer</span><b>A D &nbsp; ← →</b>
-      <span>Drift</span><b>Shift or Space</b>
+      <span>Drift</span><b>Shift</b>
       <span>Restart / recover</span><b>R &nbsp; C</b>
       <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
       <span>Camera / mirror / night</span><b>V &nbsp; B &nbsp; N</b>
@@ -217,7 +217,7 @@ export function guide() {
     <p>When a turn sign goes red, brake down to the speed shown. Release the throttle and hold the brake through a stop to reverse. Hold drift through a bend and release when the meter turns lime for a burst of speed.</p>
     <p class="fine">Touch uses auto-throttle. Slide between the arrows to steer and from Brake to Drift to corner. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
     <p class="fine">Hold B, the left bumper or the turn sign to look behind you. The mirror opens automatically in reverse.</p>
-    <p class="fine">Every username gets a world record. The first finish fixes its course. The fastest verified run becomes the anonymous ghost. Until then, race a computer pace car. Pause to drive a newer year unranked.</p>
+    <p class="fine">The first driver races alone and sets the fastest lap time. The quickest verified lap is shared as an anonymous ghost. Pause to drive a newer year unranked.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
     ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
@@ -275,7 +275,7 @@ export const raceTools = (touch: boolean, watching: boolean, live = false) => `<
     touch && !watching
       ? `<div class="pads">
     <div><button aria-label="Left" data-key="ArrowLeft">${icon('back')}</button><button aria-label="Right" data-key="ArrowRight">${icon('arrow')}</button></div>
-    <div><button aria-label="Drift" data-key="Space">Drift</button><button aria-label="Brake" data-key="ArrowDown">Brake</button></div>
+    <div><button aria-label="Drift" data-key="ShiftLeft">Drift</button><button aria-label="Brake" data-key="ArrowDown">Brake</button></div>
     </div>`
       : ''
   }</div>`

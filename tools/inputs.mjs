@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { pilot } from '../src/drive.ts'
-import { Replay, pack, keys } from '../src/replay.ts'
+import { Replay, pack, keys, code } from '../src/replay.ts'
 
 const b = await browser(),
   root = process.env.OUT || '.work/inputs'
@@ -64,6 +64,15 @@ async function ready(width, height, touch = false, reduced = false) {
   }
   return { p, shot, step, car, click, goto, report }
 }
+async function restartLights(p, step) {
+  const count = await p.evaluate(() => gp.gridTicks)
+  assert(count >= 450 && count <= 675)
+  const before = await step(count - 1)
+  assert.equal(before.ticks, 0)
+  assert.deepEqual(await p.evaluate(() => Array.from(gp.world.signal)), [1, 1, 1, 1, 1])
+  await step(1)
+  assert.deepEqual(await p.evaluate(() => Array.from(gp.world.signal)), [0, 0, 0, 0, 0])
+}
 async function keyboard() {
   const { p, shot, step, car, click, goto, report } = await ready(1440, 900)
   const kb = p.keyboard
@@ -104,6 +113,7 @@ async function keyboard() {
   await shot('rail')
   await kb.up('d')
   await kb.press('r')
+  await restartLights(p, step)
   c = await step(60)
   assert(c.ticks === 60 && c.v > 3 && c.hits === 0)
   await kb.up('w')
@@ -112,6 +122,7 @@ async function keyboard() {
   const straight = await report('throttle')
   await kb.up('ArrowUp')
   await click('rematch')
+  await restartLights(p, step)
   await kb.down('w')
   let turn = 0,
     braking = false,
@@ -119,6 +130,7 @@ async function keyboard() {
     changes = 0
   c = await car()
   const key = (t) => (t === 1 ? 'd' : 'a')
+  const edges = []
   const snapshots = [90, 736, 1130, 1870, 2300, 3085, 3990, 4690]
   while (!c.finish && c.ticks < 13000) {
     const k = pilot(c, t)
@@ -132,21 +144,23 @@ async function keyboard() {
     }
     if (next !== turn) {
       if (turn) await kb.up(key(turn))
-      if (!next) await kb.up('Space')
+      if (!next) await kb.up('ShiftLeft')
       if (next) {
         await kb.down(key(next))
-        if (!turn) await kb.down('Space')
+        if (!turn) await kb.down('ShiftLeft')
       }
       turn = next
       changes++
     }
+    for (let i = 0; i < 6; i++)
+      edges.push(code({ gas: true, brake: braking, turn, drift: !!turn, reset: false }))
     c = await step(6)
     if (c.s > snapshots[0]) await shot('control-' + snapshots.shift())
   }
   assert(c.finish)
   if (braking) await kb.up('s')
   await kb.up('w')
-  await kb.up('Space')
+  await kb.up('ShiftLeft')
   if (turn) await kb.up(key(turn))
   await step(488)
   await shot('keyboard')
@@ -163,9 +177,10 @@ async function keyboard() {
   )
   // Feed the same throttle and steering changes back through real key
   // events. The whole recording must match, including every boost release.
-  const tape = Buffer.from(reference.keys, 'base64url')
+  const tape = edges.slice(0, Buffer.from(reference.keys, 'base64url').length)
   for (const binding of ['ShiftLeft', 'ShiftRight', 'overlap']) {
     await click('rematch')
+    await restartLights(p, step)
     let held = new Set(),
       swaps = 0
     for (let i = 0; i < tape.length;) {
@@ -176,13 +191,13 @@ async function keyboard() {
       if (input.gas) wanted.add('w')
       if (input.brake) wanted.add('s')
       if (input.turn) wanted.add(key(input.turn))
-      const primary = binding === 'overlap' ? (swaps % 2 ? 'ShiftRight' : 'Space') : binding
+      const primary = binding === 'overlap' ? (swaps % 2 ? 'ShiftRight' : 'ShiftLeft') : binding
       if (input.drift) wanted.add(primary)
       for (const v of wanted) if (!held.has(v)) await kb.down(v)
       for (const v of held) if (!wanted.has(v)) await kb.up(v)
       held = wanted
       if (binding === 'overlap' && input.drift && end - i >= 8) {
-        const second = primary === 'Space' ? 'ShiftLeft' : 'Space'
+        const second = primary === 'ShiftLeft' ? 'ShiftRight' : 'ShiftLeft'
         const half = Math.floor((end - i) / 2)
         await step(half)
         await kb.down(second)
@@ -212,6 +227,27 @@ async function keyboard() {
       'handoffs',
     )
   }
+  await click('rematch')
+  await restartLights(p, step)
+  await kb.down('w')
+  await step(345)
+  await kb.down('Space')
+  await kb.down('d')
+  const tap = await step(1)
+  assert(tap.turn > 0 && tap.turn < 0.035)
+  const space = await step(28)
+  assert.equal(space.slip, 0)
+  await kb.down('ShiftRight')
+  const shift = await step(13)
+  assert(shift.slip > 0)
+  console.log(
+    'Progressive steering and Shift-only drift OK. First step',
+    tap.turn,
+    'Space slip',
+    space.slip,
+    'Shift slip',
+    shift.slip,
+  )
   await p.close()
 }
 async function phone() {
@@ -228,7 +264,7 @@ async function phone() {
   await connection.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await step(0)
   assert(!(await p.evaluate(() => gp.world.rearView)))
-  const ids = ['ArrowLeft', 'ArrowRight', 'Space', 'ArrowDown']
+  const ids = ['ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ArrowDown']
   const positions = {}
   for (const [id, k] of ids.entries()) {
     const rect = await p.locator('[data-key="' + k + '"]').boundingBox()
@@ -276,7 +312,7 @@ async function phone() {
     down = keys
     await verify(keys)
   }
-  await hold('ArrowLeft', 'Space')
+  await hold('ArrowLeft', 'ShiftLeft')
   await hold('ArrowRight', 'ArrowDown')
   await hold('ArrowDown')
   const slowed = await step(80)
@@ -284,6 +320,7 @@ async function phone() {
   await hold()
   await click('pause')
   await click('rematch')
+  await restartLights(p, step)
   c = await car()
   let turn = 0,
     braking = false
@@ -296,7 +333,7 @@ async function phone() {
       // simultaneously while also steering.
       const buttons = next ? [next === 1 ? 'ArrowRight' : 'ArrowLeft'] : []
       if (k.brake) buttons.push('ArrowDown')
-      else if (next) buttons.push('Space')
+      else if (next) buttons.push('ShiftLeft')
       await hold(...buttons)
       braking = k.brake
       turn = next

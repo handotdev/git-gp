@@ -7,8 +7,8 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 | 5.31 km demo | Finish | Rail hits | Boosts |
 | --- | ---: | ---: | ---: |
 | Accelerator held, no steering | 1:45.864 | 16 | 0 |
-| Keyboard, fixed input schedule | 1:14.749 | 0 | 23 |
-| Two thumbs, auto-throttle | 1:14.907 | 0 | 23 |
+| Keyboard, fixed input schedule | 1:14.733 | 0 | 23 |
+| Two thumbs, auto-throttle | 1:15.113 | 0 | 23 |
 | Keyboard, real-time capture | 1:14.709 | 0 | 23 |
 | Keyboard, two reversals in real time | 1:27.515 | 0 | 22 |
 
@@ -17,11 +17,11 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 - A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,021,666 packets. Eight-second stops stayed still on banked roads. It compared 1,006,339 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.
 - Practice preserved the recorded time at both course boundaries, the bridge and every demo corner. Six screen sizes covered retry, recovery, rematch and return to the original results.
 
-- Both Shift keys and Space produced identical runs. At 62 m/s and 0.5 m/s lateral speed a glance retained 61.59 m/s. A 32 m/s lateral impact retained 27.18 m/s. The chassis moved less than one degree on the contact tick. At a sharper angle the same drift input changed heading by 32.10° on contact under v3 and 0.20° under v4. The old 1:44.859 rail replay still verified.
+- Left and right Shift produced identical 8,968-tick runs. Space produced no drift. A full-speed tap starts at one seventh of the old steering impulse, reaching the same full input after seven ticks. Keyboard, touch and gamepad restarts waited on a fresh five-light countdown. At 62 m/s and 0.5 m/s lateral speed a glance retained 61.59 m/s. A 32 m/s lateral impact retained 27.18 m/s. The chassis moved less than one degree on the contact tick. At a sharper angle the same drift input changed heading by 32.10° on contact under v3 and 0.20° under v4. The old 1:44.859 rail replay still verified.
 
 ## World records
 
-- Six independent Chrome sessions used a disposable local server. The first registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short record link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
+- Six independent Chrome sessions used a disposable local server. The first raced alone with no ghost or target and registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short fastest-lap link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
 - Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The anonymous service verifies reproducible inputs. Automated controls are possible.
 
 - Production rejected a time changed by one millisecond. A private, isolated Blob test found a weak ETag on compressed reads. After normalizing it to the quoted object version, the fastest of four simultaneous and sequential drives survived. A stale overwrite failed. The temporary key was removed.
@@ -32,7 +32,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 - Two independent browsers exchanged Home & Away links, reloaded, advanced one clock by 53 days, returned the combined result and rematched. Scores were 2:28.771 and 2:28.756. The last lead change was at 5,157 m in Away turn 22 on December 9.
 - Live drivers shared a start signal, exchanged reverse positions and agreed on both finishes. The hosted two-leg test ran through Vercel using real clocks. Both browsers reported 3:32.402 and 3:28.810. Disconnects before launch, during both legs, while waiting and between legs led to the asynchronous path. [Live room limits](docs/hosting.md#deploy) still apply.
 - Public GitHub lookups covered dense, sparse and empty histories. During a UTC rollover the range advanced one day. The overlapping 364 days matched. A separate GitHub CLI GraphQL check agreed on dense and empty cases. The application GraphQL transport and errors used fixtures. Production uses public profiles without a token.
-- A clean source archive launched with `npm start`. Checks cover image and replay assets, video seeking, imports and size limits, failed lookups, unavailable storage, missing WebGL and 36 course changes. Geometry, texture and shader counts stayed flat across those changes.
+- A clean source archive launched with `npm start`. A local championship using a live GitHub profile accepted a full keyboard race and returned the faster ghost to a separate mobile session. Checks cover image and replay assets, video seeking, imports and size limits, failed lookups, unavailable storage, missing WebGL and 36 course changes. Geometry, texture and shader counts stayed flat across those changes.
 
 ## Rendering
 

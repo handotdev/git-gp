@@ -1,6 +1,7 @@
 import { circuitName, fileStem } from './labels.ts'
+import { steeringStep } from './steering.ts'
 import { gridPhase, GO } from './grid.ts'
-import { pace, paceCar } from './pace.ts'
+import { pace } from './pace.ts'
 import { championship, type Championship } from './records.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
@@ -85,7 +86,6 @@ function startGame() {
     'KeyD',
     'KeyW',
     'KeyB',
-    'Space',
     'ShiftLeft',
     'ShiftRight',
   ])
@@ -134,7 +134,7 @@ function startGame() {
     historyRun: Replay | undefined
   let watching: Race | undefined, atlas: AtlasView | undefined
   let trialTarget: string | undefined
-  let league: Championship | undefined, rankedGhost: 'World' | 'CPU' | undefined
+  let league: Championship | undefined, rankedGhost: 'Fastest lap time' | undefined
   const series = () => (league?.cup === cup ? league : undefined)
   let review: Review | undefined,
     onboard = false,
@@ -394,7 +394,9 @@ function startGame() {
     dirty = true
     sync()
   }
+  let steering = 0
   function remap() {
+    steering = 0
     inputs.clear()
     touches.clear()
     const buttons = ui.querySelectorAll('.held')
@@ -413,7 +415,9 @@ function startGame() {
     clock = performance.now()
     if (manual) render()
   }
-  function play(instant = false, watch?: Race, lead?: Lead) {
+  function play(fromGrid = false, watch?: Race, lead?: Lead) {
+    // Only seeking a recorded race can bypass the live start signal.
+    const instant = fromGrid && !!watch
     practice = undefined
     document.body.style.cursor = ''
     watching = watch
@@ -428,12 +432,12 @@ function startGame() {
     restoreKeys()
     if (pref.sound) startAudio()
     setTrack(cup.tracks[leg])
-    if (!instant && !primed) {
+    if (!fromGrid && !primed) {
       prime()
       // Restore the real grid before any animated elements can appear.
       if (primed) world.frame(start(), -1)
     }
-    if (view === 'home' && !pref.motion && !instant && !manual) {
+    if (view === 'home' && !pref.motion && !fromGrid && !manual) {
       const shift = screen.getBoundingClientRect().top
       for (const el of [screen, $('hud')])
         el.animate([{ transform: 'translateY(' + shift + 'px)' }, { transform: 'translateY(0px)' }], {
@@ -444,7 +448,7 @@ function startGame() {
     view = watch ? 'watch' : 'race'
     paused = false
     gridDuration = room?.gridDuration ?? 9.3 + Math.random() * 1.8
-    gridTime = instant ? gridDuration : pref.motion ? 5.5 : 0
+    gridTime = instant ? gridDuration : fromGrid || pref.motion ? 5.5 : 0
     intro = gridPhase(gridTime, gridDuration)
     outro = 0
     acc = 0
@@ -455,19 +459,15 @@ function startGame() {
     if (!watch) isBest = false
     driver = new Recorder(track)
     const ranked = !watch && !room ? series() : undefined
-    const personalPace =
-      !watch && !room && !ranked && cup.tracks.length === 1 && track.cal.data.origin === 'github'
-    const ghost = ranked
-      ? (ranked.best ?? paceCar(track))
-      : cup[slot === 'a' ? 'b' : 'a'][leg] ||
-        (!watch ? (best() ?? (personalPace ? paceCar(track) : undefined)) : undefined)
-    rankedGhost = ghost?.demo ? 'CPU' : ranked && ghost ? 'World' : undefined
-    trialTarget =
-      ranked && ghost
-        ? (ghost.demo ? 'PACE ' : 'WORLD ') + time(ghost.ms)
-        : !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
-          ? pace(track, ghost?.ms).target
-          : undefined
+    const ghost = ranked ? ranked.best : cup[slot === 'a' ? 'b' : 'a'][leg] || (!watch ? best() : undefined)
+    rankedGhost = ranked && ghost ? 'Fastest lap time' : undefined
+    trialTarget = ranked
+      ? ghost
+        ? 'FASTEST LAP TIME  ' + time(ghost.ms)
+        : undefined
+      : !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
+        ? pace(track, ghost?.ms).target
+        : undefined
     target = !room && ghost && ghost !== watch ? new Replay(track, ghost) : undefined
     historyRun = watch ? new Replay(track, watch) : undefined
     display(raceTools(touch, !!watch, !!room))
@@ -693,11 +693,12 @@ function startGame() {
     return { gas, brake }
   }
   function controls() {
-    const turn = +(has('ArrowRight') || has('KeyD')) - +(has('KeyA') || has('ArrowLeft'))
+    const demand = +(has('ArrowRight') || has('KeyD')) - +(has('KeyA') || has('ArrowLeft'))
     return {
-      turn: turn || pad.controls.turn,
+      turn:
+        demand || steering ? (steering = steeringStep(steering, demand, driver.car.v)) : pad.controls.turn,
       ...pedals(),
-      drift: has('Space') || inputs.has('ShiftLeft') || inputs.has('ShiftRight') || pad.controls.drift,
+      drift: has('ShiftLeft') || has('ShiftRight') || pad.controls.drift,
       reset: inputs.delete('KeyC'),
     }
   }
@@ -831,14 +832,12 @@ function startGame() {
             ? 'CPU'
             : rival
               ? 'Rival'
-              : (rankedGhost ?? 'Best'),
+              : rankedGhost
+                ? 'Gap'
+                : 'Best',
       standings:
-        series() && view === 'race' && target && !practice && !watching && !capture
-          ? rankedGhost === 'World'
-            ? 'WORLD RECORD  ' + time(target!.result.finish)
-            : series()!.available
-              ? 'SET THE FIRST WORLD RECORD'
-              : 'WORLD RECORD OFFLINE'
+        rankedGhost && view === 'race' && target && !practice && !watching && !capture
+          ? trialTarget
           : undefined,
       badge: cup.tracks.length === 2 ? (leg ? 'AWAY  /  2' : 'HOME  /  1') : trialTarget,
       history: historyRun,
@@ -996,7 +995,7 @@ function startGame() {
   }
   function inviteText(world: boolean) {
     return world
-      ? 'Race the world record on @' + track.cal.data.handle + '’s GitHub circuit.'
+      ? 'Beat the fastest lap time on @' + track.cal.data.handle + '’s GitHub circuit.'
       : caption(challenge(), track)
   }
   function share(world = false) {
@@ -1011,7 +1010,7 @@ function startGame() {
       return
     }
     const text = world
-      ? 'World record'
+      ? 'Fastest lap time'
       : cup.tracks.length === 1
         ? 'Beat my time'
         : cup.b.length === 2
@@ -1021,10 +1020,10 @@ function startGame() {
     const mode = ranked?.best
       ? world
         ? button('share', 'Share my run', 'repeat')
-        : button('worldLink', 'World record link', 'trophy')
+        : button('worldLink', 'Fastest lap link', 'trophy')
       : ''
     const info = world
-      ? 'This short link always loads the fastest verified ghost, even when someone breaks the record.'
+      ? 'This link always opens the fastest verified lap on this track.'
       : 'This link includes the calendar' +
         (cup.tracks.length === 2 ? 's' : '') +
         ' and recorded inputs. Send the .gp file if a message cuts the link short.'
@@ -1766,7 +1765,7 @@ function startGame() {
       dirty = true
     } else if (e.code === 'KeyR' && !room && intro === GO) action('rematch').catch(safe)
     else if (e.code === 'Enter' && outro && !room) outro = 3.4
-    else inputs.add(e.code)
+    else if (e.code !== 'Space') inputs.add(e.code)
   })
   // Recovery is a latched action. A quick tap can begin and end between
   // animation frames. The next simulation tick consumes it exactly once.
