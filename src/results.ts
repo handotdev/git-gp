@@ -28,14 +28,7 @@ const share = (first = false) => button('share', 'Share', 'link', first ? 'prima
 const controls = (buttons: string, below = '') =>
   `<div class="finish-controls"><div>${buttons}</div>${below}</div>`
 
-export function results(
-  cup: Cup,
-  leg: number,
-  slot: 'a' | 'b',
-  isBest: boolean,
-  latest = false,
-  ranked = false,
-) {
+export function results(cup: Cup, leg: number, slot: 'a' | 'b', isBest: boolean, ranked = false) {
   const own = cup[slot][leg]
   const other = cup[slot === 'a' ? 'b' : 'a'][leg]
   const pair = cup.tracks.length === 2
@@ -72,7 +65,6 @@ export function results(
     item('reel', 'Make clip') +
     item('file', 'Save replay') +
     '<hr>' +
-    (latest ? item('latest', 'Latest year') : '') +
     item('options', 'Settings')
   return `<div class="page finish">
     <main>
@@ -82,7 +74,7 @@ export function results(
       ${
         ranked
           ? `<div class="finish-controls claim" hidden>
-        <p>Sign in with GitHub to claim your lap record.</p>
+        <p>Sign in with GitHub to claim today's record.</p>
         <div>${button('signIn', 'Claim record', undefined, 'primary')}${button('decline', 'Not now', undefined, 'secondary')}</div>
       </div>`
           : ''

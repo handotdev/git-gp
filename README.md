@@ -45,9 +45,11 @@ Tap a day on the finish calendar to watch that section. **Race data** compares m
 
 ## Race a friend
 
-The first driver on a GitHub track races alone. A first or faster lap earns the **New record** badge. Choose **Claim record** and sign in with GitHub to publish your username, time and verified ghost on the track. Choose **Not now** to keep the run local. You can still choose **Publish record** from the results menu. [OAuth setup](docs/hosting.md#world-records) is required to publish from a self-hosted installation.
+Each GitHub username gets a fresh track and an open record at **midnight UTC**. The route uses the last 365 completed days of activity. Each new date changes how the road winds around the blocks, even on a quiet week.
 
-The first published record freezes the track, so tomorrow’s drivers race the same road. For an unranked run on a newer calendar, choose **Pause → Race tools → Race latest year**.
+You race alone until someone claims **Today's record**. A first or faster lap earns the **New record** badge. Choose **Claim record** and sign in with GitHub to publish your username, time and verified ghost. Everyone races the same course for the rest of that UTC day. A faster claim replaces the ghost. A tie keeps the first winner.
+
+Choose **Not now** to keep the run local. You can still choose **Publish record** from the results menu before midnight UTC. If the day ends while you drive or sign in, you keep the lap locally. **Race again** loads the new track. [OAuth setup](docs/hosting.md#world-records) is required to publish from a self-hosted installation.
 
 - **Share → Share link** copies the short track URL for a solo GitHub race. Friends follow the current record there. For Home & Away, imports and the demo, the same button copies a self-contained challenge. Use **Save replay** to keep the exact recording.
 - **Home & Away** scores both years by combined time. Exchange links after each player completes both legs. **Live room** starts both cars together and switches to challenge links on disconnect.

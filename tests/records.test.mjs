@@ -3,17 +3,25 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { demo } from '../src/calendar.ts'
-import { course } from '../src/course.ts'
+import { DAY, demo, iso, lastYear, raceDay } from '../src/calendar.ts'
+import { course, dailyTrack } from '../src/course.ts'
 import { HANDLING, idle } from '../src/drive.ts'
 import { id, Replay, unpack } from '../src/replay.ts'
-import { challenge, makeRecordAPI } from '../server/records.mjs'
+import { challenge as race, makeRecordAPI } from '../server/records.mjs'
 import { githubOAuth } from '../server/github.mjs'
 import { localStore, objectTag } from '../server/record-store.mjs'
 import { drive } from '../tools/challenge.mjs'
 
-const calendar = (handle) => ({ ...demo(), origin: 'github', handle })
-const track = course(calendar('a'))
+const now = Date.parse('2026-12-14T23:59:59.999Z')
+const calendar = (handle, options) => ({
+  ...demo(),
+  origin: 'github',
+  handle,
+  start: lastYear(options?.now ?? now),
+})
+const challenge = (handle, body, store, lookup = calendar, driver, when = now) =>
+  race(handle, body, store, lookup, driver, when)
+const track = course(dailyTrack(calendar('a')))
 const slow = drive(track, 0, (c, input) => (c.ticks < 50 ? idle() : input))
 const fast = drive(track)
 const submit = (run) => ({ course: id(track.cal.data), run })
@@ -23,7 +31,7 @@ const disk = async (t) => {
   return { store: localStore(dir), dir }
 }
 
-test('first verified driver sets a named record. New clients race that same frozen road after midnight', async (t) => {
+test('a verified record keeps its track for that UTC day, even if GitHub backfills contributions', async (t) => {
   const { store, dir } = await disk(t)
   assert.deepEqual(await challenge('A', undefined, store), { record: null })
   await assert.rejects(challenge('a', { ...submit(slow), driver: 'fake' }, store, calendar), {
@@ -37,12 +45,13 @@ test('first verified driver sets a named record. New clients race that same froz
   assert.deepEqual(record.record.run, slow)
   const fresh = localStore(dir)
   assert.deepEqual((await challenge('a', undefined, fresh)).record, record.record)
-  const changed = () => ({ ...calendar('a'), start: '2030-02-01' })
+  const changed = () => ({ ...calendar('a'), counts: demo(1).counts })
   const improved = await challenge('a', submit(fast), fresh, changed, 'Two')
   assert.equal(improved.record.driver, 'Two')
   assert.equal(improved.won, true)
   assert.equal(improved.previous, slow.ms)
   assert.equal(improved.record.track.start, calendar('a').start)
+  assert.deepEqual(improved.record.track.counts, calendar('a').counts)
   for (const r of [fast, slow]) {
     const res = await challenge('A', submit(r), store, changed, 'Other')
     assert.equal(res.record.driver, 'Two')
@@ -54,7 +63,34 @@ test('first verified driver sets a named record. New clients race that same froz
   assert.deepEqual((await challenge('a', undefined, store)).record.run, fast)
 })
 
-test('v4 records keep their driver, road and storage key until beaten under current handling', async (t) => {
+test('midnight starts a clean track and standings without erasing the prior day', async (t) => {
+  const { store, dir } = await disk(t)
+  const yesterday = await challenge('a', submit(fast), store, calendar, 'Night')
+  const midnight = now + 1
+  const fresh = localStore(dir)
+  const next = (body, driver) => challenge('A', body, fresh, calendar, driver, midnight)
+  assert.equal((await next()).record, null)
+  await assert.rejects(next(submit(fast), 'Late'), { status: 409 })
+  assert.equal((await next()).record, null)
+  const y = dailyTrack(calendar('a', { now: midnight }))
+  assert.equal(raceDay(y), '2026-12-15')
+  const today = course(y)
+  const run = drive(today, 0, (c, input) => (c.ticks < 2400 ? idle() : input))
+  assert(run.ms > fast.ms)
+  const winner = await next({ course: id(y), run }, 'Morning')
+  assert.equal(winner.won, true)
+  assert.equal(winner.previous, null)
+  assert.equal((await next()).record.driver, 'Morning')
+  await assert.rejects(next(submit(fast), 'Late'), { status: 409 })
+  assert.deepEqual((await challenge('a', undefined, fresh)).record, yesterday.record)
+  assert.deepEqual(
+    (await challenge('a', undefined, fresh, calendar, undefined, now + DAY)).record,
+    winner.record,
+  )
+  assert.equal((await challenge('a', undefined, fresh, calendar, undefined, midnight + DAY)).record, null)
+})
+
+test('rollout honors a same-day legacy winner on the original road, then retires it', async (t) => {
   const { store } = await disk(t)
   const old = await readFile(new URL('fixtures/reverse-v4.gp', import.meta.url), 'utf8')
   const run = unpack(old).a[0]
@@ -63,12 +99,23 @@ test('v4 records keep their driver, road and storage key until beaten under curr
   assert(store.write(path, entry))
   const current = (await challenge('a', undefined, store)).record
   assert.deepEqual(current, entry)
-  assert.equal(new Replay(track, current.run).result.finish, run.ms)
-  const updated = await challenge('a', submit(fast), store, () => assert.fail('changed road'), 'Next')
+  const original = course(entry.track)
+  assert.equal(new Replay(original, current.run).result.finish, run.ms)
+  const updated = await challenge(
+    'a',
+    { course: id(entry.track), run: drive(original) },
+    store,
+    () => assert.fail('changed road'),
+    'Next',
+  )
   assert.equal(updated.previous, run.ms)
   assert.equal(updated.won, true)
-  assert.equal(store.read(path).value.driver, 'Next')
-  assert.equal(store.read(path).value.run.handling, HANDLING)
+  assert.deepEqual(store.read(path).value, entry)
+  assert.equal((await challenge('a', undefined, store)).record.driver, 'Next')
+  assert.equal(updated.record.run.handling, HANDLING)
+  assert.equal((await challenge('a', undefined, store, calendar, undefined, now + 1)).record, null)
+  assert(store.write('gp-2-h4-b.json', { ...entry, track: calendar('b', { now: now - DAY }) }))
+  assert.equal((await challenge('b', undefined, store)).record, null)
 })
 
 test('different simultaneous challengers cannot overwrite the quicker verified run', async (t) => {
@@ -143,7 +190,8 @@ test('OAuth identity comes only from GitHub. No client name or login proof persi
     assert.equal(options.headers.Authorization, 'Bearer example-only')
     return Response.json({ id: 42, login: 'RaceDriver', email: 'unused@example.test' })
   })
-  const api = makeRecordAPI(store, calendar, auth)
+  let clock = now
+  const api = makeRecordAPI(store, calendar, auth, () => clock)
   const call = async (body, site = origin) => {
     let response
     const res = {
@@ -164,8 +212,8 @@ test('OAuth identity comes only from GitHub. No client name or login proof persi
     )
     return response
   }
-  assert.deepEqual((await call()).data, { record: null, clientId: 'local-app' })
-  const lap = { ...submit(fast), driver: 'fake', proof }
+  assert.deepEqual((await call()).data, { day: iso(now), record: null, clientId: 'local-app' })
+  const lap = { ...submit(fast), day: iso(now), driver: 'fake', proof }
   assert.equal((await call({ ...lap, proof: null })).code, 401)
   assert.equal((await call(lap, 'https://other.example')).code, 403)
   assert.deepEqual(calls, [])
@@ -178,7 +226,13 @@ test('OAuth identity comes only from GitHub. No client name or login proof persi
   assert.deepEqual(saved.data.record, posted.data.record)
   assert.equal(calls.length, 3)
   const key = Object.keys(saved.data).sort()
-  assert.deepEqual(key, ['clientId', 'record'])
+  assert.deepEqual(key, ['clientId', 'day', 'record'])
+  clock++
+  assert.equal((await call(lap)).code, 409)
+  assert.equal(calls.length, 3, 'A stale submission must not redeem the OAuth code')
+  assert.deepEqual((await call()).data, { day: iso(clock), record: null, clientId: 'local-app' })
+  assert.equal((await call({ ...lap, day: iso(clock) })).code, 409)
+  assert.equal((await call()).data.record, null)
 })
 
 test('old anonymous records remain playable until an authenticated driver beats them', async () => {

@@ -176,13 +176,19 @@ test('missing, limits, outages and incomplete calendars never become empty cours
     (e) => e.code === 503 && !e.message.includes('secret'),
   )
 })
-test('cache coalesces duplicates but never exposes a credential', async () => {
+test('cache coalesces duplicates and never caches a slow lookup beyond midnight UTC', async (t) => {
   const prev = global.fetch,
     access = process.env.GP_PUBLIC_TOKEN
+  let clock = Date.parse('2028-03-01T23:59:56Z')
+  t.mock.method(Date, 'now', () => clock)
+  let delay = 0
+  let policy
+  let first
   let n = 0
   try {
     global.fetch = async (url, o) => {
       n++
+      clock += delay
       const day = Date.parse(JSON.parse(o.body).variables.start)
       const contributionDays = all.map((c, i) => ({ ...c, date: iso(day + i * DAY) }))
       return Response.json({
@@ -192,18 +198,21 @@ test('cache coalesces duplicates but never exposes a credential', async () => {
       })
     }
     process.env.GP_PUBLIC_TOKEN = 'test-placeholder'
-    const run = () =>
+    const run = (user = 'TEST') =>
       calendarAPI(
         {
-          url: '/api/calendar?user=TEST',
+          url: '/api/calendar?user=' + user,
           method: 'GET',
           headers: {},
           socket: { remoteAddress: 'fixture' },
         },
         {
-          setHeader() {},
+          setHeader(name, value) {
+            if (name === 'Cache-Control') policy = value
+          },
           end(text) {
             assert.equal(JSON.parse(text).counts.length, 365)
+            first = JSON.parse(text).start
             assert.ok(!text.includes('placeholder'))
           },
         },
@@ -211,6 +220,19 @@ test('cache coalesces duplicates but never exposes a credential', async () => {
     await Promise.all([run(), run()])
     await run()
     assert.equal(n, 1)
+    assert.match(policy, /s-maxage=4$/)
+    clock += 3500
+    await run()
+    assert.equal(policy, 'no-store')
+    const previous = first
+    delay = 1000
+    await run('MIDNIGHT')
+    assert.equal(first, previous)
+    assert.equal(policy, 'no-store')
+    await run('MIDNIGHT')
+    assert.notEqual(first, previous)
+    assert.match(policy, /s-maxage=1200$/)
+    assert.equal(n, 3)
   } finally {
     global.fetch = prev
     if (access === undefined) delete process.env.GP_PUBLIC_TOKEN

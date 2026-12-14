@@ -1,6 +1,8 @@
 export const DAY = 86400000
 export const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 export const lastYear = (time = Date.now()) => iso(time - 365 * DAY)
+// The first day outside the 365 completed UTC days is the race date.
+export const raceDay = (y: Year) => iso(Date.parse(y.start) + 365 * DAY)
 export const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 export const weekDays = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
@@ -20,9 +22,9 @@ export const rnd = (n: number) => {
 }
 export const palette = ['#e2e5dc', '#a1e598', '#4dcd74', '#14a65d', '#006c45']
 export type Year = {
-  // Set only when decoding a frozen legacy challenge. A JSON import
-  // always gets the current generator, even if its author set this field.
-  generator?: 1
+  // Only ranked play and the replay codec select a special generator.
+  // Imports and the original block courses use version 2 by default.
+  generator?: 1 | 3
   handle: string
   start: string
   counts: number[]

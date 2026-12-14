@@ -11,13 +11,14 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 import { makeRecordAPI } from '../server/records.mjs'
 import { localStore } from '../server/record-store.mjs'
-import { demo } from '../src/calendar.ts'
+import { DAY, demo, lastYear, raceDay } from '../src/calendar.ts'
 import { time } from '../src/drive.ts'
 
 if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname))
   throw Error('Run against local npm run dev only.')
 const dir = await mkdtemp(join(tmpdir(), 'gp-world-'))
 let current = { ...demo(), origin: 'github', handle: 'pilot' }
+let clock = Date.parse(raceDay(current)) + DAY / 2
 const codes = new Map()
 let authorizing = 'FirstRacer'
 const server = createServer((req, res) => api(req, res)).listen(0, '127.0.0.1')
@@ -34,7 +35,12 @@ const oauth = githubOAuth({ origin, clientId: 'gitgp-test', secret: 'test-only' 
   assert.equal(url, 'https://api.github.com/user')
   return Response.json({ login: authorizing, id: 12 })
 })
-const api = makeRecordAPI(localStore(dir), async (handle) => ({ ...current, handle }), oauth)
+const api = makeRecordAPI(
+  localStore(dir),
+  async (handle) => ({ ...current, handle }),
+  oauth,
+  () => clock,
+)
 const b = await browser(),
   errors = []
 const root = process.env.OUT || '.work/records-check'
@@ -50,7 +56,11 @@ async function open(user, phone = false, offline = false, direct = false) {
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/api/calendar?*', (r) =>
     r.fulfill({
-      json: { ...current, handle: new URL(r.request().url()).searchParams.get('user').toLowerCase() },
+      json: {
+        ...current,
+        ...(offline ? { start: lastYear() } : {}),
+        handle: new URL(r.request().url()).searchParams.get('user').toLowerCase(),
+      },
     }),
   )
   await p.route('**/api/record?*', async (r) => {
@@ -62,7 +72,11 @@ async function open(user, phone = false, offline = false, direct = false) {
       body: req.postData() || undefined,
       headers: { origin, 'Content-Type': 'application/json' },
     })
-    await r.fulfill({ status: response.status, json: await response.json() })
+    await r.fulfill({
+      status: response.status,
+      headers: { Date: new Date(clock).toUTCString() },
+      json: await response.json(),
+    })
   })
   await p.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -153,7 +167,7 @@ try {
   assert.equal(one.status, 'New record')
   assert.equal(await first.p.innerText('.record-badge'), 'New record')
   assert(await first.p.locator('.record-badge .icon').isVisible())
-  assert.equal(await first.p.innerText('.claim p'), 'Sign in with GitHub to claim your lap record.')
+  assert.equal(await first.p.innerText('.claim p'), "Sign in with GitHub to claim today's record.")
   assert.equal(posts, 0)
   await first.snap('offer')
   assert.match(one.copy, /@pilot/)
@@ -174,6 +188,7 @@ try {
   assert.equal((await first.state()).status, 'New record')
   assert.equal(await first.p.innerText('.record-badge'), 'New record')
   assert.match(await first.p.innerText('.lap'), /@FirstRacer/)
+  assert.match(await first.p.innerText('.lap'), /Today's record/)
   await first.snap('first')
   await first.p.click('[data-do=rematch]')
   assert.equal((await first.state()).ghost, '@FirstRacer')
@@ -224,6 +239,7 @@ try {
   await second.p.reload()
   await second.p.waitForFunction(() => window.gp?.view === 'podium')
   assert.equal((await second.state()).record, two.finish)
+  assert.equal(await second.p.innerText('.lap-status'), "Today's record")
   assert.equal(await second.p.locator('.record-badge').count(), 0)
   assert.equal(posts, 2)
   await second.p.click('[data-do=share]')
@@ -234,7 +250,8 @@ try {
   await second.snap('share')
   assert.equal(await second.p.evaluate(() => window.copy), world)
   await second.p.close()
-  current = { ...current, start: '2026-01-01' }
+  // Later same-day GitHub edits must not move the track under a ghost.
+  current = { ...current, counts: demo(1).counts }
   const fourth = await open('pilot')
   await fourth.p.evaluate(() => {
     gp.advance(gp.gridTicks)
@@ -272,6 +289,7 @@ try {
   const slower = await fourth.drive(0)
   assert.equal(slower.finish - two.finish, 175)
   assert(slower.copy.includes('+0.175 s'))
+  assert(slower.copy.includes("Today's record"))
   assert.equal(slower.record, two.finish)
   assert.equal(await fourth.p.locator('.record-badge').count(), 0)
   await fourth.snap('behind')
@@ -282,7 +300,7 @@ try {
   await fourth.p.close()
   const third = await open('pilot', true)
   const info = await third.state()
-  assert.equal(info.latest, current.start)
+  assert.equal(info.start, current.start)
   assert.equal(info.time, two.finish)
   assert.equal(info.ghost, '@FastPilot')
   await third.p.evaluate(() => gp.advance(105))
@@ -322,13 +340,50 @@ try {
   await third.p.waitForSelector('.share-print img:visible')
   await third.snap('portrait-share')
   await third.p.click('article [data-do=close]')
-  await third.p.click('.finish .toggle')
-  await third.p.click('[data-do=latest]')
-  await third.p.waitForFunction(() => gp.track.cal.data.start === '2026-01-01')
+  assert.equal(await third.p.locator('[data-do=latest]').count(), 0)
+  const late = await open('pilot')
+  const originalRoad = await late.p.evaluate(() => gp.track.knots.map((k) => k.z))
+  clock += DAY
+  current = { ...current, start: lastYear(clock), counts: demo().counts.slice(1).concat(0) }
+  const closed = await late.drive(0)
+  assert.match(closed.status, /closed/)
+  assert.equal(await late.p.locator('[data-do=signIn]:visible').count(), 0)
+  await late.p.close()
+  await third.p.reload()
+  await third.p.waitForFunction(() => window.gp?.view === 'podium')
+  assert.match(await third.p.innerText('.lap-note'), /closed/)
+  await third.p.click('[data-do=rematch]')
+  await third.p.waitForFunction(
+    (start) => window.gp?.view === 'race' && gp.standing.start === start,
+    current.start,
+  )
+  assert.equal(third.p.url(), world)
   assert.equal((await third.state()).record, undefined)
-  await third.p.evaluate(() => gp.advance(20000))
+  assert.equal((await third.state()).ghost, undefined)
+  assert.equal((await third.state()).time, undefined)
+  assert.notDeepEqual(await third.p.evaluate(() => gp.track.knots.map((k) => k.z)), originalRoad)
+  await third.p.evaluate(() => {
+    gp.freeze()
+    gp.advance(gp.gridTicks)
+  })
+  await third.p.click('[data-do=pause]')
+  assert.equal(await toggle.count(), 0)
+  await third.p.click('[data-do=resume]')
+  // A phone auto-accelerates while idle. Hold the brake to intentionally
+  // post a slower first lap and prove yesterday's time cannot block it.
+  await third.p.keyboard.down('s')
+  const tomorrow = await third.drive(1200)
+  await third.p.keyboard.up('s')
+  assert(tomorrow.finish > two.finish)
+  assert.equal(tomorrow.status, 'New record')
   assert.equal(posts, 2)
+  await third.publish('MorningRacer')
   await third.p.close()
+  const morning = await open('PILOT', false, false, true)
+  assert.equal((await morning.state()).ghost, '@MorningRacer')
+  assert.equal((await morning.state()).time, tomorrow.finish)
+  assert.equal(posts, 3)
+  await morning.p.close()
   const other = await open('copilot')
   assert.equal((await other.state()).ghost, undefined)
   await other.p.close()
@@ -339,7 +394,7 @@ try {
   await offline.p.close()
   assert.deepEqual(errors, [])
   console.log(
-    '6 isolated sessions, 2 verified writes, refresh, old calendar, fresh year, offline and ties OK',
+    'Daily rollover, 3 verified writes, archived results, refresh, backfills, offline and ties OK',
     time(two.finish),
   )
 } finally {

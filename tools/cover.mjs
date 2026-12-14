@@ -3,7 +3,7 @@
 import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir } from 'node:fs/promises'
-import { demo } from '../src/calendar.ts'
+import { demo, raceDay } from '../src/calendar.ts'
 
 const root = process.env.OUT || '.work/cover-test'
 const errors = []
@@ -189,7 +189,12 @@ try {
     p.setDefaultTimeout(12000)
     p.on('pageerror', (e) => errors.push(e.message))
     const release = Promise.withResolvers()
-    await p.route('**/api/record?*', (r) => r.fulfill({ json: { record: null } }))
+    await p.route('**/api/record?*', (r) =>
+      r.fulfill({
+        headers: { Date: new Date(raceDay(demo())).toUTCString() },
+        json: { day: raceDay(demo()), record: null },
+      }),
+    )
     await p.route('**/api/calendar?*', async (r) => {
       const handle = new URL(r.request().url()).searchParams.get('user')
       if (handle === 'first') await release.promise

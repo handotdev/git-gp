@@ -1,4 +1,4 @@
-import { circuitName, fileStem } from './labels.ts'
+import { circuitName, fileStem, TODAYS_RECORD } from './labels.ts'
 import { steeringStep } from './steering.ts'
 import { gridPhase, GO } from './grid.ts'
 import { pace } from './pace.ts'
@@ -123,6 +123,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   let watching: Race | undefined, atlas: AtlasView | undefined
   let trialTarget: string | undefined
   let league: Championship | undefined, rankedGhost: string | undefined
+  let rollover: number | undefined
   const series = () => (league?.cup === cup ? league : undefined)
   let review: Review | undefined,
     onboard = false,
@@ -321,6 +322,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   // there is a game screen to paint, including after a return home.
   let animating = false
   function display(markup: string) {
+    clearTimeout(rollover)
     ui.innerHTML = markup
     if (!animating) {
       animating = true
@@ -328,6 +330,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
   }
   function home() {
+    clearTimeout(rollover)
     league = undefined
     rankedGhost = undefined
     practice = undefined
@@ -406,6 +409,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (manual) render()
   }
   function play(fromGrid = false, watch?: Race, lead?: Lead) {
+    // Never move the road under a running car. A restart, including R
+    // and gamepad restarts, should load the new day through the profile.
+    if (fromGrid && !watch && !room && series()?.expired) {
+      location.replace(urlFor('/' + cup.tracks[0].handle.toLowerCase()))
+      return
+    }
     // Only seeking a recorded race can bypass the live start signal.
     const instant = fromGrid && !!watch
     practice = undefined
@@ -448,7 +457,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
     rankedGhost = ranked && ghost ? ranked.leader : undefined
     trialTarget = ranked
       ? ghost
-        ? (ranked.driver ? ranked.leader : 'FASTEST LAP TIME') + '  ' + time(ghost.ms)
+        ? [TODAYS_RECORD.toUpperCase(), time(ghost.ms), ranked.driver ? ranked.leader : '']
+            .filter(Boolean)
+            .join('  ')
         : undefined
       : !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
         ? pace(track, ghost?.ms).target
@@ -485,6 +496,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const label = ui.querySelector<HTMLElement>('.finish .lap-status')
     const note = ui.querySelector('.finish .lap-note')
     if (!ranked || !label || !note) return
+    clearTimeout(rollover)
+    if (ranked.expired) ranked.close()
+    else if (Number.isFinite(ranked.resetAt))
+      rollover = window.setTimeout(showStanding, ranked.resetAt - Date.now() + 1)
     label.textContent = ranked.result || label.dataset.label!
     label.closest('.lap-label')?.classList.toggle('record-badge', ranked.result === NEW_RECORD)
     const canClaim = ranked.eligible && !!ranked.clientId
@@ -504,7 +519,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     setTrack(cup.tracks[leg])
     historyRun = new Replay(track, cup[slot][leg])
     driver.car = historyRun.result
-    display(results(cup, leg, slot, isBest, !!series()?.latest, !!series()))
+    display(results(cup, leg, slot, isBest, !!series()))
     mountNavigation(ui.firstElementChild as HTMLElement, () => {
       hover = -1
       dirty = true
@@ -967,6 +982,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     let res: Response
     try {
       res = await fetch('/api/calendar?user=' + encodeURIComponent(handle), {
+        cache: 'no-store',
         signal: AbortSignal.timeout(15000),
       })
     } catch {
@@ -1021,7 +1037,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   function share() {
     if (!historyRun) return
     const run = challenge()
-    // Solo GitHub tracks have a short address that follows the fastest lap.
+    // Solo GitHub links always open the current UTC day's course.
     // Keep standalone challenges for paired tracks, imports and the demo.
     const url =
       track.cal.data.origin === 'github' && cup.tracks.length === 1
@@ -1392,11 +1408,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
       case 'leave':
         offline('Left live room.')
         break
-      case 'latest': {
-        const latest = series()?.latest
-        if (latest) await solo(latest)
-        break
-      }
       case 'claim':
       case 'decline': {
         const ranked = series()
@@ -1412,6 +1423,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       case 'signIn': {
         const ranked = series()
         if (!ranked?.eligible || !ranked.clientId || view !== 'podium') break
+        if (ranked.expired) return showStanding()
         const page = ui.firstElementChild
         const href = await signIn(ranked.clientId, cup, pref.night, isBest)
         if (ui.firstElementChild === page && !ranked.dismissed) location.assign(href)
@@ -1427,10 +1439,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         popup(guide(touch), 'guide')
         break
       case 'raceMenu':
-        popup(
-          raceMenu(view === 'watch', !!practice, !!series()?.latest && !practice && !watching, onboard),
-          'tools',
-        )
+        popup(raceMenu(view === 'watch', !!practice, onboard), 'tools')
         break
       case 'options':
         options()
@@ -1775,7 +1784,8 @@ export function startGame(landing: () => void, physical: Set<string>) {
         if (world) world.night = pref.night
         slot = 'a'
         leg = 0
-        const ranked = new Championship(cup.tracks[0], { clientId: saved.clientId })
+        // Only the server knows whether this OAuth return made the cutoff.
+        const ranked = new Championship(cup.tracks[0], { clientId: saved.clientId, resetAt: Infinity })
         ranked.restore(cup)
         league = ranked
         const submitting = ranked.finish(cup.a[0], saved.proof)
@@ -1823,6 +1833,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
             if (restored && sameYear(c.tracks[0], restored.cup.tracks[0])) {
               restored.restore(c)
               league = restored
+            } else if (restored) {
+              // A saved finish is still playable after rollover. The next
+              // ranked attempt belongs to the current profile, not this URL.
+              league = new Championship(c.tracks[0])
+              league.restore(c)
+              league.close()
             }
           }
           cup = c
@@ -1855,7 +1871,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
             ghost: rankedGhost,
             time: target?.result.finish,
             status: series()?.result || series()?.detail,
-            latest: series()?.latest?.start,
+            start: series()?.cup.tracks[0].start,
           }
         },
         get practice() {

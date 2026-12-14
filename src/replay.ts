@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { year, type Year, clamp, mix } from './calendar.ts'
-import { course, GENERATOR, generation, type Course } from './course.ts'
+import { course, GENERATOR, DAILY_GENERATOR, generation, type Course } from './course.ts'
 import { start, tick, MAX_TICKS, HZ, HANDLING, type Input, type Car } from './drive.ts'
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
@@ -225,10 +225,14 @@ export function unpack(src: string): Cup {
   const raw = inflateSync(bytes(data), { out: new Uint8Array(MAX_RAW + 1) })
   if (raw.length > MAX_RAW) throw Error('Expanded replay exceeds the limit.')
   const c = JSON.parse(strFromU8(raw))
-  if (![1, GENERATOR].includes(c?.version) || !Array.isArray(c.tracks) || ![1, 2].includes(c.tracks.length))
+  if (
+    ![1, GENERATOR, DAILY_GENERATOR].includes(c?.version) ||
+    !Array.isArray(c.tracks) ||
+    ![1, 2].includes(c.tracks.length)
+  )
     throw Error('Incompatible track version.')
   const tracks: Year[] = c.tracks.map(year)
-  if (c.version === 1) for (const y of tracks) y.generator = 1
+  if (c.version !== GENERATOR) for (const y of tracks) y.generator = c.version
   const cup = event(tracks)
   if (c.demo === true) cup.demo = true
   if (

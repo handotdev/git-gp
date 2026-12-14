@@ -14,18 +14,22 @@ The adapter coalesces duplicate lookups and caches complete calendars for up to 
 
 Enter a username, paste a GitHub profile or repository URL, or visit `/octocat` to race. Pasted URLs are parsed in the browser. Only the owner is sent to the service. A single-segment rewrite to `/index.html` serves direct links on Vercel and the included Node server. Older `#world=octocat` links also work.
 
-You can race without signing in. The first published record freezes that username’s public year for this generation of the game. Choose **Pause → Race tools → Race latest year** when the current calendar differs. That run is unranked. A friend’s challenge always uses its embedded opponent.
+You can race without signing in. Each profile gets a new ranked track at midnight UTC. The generator uses the calendar start date to choose routes around the blocks, so a quiet day can still bring new corners. The first verified record fixes the course for the rest of that UTC day, even if GitHub later adjusts contribution counts. Until then, the track has no ghost. A friend’s challenge always uses its embedded opponent.
 
 ### Enable named records
 
 1. Register a [GitHub OAuth App](https://github.com/settings/developers) with the homepage and callback set to the production origin with a trailing slash. Here both are `https://git-gp.vercel.app/`. Leave the device flow disabled. A separate app is appropriate for a different origin.
 2. Set `GITHUB_OAUTH_CLIENT_ID` and the sensitive `GITHUB_OAUTH_CLIENT_SECRET` only in the server’s production environment. For another host, also set `GITHUB_OAUTH_ORIGIN` to that origin, including its scheme and port. Never prefix secrets with `VITE_`. The credentials are separate from any calendar token.
 3. Connect a private Vercel Blob store to production and redeploy. The integration supplies the server token. Local development and single-process Node hosting use `.work/records` instead. Keep that directory on persistent storage.
-4. Check `GET /api/record?user=octocat` on the configured host. It returns a record or `null`, plus the public OAuth client ID when sign-in is enabled. Missing credentials or an unrelated preview host disable publishing. Previously anonymous records stay playable without a driver label until someone beats them.
+4. Check `GET /api/record?user=octocat` on the configured host. It returns the UTC race date in `day`, a record or `null`, and the public OAuth client ID when sign-in is enabled. Missing credentials or an unrelated preview host disable publishing.
 
 A first or faster finish offers GitHub sign-in. Choosing **Not now** keeps the recording local. After approval, a [one-use code and PKCE verifier](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) accompany the course digest and controls in a same-origin `POST` to the record endpoint. The OAuth flow requests [public profile access with no extra scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps). The server reads the driver’s login from GitHub, discards the access token and ignores client-supplied names. The public record contains the frozen calendar, replay, time and driver’s login. Do not log request bodies or OAuth query parameters.
 
-The server obtains its own calendar for a new course. It simulates up to ten minutes of controls, checks the exact finish time and rejects new submissions with extra inputs, old physics or marked demo runs. Storage keys use the generator, leaderboard series and lowercase profile. The braking update keeps the existing series. Earlier winners still race under their recorded physics. Conditional writes compare the latest ETag and preserve the first finish in a tie. Automated inputs can still produce valid times. The game submits no live room, friend challenge, demo, import or practice run.
+The server reads the race date when the request arrives. It checks the submitted date, fetches its own calendar for a new course, verifies the course digest and simulates up to ten minutes of controls. An old course cannot claim today's record. Laps that miss midnight during a race or GitHub sign-in stay local. A restart opens the current track.
+
+Storage keys include the generator, leaderboard series, UTC date and lowercase profile. A new day uses a fresh key without a scheduled job or deletion. Earlier winners remain in storage. On December 14, 2026 UTC, the server also checks for a matching undated record from the previous release. Saved replays retain their original generator and physics.
+
+Conditional writes compare the latest ETag and preserve the first finish in a tie. The server rejects extra inputs, old physics and marked demo runs. Automated inputs can still produce valid times. The game submits no live room, friend challenge, demo, import or practice run.
 
 With the development server running, use `node tools/world.mjs` to exercise a disposable leaderboard and simulated GitHub authorization in independent browsers. `node tools/results.mjs` checks profile links, posters, sharing and the finish grid without publishing anything.
 

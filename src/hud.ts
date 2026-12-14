@@ -1,4 +1,4 @@
-import { circuitName, trackLabel } from './labels.ts'
+import { circuitName, trackLabel, TODAYS_RECORD } from './labels.ts'
 import { gear } from './sound.ts'
 import { GO } from './grid.ts'
 import { wordmark } from './identity.ts'
@@ -403,8 +403,8 @@ export class Hud {
     const named = st.ghostName?.startsWith('@')
     const detail = st.capture
       ? fitLabel(trackLabel(t.cal.data).toUpperCase(), 22)
-      : named && st.recordTime && st.gap !== undefined
-        ? 'RECORD  ' + time(st.recordTime)
+      : st.recordTime && st.gap !== undefined
+        ? TODAYS_RECORD.toUpperCase() + '  ' + time(st.recordTime)
         : timeLabel
     this.text(detail, xx, yy + tsize * 0.75, small ? 10 : 12, light, 'left', mono, 500, tsize * 3.96 - 5)
     if (st.gap !== undefined) {

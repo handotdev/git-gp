@@ -1,6 +1,6 @@
 // Deterministic stress sweep for the route planner. Use the seed from
 // a failure to run that one calendar again with "node tools/audit.mjs 1 SEED".
-import { course, check } from '../src/course.ts'
+import { course, check, dailyTrack } from '../src/course.ts'
 import { demo, rnd, DAY, iso } from '../src/calendar.ts'
 import { Recorder } from '../src/replay.ts'
 import { pilot } from '../src/drive.ts'
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 const size = Number(process.argv[2] ?? 2048),
   first = Number(process.argv[3] ?? 1)
 assert(Number.isSafeInteger(size) && size > 0 && Number.isSafeInteger(first) && first > 0)
-const base = demo()
+const base = process.argv.includes('--daily') ? dailyTrack({ ...demo(), origin: 'github' }) : demo()
 function calendar(seed) {
   const p = rnd(seed * 17 + 190)
   const gap = 14 + Math.round(327 * rnd(seed * 727))

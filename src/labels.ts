@@ -1,5 +1,7 @@
 import type { Year } from './calendar.ts'
 
+export const TODAYS_RECORD = "Today's record"
+
 // The old fixture names stay in the replay codec for compatibility.
 export function circuitName(y: Year) {
   if (y.origin !== 'demo') return '@' + y.handle

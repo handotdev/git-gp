@@ -1,12 +1,14 @@
 import { streets } from './routing.ts'
 import { clamp, describe, mix, rnd, smooth, type Year, type Cell, type Calendar } from './calendar.ts'
 export const GENERATOR = 2,
+  DAILY_GENERATOR = 3,
   BLOCK = 88,
   HALF = 8.8,
   LIMIT = HALF - 1.14,
   STEPS = 48,
   STEP = BLOCK / STEPS
-export const generation = (y: Year) => (y.generator === 1 ? 1 : GENERATOR)
+export const generation = (y: Year) => y.generator ?? GENERATOR
+export const dailyTrack = (y: Year): Year => ({ ...y, generator: DAILY_GENERATOR })
 export const START = -0.375,
   END = 52.375
 export const X = (w: number) => (w - 26) * BLOCK
@@ -222,7 +224,16 @@ export function course(data: Year) {
   let a = 0,
     peak = 0
   for (let i = 1; i < knots.length; i++) {
-    if (knots[i].k * knots[i - 1].k <= 0 || i === knots.length - 1) {
+    // Two bends in the same direction can be separated by a straight
+    // without ever changing curvature sign. Give each apex its own board.
+    const k = Math.abs(knots[i].k)
+    const betweenBends =
+      data.generator === DAILY_GENERATOR &&
+      k < 0.0001 &&
+      k < Math.abs(knots[i - 1].k) &&
+      i + 1 < knots.length &&
+      k <= Math.abs(knots[i + 1].k)
+    if (betweenBends || knots[i].k * knots[i - 1].k <= 0 || i === knots.length - 1) {
       const p = knots[peak]
       const sweep = Math.abs(knots[i].yaw - knots[a].yaw)
       // Tiny corrections along a street don't need a numbered turn.

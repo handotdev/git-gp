@@ -1,4 +1,4 @@
-// One object per username. An ETag is a compare-and-swap token, never
+// One object per username and UTC day. An ETag is a compare-and-swap token, never
 // a client-supplied time. Read through to origin on every attempt.
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'

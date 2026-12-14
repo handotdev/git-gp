@@ -1,6 +1,6 @@
 # git.gp verification
 
-Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 66 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
+Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 72 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
 
 ## First visit
 
@@ -39,9 +39,10 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 - A fresh username had no ghost switch. With a record, **Show ghost car** started on and remembered a touch change after reload. Hiding the ghost cleared the car from the chase camera, mirror, map and photo mode. The reference time, driver and lap state stayed intact.
 
 - The **New record** badge appeared on a first lap and an improvement, including after each successful claim. Reopening the winning lap, matching it and finishing behind it all left the badge off. Verified the spacing between the track username and the calendar across 24 Chrome layouts, eight WebKit layouts and eight Firefox layouts. Checked 320 × 480 specifically for badge overflow. Exported the same saved race in each browser and inspected the username above the grid.
-- Six independent Chrome sessions used a disposable local server. The first raced alone with no ghost or target and registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short fastest-lap link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
+- Chrome sessions against a disposable server verified a first lap of 1:18.099, a one-second improvement, a 175 ms gap and a tie. A same-day calendar edit kept the winning route intact. At simulated midnight the same profile opened a new track with no ghost or switch. A slower 1:20.954 became the next day's first record and appeared for a new visitor. A finish from the prior day could still be viewed but could no longer claim a record.
+- Checked leap day, skewed device clocks, split calendar and record lookups, late OAuth returns, concurrent writes, and migration of valid same-day records. `node tools/audit.mjs 2048 1 --daily` checked 2,048 daily tracks. All passed geometry checks. The test driver finished in 1:07.132 to 1:26.388 with no wall hits after correcting the second braking marker on double-apex bends.
 - Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The server verifies reproducible inputs. Automated controls are possible.
-- The local [record offer](review/04-city/offer.jpg) used a simulated GitHub OAuth provider with a real state check, PKCE challenge, one-use code and server-side profile lookup. Declining and cancelling produced zero writes. Two verified drivers set records. Tests reject fake identities, invalid state, expired or reused responses, wrong origins, extra scopes and a missing client secret. Pre-sign-in records stay playable without a name.
+- The local record offer used a simulated GitHub OAuth provider with a real state check, PKCE challenge, one-use code and server-side profile lookup. Declining and cancelling produced zero writes. Three verified drivers set records across two days. Tests reject fake identities, invalid state, expired or reused responses, wrong origins, extra scopes and a missing client secret.
 
 - Production rejected a time changed by one millisecond. A private, isolated Blob test found a weak ETag on compressed reads. After normalizing it to the quoted object version, the fastest of four simultaneous and sequential drives survived. A stale overwrite failed. The temporary key was removed.
 

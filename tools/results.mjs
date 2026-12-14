@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { browser, base } from './browser.mjs'
 import { event, pack, unpack } from '../src/replay.ts'
-import { demo } from '../src/calendar.ts'
-import { course } from '../src/course.ts'
+import { demo, raceDay } from '../src/calendar.ts'
+import { course, dailyTrack } from '../src/course.ts'
 import { time } from '../src/drive.ts'
 import { drive } from './challenge.mjs'
 
@@ -15,7 +15,7 @@ const b = await browser()
 const errors = []
 const requested = []
 const longest = 'w'.repeat(39)
-const track = { ...demo(), handle: 'orbit-22', origin: 'github' }
+const track = dailyTrack({ ...demo(), handle: 'orbit-22', origin: 'github' })
 const run = drive(course(track))
 const player = 'CircuitDriver'
 const urlFor = (y) => base + '/#record=a0.' + pack({ ...event([y]), a: [run] })
@@ -33,7 +33,8 @@ async function open(y = track, driver = player, clientId) {
       return r.abort()
     }
     return r.fulfill({
-      json: clientId ? { clientId, record: null } : { record: { track: y, run, driver } },
+      headers: { Date: new Date(raceDay(y)).toUTCString() },
+      json: { day: raceDay(y), clientId, record: clientId ? null : { track: y, run, driver } },
     })
   })
   await p.addInitScript(() => {
@@ -104,7 +105,7 @@ async function checkSignIn() {
   assert.equal(config.status, 200)
   const body = await config.json()
   assert(body.clientId && typeof body.clientId === 'string', 'Sign-in is disabled on this host')
-  assert.deepEqual(Object.keys(body).sort(), ['clientId', 'record'])
+  assert.deepEqual(Object.keys(body).sort(), ['clientId', 'day', 'record'])
   const p = await open(track, player, body.clientId)
   let redirect
   await p.route('https://github.com/**', (r) => {
@@ -186,6 +187,7 @@ try {
   await p.waitForSelector('.finish')
   assert.equal(await p.locator('.finish .byline').getAttribute('href'), 'https://x.com/handotdev')
   const lap = await p.innerText('.lap')
+  assert(lap.includes("Today's record"))
   assert(lap.includes('@' + track.handle) && lap.includes('@' + player) && lap.includes(time(run.ms)), lap)
   assert.equal(await p.locator('.record-badge').count(), 0)
   await checkCaption(p, track.handle)

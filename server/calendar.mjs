@@ -171,7 +171,7 @@ export async function calendarAPI(req, res) {
     const now = Date.now(),
       key = date(now) + '/' + handle
     const hit = cache.get(key)
-    if (hit?.expires > now) return reply(200, hit.data, Math.max(1, Math.floor((hit.expires - now) / 1000)))
+    if (hit?.expires > now) return reply(200, hit.data, Math.floor((hit.expires - now) / 1000))
     const ip = process.env.VERCEL ? req.headers['x-real-ip'] || 'edge' : req.socket.remoteAddress
     const rate = rates.get(ip) || { hits: 0, end: now + 60000 }
     if (rate.end < now) {
@@ -187,9 +187,14 @@ export async function calendarAPI(req, res) {
       pending.set(key, p)
     }
     const data = await p
+    // GitHub can answer after the UTC rollover. Cache time starts when
+    // this response leaves, so subtract the lookup time before setting it.
+    const sent = Date.now()
+    const midnight = now - (now % DAY) + DAY
+    const ttl = Math.min(1200, Math.floor((midnight - sent) / 1000))
+    if (ttl <= 0) return reply(200, data)
     if (cache.size >= 450) cache.delete(cache.keys().next().value)
-    const ttl = Math.max(1, Math.min(1200, Math.floor((DAY - (now % DAY)) / 1000)))
-    cache.set(key, { data, expires: now + ttl * 1000 })
+    cache.set(key, { data, expires: sent + ttl * 1000 })
     reply(200, data, ttl)
   } catch (e) {
     if (e instanceof CalendarError) reply(e.code, { error: e.message }, e.code === 404 ? 60 : 0)

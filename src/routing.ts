@@ -1,4 +1,4 @@
-import { clamp, rnd, smooth, type Calendar } from './calendar.ts'
+import { clamp, DAY, rnd, smooth, type Calendar } from './calendar.ts'
 
 export type Week = { active: number; c: number; weight: number; hash: number }
 export type Bay = { a: number; b: number }
@@ -18,7 +18,7 @@ const sq = (v: number) => v * v
 // Each group of weeks nominates an approach to a cluster. Pass the busy
 // weeks on different sides. A strong concentration early or late in each
 // week shifts the approach toward that bank of the city.
-function approaches(weeks: Week[]) {
+function approaches(weeks: Week[], dateSeed: number) {
   const gates = []
   for (let i = 0; i < 12; i++) {
     const x = 4 + i * 4
@@ -34,6 +34,9 @@ function approaches(weeks: Week[]) {
       weight += n
       code = (Math.imul(code, 37) + Math.round(q.hash * 1e5)) | 0
     }
+    // Rolling the grid one day can leave every interior week unchanged.
+    // Vary the approach to each cluster while retaining its local weights.
+    code ^= dateSeed
     const phase = rnd(code ^ 72429 ^ (i * 276))
     const side = (i % 2 ? -1 : 1) * (phase < 0.25 ? -1 : 1)
     const amplitude = 1.08 + 1.22 * rnd(code ^ 40311 ^ (i * 732))
@@ -60,7 +63,8 @@ function approaches(weeks: Week[]) {
 }
 
 export function streets(cal: Calendar, weeks: Week[], bays: Bay[], block: number) {
-  let marks = approaches(weeks)
+  const dateSeed = cal.data.generator === 3 ? Date.parse(cal.data.start) / DAY : 0
+  let marks = approaches(weeks, dateSeed)
   for (const g of marks)
     for (const b of bays) {
       if (g.x > b.a && g.x < b.b) g.x = g.x < 0.5 * (b.a + b.b) ? b.a : b.b

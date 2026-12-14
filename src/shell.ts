@@ -120,7 +120,7 @@ export function guide(touch: boolean) {
       </details>
       <details><summary>Tracks and fastest laps</summary>
         <p>Active days become towers. Quiet days become water. Each arch marks one day of your longest streak.</p>
-        <p>On a new track you race alone. Sign in with GitHub after a record lap to publish your username and race time. The fastest verified lap becomes the ghost. If your calendar changes, pause to race the latest year unranked.</p>
+        <p>Each GitHub track gets a new route at midnight UTC. You race alone until someone claims today's record. Sign in with GitHub to publish a winning lap and set the ghost for the rest of the day.</p>
         <p>Pick a day on the finish calendar to replay it. In Race data, choose Practice to try a corner again.</p>
       </details>
     </div>
@@ -132,12 +132,11 @@ export const pause = (watch: boolean, practice: boolean, grid: boolean, ghost?: 
     ${ghost === undefined ? '' : `<button type="button" class="ghost-switch" data-do="ghost" role="switch" aria-checked="${ghost}">Show ghost car<span aria-hidden="true"></span></button>`}
     <div class="pause-links">${button('raceMenu', 'Race tools')}${practice ? button('endPractice', 'Race data') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave race')}</div>`
 
-export const raceMenu = (watch: boolean, practice: boolean, latest: boolean, onboard: boolean) =>
+export const raceMenu = (watch: boolean, practice: boolean, onboard: boolean) =>
   `<h2>Race tools</h2>
     <div class="race-menu">
       ${button('map', 'Year map')}
       ${watch ? '' : button('view', onboard ? 'Chase camera' : 'Cockpit camera') + (practice ? '' : button('recover', 'Recover car'))}
-      ${latest ? button('latest', 'Race latest year · unranked') : ''}
     </div>`
 export const config = (
   o: {
