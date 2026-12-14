@@ -279,7 +279,7 @@ export class Hud {
         mark(p)
       }
     }
-    g.strokeStyle = paper
+    g.strokeStyle = world.sheet
     g.lineWidth = width + 2
     g.stroke()
     g.strokeStyle = red
@@ -713,6 +713,14 @@ export class Hud {
     const intro = st.intro,
       out = st.outro
     const cover = race && !out && intro < 0.46 ? st.origin : undefined
+    // Fade the grid and labels onto the page. A translucent wash over
+    // the whole frame also tints the empty space during compositing.
+    const surface = world.renderer.domElement
+    if (cover || surface.style.opacity) {
+      const reveal = cover ? smooth(0.06, 0.32, intro) : 1
+      surface.style.opacity = reveal < 1 ? String(reveal) : ''
+      g.globalAlpha = reveal
+    }
     const top = H * 0.223,
       sm = W < 650
     const sz = Math.min(sm ? W * 0.124 : W * 0.075, H * 0.116)
@@ -754,11 +762,7 @@ export class Hud {
     // measured SVG. This runs inside the normal calendar reveal.
     if (cover) {
       const k = 1 - Math.pow(1 - clamp(intro / 0.46), 3)
-      g.save()
-      g.globalAlpha = 1 - smooth(0.06, 0.32, intro)
-      g.fillStyle = '#fcfcf9'
-      g.fillRect(0, 0, W, H)
-      g.restore()
+      g.globalAlpha = 1
       wordmark(
         g,
         mix(cover.x + cover.width / 2, W * 0.5, k),

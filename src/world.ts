@@ -13,13 +13,16 @@ import { type Course } from './course.ts'
 import { mix, smooth } from './calendar.ts'
 import { startLights } from './grid.ts'
 import type { Car } from './drive.ts'
-export const PAPER = 0xf6f3e8
-const horizon = new T.Color('#343f67'),
+const skyColor = new T.Color(0xaddde9),
+  horizon = new T.Color('#343f67'),
   moon = new T.Color(0xcad8ff),
   sunset = new T.Color(0xfff1cf)
 const skylight = new T.Color(0x829fef),
   reflected = new T.Color(0x716b90)
 export class World {
+  // Use the homepage background for the grid and its transition into the city.
+  readonly sheet = getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim()
+  private readonly gridColor = new T.Color(this.sheet)
   renderer: T.WebGLRenderer
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(54, 1, 0.15, 13000)
@@ -32,7 +35,7 @@ export class World {
   cars = createCars()
   readonly signal = new Float32Array(5)
   fx = effects(this.cars.playerRig)
-  ocean = ocean()
+  ocean = ocean(this.gridColor)
   lens = lens()
   optics = true
   rearView = false
@@ -60,7 +63,7 @@ export class World {
     Object.assign(s.shadow.camera, { left: -165, right: 165, bottom: -165, top: 165, near: 5, far: 740 })
     s.shadow.normalBias = 0.077
     s.shadow.bias = -0.00014
-    this.scene.background = new T.Color(PAPER)
+    this.scene.background = this.gridColor.clone()
     this.scene.fog = new T.FogExp2(fogColor, 0.00188)
     this.scene.environment = lighting()
     this.scene.add(this.fx.group)
@@ -132,7 +135,7 @@ export class World {
     const fog = this.scene.fog as T.FogExp2
     fog.density = mix(0.001745, 0.001238, night) * uniforms.haze.value + 0.00015 * f
     fog.color.copy(fogColor).lerp(horizon, night)
-    ;(this.scene.background as T.Color).setHex(PAPER).lerp(new T.Color(0xaddde9), f)
+    ;(this.scene.background as T.Color).lerpColors(this.gridColor, skyColor, f)
     this.light.intensity = mix(0, mix(1.5, 1.08, night), f)
     this.sun.intensity = mix(Math.PI, mix(2.7, 0.83, night), f)
     this.light.color.setHex(0xeaffff).lerp(skylight, night)

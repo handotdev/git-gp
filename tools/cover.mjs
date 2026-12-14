@@ -7,6 +7,17 @@ import { demo } from '../src/calendar.ts'
 
 const root = process.env.OUT || '.work/cover-test'
 const errors = []
+// Sample the actual composite. CSS alone can't detect a different WebGL clear color.
+async function background(page, shot) {
+  return page.evaluate(async (data) => {
+    const frame = new Image()
+    frame.src = 'data:image/png;base64,' + data
+    await frame.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(frame, -10, -10)
+    return [...ctx.getImageData(0, 0, 1, 1).data]
+  }, shot.toString('base64'))
+}
 await mkdir(root, { recursive: true })
 const b = await browser()
 try {
@@ -77,7 +88,7 @@ try {
     assert.deepEqual(bounds.slice(0, 2), [width, height])
     assert(bounds[2] >= 16)
     assert(bounds[3].every(([x, y]) => x >= 44 && y >= 44))
-    await snap('start')
+    const sheet = await background(p, await snap('start'))
     const toggle = p.locator('.toggle')
     await p.keyboard.press('Tab')
     assert(await p.locator('#user').evaluate((e) => e === document.activeElement))
@@ -157,7 +168,7 @@ try {
     await p.waitForSelector('.race-tools')
     assert.equal(await p.evaluate(() => window.gpuContexts), 1)
     await p.waitForTimeout(670)
-    await snap('enter')
+    assert.deepEqual(await background(p, await snap('enter')), sheet, 'The demo changed the background')
     await p.keyboard.press('Escape')
     await p.click('[data-do=home]')
     await p.waitForSelector('#solo')
@@ -183,6 +194,8 @@ try {
       await r.fulfill({ json: { ...demo(1), origin: 'github', handle } })
     })
     await p.goto(base)
+    await p.waitForSelector('#user')
+    const sheet = await background(p, await p.screenshot())
     await p.fill('#user', '@first')
     const arrived = p.waitForRequest('**/api/calendar?user=first*')
     await p.keyboard.press('Enter')
@@ -199,6 +212,11 @@ try {
     const link = p.url()
     release.resolve()
     await p.waitForTimeout(570)
+    assert.deepEqual(
+      await background(p, await p.screenshot()),
+      sheet,
+      'The calendar changed the background',
+    )
     assert.equal(p.url(), link)
     await p.close()
     console.log('Delayed first lookup preserved', edit ? 'second profile' : 'demo')

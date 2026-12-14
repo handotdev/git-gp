@@ -26,7 +26,6 @@
   --cond: Anton, Impact, sans-serif;
   --edge: clamp(20px, 4.2vw, 88px);
   color: var(--ink);
-  background: var(--paper);
   font: 500 16px var(--body);
 }
 * {

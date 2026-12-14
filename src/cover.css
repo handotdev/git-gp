@@ -8,7 +8,6 @@ html:has(.home) {
   touch-action: pan-y pinch-zoom;
 }
 .page.home {
-  --sheet: #fcfcf9;
   --type: #101b17;
   --gutter: clamp(18px, 5.6vw, 42px);
   --field-width: clamp(444px, 32.7vw, 535px);
@@ -35,7 +34,7 @@ html:has(.home) {
   --space: 20px;
 }
 body:has(.home[data-keyboard]) {
-  background: #fcfcf9;
+  background: var(--sheet);
 }
 .home[data-keyboard] .signature {
   width: min(64%, 248px);
@@ -377,7 +376,7 @@ body:has(.home[data-keyboard]) {
 /* The three menu panels share the paper and type of the start screen. */
 body:has(.home) .veil {
   --ink: #101b17;
-  --paper: #fcfcf9;
+  --paper: var(--sheet);
   color: var(--ink);
   background: #0d211c38;
   -webkit-backdrop-filter: blur(12px);

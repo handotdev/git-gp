@@ -188,7 +188,9 @@ function waterline() {
   }
   return { texture, draw }
 }
-export function ocean() {
+export function ocean(gridColor: T.Color) {
+  // The sky and water shaders write sRGB directly as the calendar rises.
+  const surface = { ...uniforms, gridColor: { value: gridColor.clone().convertLinearToSRGB() } }
   const atlas = waterline()
   const reflection = new T.WebGLRenderTarget(800, 460, { depthBuffer: true, stencilBuffer: false })
   reflection.texture.colorSpace = T.SRGBColorSpace
@@ -199,18 +201,18 @@ export function ocean() {
     new T.ShaderMaterial({
       depthWrite: false,
       side: T.BackSide,
-      uniforms,
+      uniforms: surface,
       vertexShader: `varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
       fragmentShader:
         common +
         `
-      varying vec3 ray;uniform float morph;
+      varying vec3 ray;uniform float morph;uniform vec3 gridColor;
       void main(){
         vec3 r=normalize(ray);
         vec3 air=atmosphere(r);
         if(r.y<.005)air=mix(mix(vec3(.945,.924,.767),vec3(.378,.421,.61),night),air,smoothstep(-.02,.005,r.y));
-        gl_FragColor=vec4(mix(vec3(.9647,.9529,.91),air,smoothstep(.01,.62,morph)),1.);
+        gl_FragColor=vec4(mix(gridColor,air,smoothstep(.01,.62,morph)),1.);
       }`,
     }),
   )
@@ -220,7 +222,7 @@ export function ocean() {
     new T.PlaneGeometry(36000, 26000),
     new T.ShaderMaterial({
       uniforms: {
-        ...uniforms,
+        ...surface,
         mirror: { value: reflection.texture },
         coastline: { value: atlas.texture },
         screenSize: { value: new T.Vector2() },
@@ -232,6 +234,7 @@ export function ocean() {
         common +
         `
       uniform vec2 screenSize;uniform float morph,reflectionGain,haze;
+      uniform vec3 gridColor;
       uniform sampler2D mirror,coastline;
       varying vec3 wp;
       void main(){
@@ -287,7 +290,7 @@ export function ocean() {
           blue+=vec3(.879,.899,1.)*pow(sat(dot(R,normalize(lunar))),499.)*1.25*(1.-shade);
           foam=mix(foam,mix(blue,vec3(.292,.31,.525),mist),night);
         }
-        gl_FragColor=vec4(mix(vec3(.965,.953,.91),foam,smoothstep(0.,.48,morph)),1.);
+        gl_FragColor=vec4(mix(gridColor,foam,smoothstep(0.,.48,morph)),1.);
       }`,
     }),
   )
