@@ -291,11 +291,11 @@ function towers(t: Course) {
   let prev = -1,
     first = -1,
     last = -1
-  function bound(x: number, all: boolean) {
+  function bound(x: number, all: boolean, rear: boolean) {
     let a = 0,
       b = t.cal.active
     if (!all) {
-      while (a < b && X(days[a].w) < x - 225) a++
+      while (a < b && X(days[a].w) < x - (rear ? 857 : 225)) a++
       while (b > a && X(days[b - 1].w) > x + 1135) b--
     }
     if (a === first && b === last) return
@@ -419,10 +419,10 @@ export function city(t: Course) {
   const screens = facades(t)
   details.add(liftRoof(bases), liftRoof(fins), liftRoof(signs), streets.group, plant, screens)
   scene.add(boxes, details)
-  function update(f: number, s = 0, high = true, overview = false) {
+  function update(f: number, s = 0, high = true, overview = false, rear = false) {
     detailReflections.value = high ? 1 : 0
     grow(f)
-    if (f === 1) bound(t.at(s).x, overview)
+    if (f === 1) bound(t.at(s).x, overview, rear)
     streets.update(s, high, overview)
     details.visible = f > 0.48
     plant.visible = overview

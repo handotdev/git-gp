@@ -41,8 +41,8 @@ export function visibility(batches: T.Object3D[]) {
   const slices = [...geometry].map(indexByWeek).filter((fn) => fn !== undefined)
   let start = -1,
     end = -1
-  function set(x: number, high: boolean, overview: boolean) {
-    const a = overview ? 0 : index(x - (high ? 181 : 142)),
+  function set(x: number, high: boolean, overview: boolean, rear = false) {
+    const a = overview ? 0 : index(x - (rear ? 813 : high ? 181 : 142)),
       b = overview ? 59 : index(x + (high ? 1080 : 946)) + 1
     if (a === start && b === end) return
     for (const range of slices) range(a, b)

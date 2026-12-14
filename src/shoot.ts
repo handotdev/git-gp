@@ -10,7 +10,8 @@ import { course, offset, type Course } from './course.ts'
 import { Hud, paper, acid, fitLabel, meter, type Status } from './hud.ts'
 import { time, gap, type Car } from './drive.ts'
 import { editPlan } from './highlights.ts'
-import { feature, runLength } from './feature.ts'
+import { feature, proofGrid, runLength } from './feature.ts'
+import { gridPhase, GO } from './grid.ts'
 import type { World } from './world.ts'
 type Shot = 'year' | 'drive' | 'turn' | 'pass' | 'suspension' | 'close' | 'sprint' | 'result' | 'loop'
 export type Sample = {
@@ -206,15 +207,15 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
     ? { launch: 0, turn: 17.97, pass: 32.51, flyby: 36.07, close: 70.66, bay: track.crossings[0] }
     : editPlan(hero, rival)
   function get(now: number): Sample {
-    let intro = Math.min(now, 7.5),
-      ms = Math.max(0, now - 7.5) * 1000
-    let outro = Math.max(0, now - 7.5 - finish)
-    let shot: Shot = now < 7.5 ? 'year' : outro ? 'result' : 'drive',
+    let intro = gridPhase(now, proofGrid),
+      ms = Math.max(0, now - proofGrid) * 1000
+    let outro = Math.max(0, now - proofGrid - finish)
+    let shot: Shot = now < proofGrid ? 'year' : outro ? 'result' : 'drive',
       q = 0
     function take(from: number, to: number, clip: Shot, at: number, length = to - from) {
       shot = clip
       q = clamp((now - from) / (to - from))
-      intro = 7.5
+      intro = GO
       outro = 0
       ms = (at + q * length) * 1000
     }
@@ -226,7 +227,7 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
             ? now * 1.09
             : now < 5.175
               ? mix(1.4715, 5.54, (now - 1.35) / 3.825)
-              : mix(5.54, 7.5, (now - 5.175) / 0.9)
+              : mix(5.54, GO, (now - 5.175) / 0.9)
         ms = 0
       } else if (now < 7.2) take(6.075, 7.2, 'drive', shots.launch, 1.65)
       else if (now < 9) take(7.2, 9, 'turn', shots.turn)
@@ -268,7 +269,8 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
     function render(now: number) {
       const s = get(now),
         { c, other, shot, outro, intro } = s
-      world.stage(c, intro, outro, false, other, hero.trace)
+      const ambient = !cut && now < proofGrid ? now + GO - proofGrid : undefined
+      world.stage(c, intro, outro, false, other, hero.trace, ambient)
       if (cut) closeCamera(world, s, featured)
       const moving = shot === 'suspension' ? 0.34 : 1
       world.expose(c, other, moving * smooth(12, 66, c.v) * smooth(0.31, 0, outro))
@@ -296,7 +298,7 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
         g.clearRect(0, 0, width, height)
       } else hud.draw(status)
       if (cut) title(hud, s, track, rival?.result.finish, shots.bay)
-      if (demoDriver && track.cal.data.origin !== 'demo' && intro >= 7.5 && outro < 0.45) {
+      if (demoDriver && track.cal.data.origin !== 'demo' && intro >= GO && outro < 0.45) {
         const g = hud.ctx
         g.save()
         tag(g, width - 120, 18, 102, 26)

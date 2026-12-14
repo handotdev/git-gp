@@ -1,11 +1,15 @@
 import { clamp, mix, smooth } from './calendar.ts'
-import { LIMIT, type Course, type Turn } from './course.ts'
+import { HALF, LIMIT, type Course, type Turn } from './course.ts'
 export const HZ = 120,
   DT = 1 / HZ,
   MAX_TICKS = HZ * 600
 // Keep a few car lengths of paved starting grid available for backing up.
 export const GRID_BACK = -36
 export const REVERSE_SPEED = 11.5
+// The pedal and grip revision is independent of course generation.
+// 1 is forward only. 2 adds reverse. 3 adds static grip. 4 resolves rail impulses.
+export const HANDLING = 4
+export type Handling = 1 | 2 | 3 | typeof HANDLING
 const REVERSE_HOLD = Math.round(0.22 * HZ)
 export type Input = { turn: number; gas: boolean; brake: boolean; drift: boolean; reset: boolean }
 export const idle = (): Input => ({ turn: 0, gas: false, brake: false, drift: false, reset: false })
@@ -35,6 +39,11 @@ export function start() {
     boost: 0,
     clean: 0,
     hit: 0,
+    onRail: false,
+    impact: 0,
+    contact: 0,
+    yawOffset: 0,
+    spin: 0,
     hits: 0,
     boosts: 0,
     safe: 0,
@@ -47,12 +56,72 @@ export function start() {
   }
 }
 export type Car = ReturnType<typeof start>
+export const inReverse = (c: Car) => c.v < 0 || c.s <= GRID_BACK
 // A reversing car still faces down the course. Steering now carries the
 // rear wheels toward the requested side while the nose swings away.
-export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'>) {
+function rollingYaw(c: Pick<Car, 'v' | 'side' | 'slip'>) {
   return Math.atan2(c.side * clamp(c.v * 0.5, -1, 1), Math.abs(c.v) + 3) + 0.27 * c.slip
 }
-export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
+export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & { yawOffset?: number }) {
+  return rollingYaw(c) + (c.yawOffset ?? 0)
+}
+
+// Project the rotated wings and wheels onto the wall normal. A nose or
+// tail strike has a moment arm. A parallel scrape loads both axles.
+export function railLimit(angle: number) {
+  return HALF - 1.14 * Math.cos(angle) - 2.38 * Math.abs(Math.sin(angle))
+}
+function rails(c: Car, previous: number, dt: number) {
+  const speed = Math.abs(c.v)
+  const rolling = rollingYaw(c)
+  let yaw = rolling
+  c.contact = 0
+  c.impact *= 1 - 4.6 * dt
+  if (c.hit || Math.abs(c.yawOffset) + Math.abs(c.spin) > 0.0003) {
+    // Tyres gradually align the chassis to its travel. Keep steering live
+    // during a slide. A car at rest cannot rotate about its centre.
+    const grip = smooth(0, 5, speed)
+    c.spin += ((rolling - previous) * 52 * grip - 10.5 * c.spin) * dt
+    c.spin *= Math.min(1, speed * 2)
+    yaw = previous + c.spin * dt
+  }
+  const bound = railLimit(yaw)
+  if (Math.abs(c.u) >= bound) {
+    const sign = Math.sign(c.u)
+    const sin = Math.sin(yaw)
+    const lever = 2.38 * Math.cos(yaw) * clamp((sign * sin) / 0.045, -1, 1) - sign * 1.14 * sin
+    const normal = sign * (c.side + lever * c.spin)
+    c.u = sign * bound
+    if (normal > 0.0001 && speed > 0) {
+      // Rigid body impulse per unit mass. I/m is the squared radius of
+      // gyration. Only the closing velocity of the contact point bounces.
+      const inertia = 3.05
+      const restitution = 0.19 * smooth(1, 17, normal)
+      const impulse = ((1 + restitution) * normal) / (1 + (lever * lever) / inertia)
+      c.spin = clamp(c.spin - (sign * lever * impulse) / inertia, -3.65, 3.65)
+      const load = Math.max(impulse, sign * (c.side + lever * c.spin) + restitution * normal)
+      const tangent = Math.sqrt(Math.max(0, speed * speed - c.side * c.side))
+      c.side = clamp(c.side - sign * load, -speed, speed)
+      // Friction removes tangential momentum while in contact. A glancing
+      // blow keeps almost all the speed. Driving into the rail keeps scrubbing.
+      const friction = (0.11 + 0.27 * smooth(29, 57, speed) + 0.46 * smooth(2, 21, normal)) * load
+      const drag = 20 * smooth(27, 48, speed) * dt
+      const along = Math.max(0, tangent - friction - drag)
+      const remaining = Math.min(speed, Math.hypot(along, c.side))
+      c.v = Math.sign(c.v) * remaining
+      c.accel -= (speed - remaining) * 7
+      if (!c.hit) c.hits++
+      c.hit = 0.46
+      c.onRail = true
+      c.impact = Math.max(c.impact, smooth(0, 22, normal), 0.16 * smooth(2, 30, speed))
+      c.contact = lever
+      c.boost = c.charge = c.clean = 0
+    }
+  }
+  // An impulse changes velocity immediately, never the heading itself.
+  c.yawOffset = yaw - rollingYaw(c)
+}
+export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING) {
   if (c.finish || c.ticks >= MAX_TICKS) return
   if (input.reset) {
     const { safe, ticks, hits, boosts, peak, resets, dist } = c
@@ -73,6 +142,8 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
   const dt = DT,
     p = t.at(c.s),
     classic = t.cal.data.generator === 1,
+    physical = handling >= 4 && !classic,
+    heading = bodyYaw(c),
     v = c.v
   c.ticks++
   c.boost = Math.max(0, c.boost - dt)
@@ -95,12 +166,16 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
     ? 1 - 0.24 * smooth(30, 65, Math.abs(demand)) + 0.17 * drift
     : 1 - 0.29 * smooth(30, 75, Math.abs(demand)) + 0.1 * drift
   const edge = smooth(5.1, LIMIT, Math.abs(c.u))
-  let force = lateral * grip - pull - c.side * damping - edge * Math.sign(c.u) * 6
+  let force = lateral * grip - pull - c.side * damping
+  // Once a wall has been loaded, leave the exit to the driver. Kerb
+  // grip resumes only after the car has made it back to the tarmac.
+  if (!edge) c.onRail = false
+  if (!c.onRail) force -= edge * Math.sign(c.u) * 6
   // On a clean run the outer kerb helps catch a slide. Take the energy
   // out of outward motion only, so lifting or countersteering still works.
   // No help when coasting hands-off or scraping a rail. A frozen v1 ghost
   // and its challenger both retain the original dynamics.
-  if (edge && !classic) {
+  if (edge && !classic && !c.onRail) {
     const side = Math.sign(c.u)
     const catchSlide = smooth(0.42, 0.95, c.clean) * smooth(0.02, 0.45, Math.abs(c.turn) + drift)
     force -=
@@ -111,6 +186,10 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
       (22 + 4.2 * Math.max(0, c.side * side))
   }
   c.side += force * dt
+  // Bank load cannot roll a stationary tyre sideways. Catch the last
+  // fraction of lateral motion smoothly as the wheels come to rest.
+  if (handling >= 3 && Math.abs(v) < 1.5 && (v === 0 || (v > 0 ? !input.gas : !input.brake)))
+    c.side *= smooth(0, 1.5, Math.abs(v))
   c.u += c.side * dt
   const old = c.s
   const pedal = classic
@@ -130,7 +209,7 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
   // The brake is a stop first. Holding it alone through a short neutral
   // engages reverse. Lifting it brings the car to a controlled stop. Gas
   // brakes the reverse roll before first gear takes over.
-  const backing = input.brake && !input.gas && v <= 0 && allowReverse
+  const backing = input.brake && !input.gas && v <= 0 && handling >= 2
   c.brakeHold = backing ? Math.min(REVERSE_HOLD, c.brakeHold + 1) : 0
   if (v < 0 || c.brakeHold === REVERSE_HOLD) {
     c.charge = c.boost = 0
@@ -143,12 +222,14 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
     c.v = clamp(v + speed * dt, 0, 87)
   }
   c.accel = mix(c.accel, speed, 0.08)
-  if (Math.abs(c.u) > LIMIT) {
+  if (physical) rails(c, heading, dt)
+  else if (Math.abs(c.u) > LIMIT) {
     if (!c.hit) {
       c.v *= classic ? 0.79 : 0.65
       c.hits++
     }
     c.hit = 0.46
+    c.impact = 1
     c.u = Math.sign(c.u) * (LIMIT - 0.02)
     c.side = -Math.sign(c.u) * Math.max(3.5, Math.abs(c.side) * 0.54)
     c.boost = 0
@@ -168,6 +249,7 @@ export function tick(c: Car, t: Course, input: Input, allowReverse = true) {
   }
   // Convert tyre path length to centreline station, taking the inside line
   // seriously. Past a rail only the lost speed and elapsed time carry on.
+  if (handling >= 3 && c.v === 0) c.side = 0
   const rate = Math.sqrt(Math.max(0, c.v * c.v - c.side * c.side)) / (1 - c.u * p.k)
   c.s = Math.max(GRID_BACK, c.s + Math.sign(c.v) * rate * dt)
   c.dist += c.v * dt

@@ -98,7 +98,7 @@ function residue() {
       const start = smooth(1, 4, car.v) * smooth(19, 5, car.v) * smooth(1.1, 5, car.accel)
       const drift = smooth(0.13, 0.85, Math.abs(car.slip))
       const braking = smooth(-4, -15, car.accel)
-      const power = Math.max(0.83 * start, drift, braking * 0.72, car.hit ? 0.6 : 0)
+      const power = Math.max(0.83 * start, drift, braking * 0.72, car.hit ? 0.75 * car.impact : 0)
       const tireYaw = bodyYaw(car)
       const cos = Math.cos(tireYaw),
         sin = Math.sin(tireYaw)
@@ -133,20 +133,20 @@ function residue() {
           }
         }
       }
-      if (car.hit > 0.335) {
+      if (car.hit > 0.434 && car.impact > 0.06 && Math.abs(car.u) > 5.4) {
         const side = Math.sign(car.u)
-        for (let j = 0; j < 5 && written < drops; j++) {
+        for (let j = 0; j < 5 * car.impact && written < drops; j++) {
           const ri = ((j * 13 + i * 73) % drops) * 6
           const a = age + random[ri] * 0.038,
             hot = smooth(0.46, 0.021, a)
           const cp = offset(
-            t.at(car.s),
+            t.at(car.s + car.contact),
             side * (8.68 - a * (1 + random[ri + 1] * 8)),
             0.146 + a * (2 + random[ri + 2] * 9) - 9.81 * a * a * 0.5,
             a * random[ri + 3] * 17,
           )
           pos.setXYZ(written, cp.x, cp.y, cp.z)
-          params.setXYZ(written, 0.018 + random[ri + 4] * 0.094, hot, 2)
+          params.setXYZ(written, 0.018 + random[ri + 4] * 0.094 * car.impact, hot, 2)
           written++
         }
       }
@@ -163,7 +163,7 @@ function residue() {
       paint.needsUpdate = true
     }
   }
-  return { group, update }
+  return { group, update, pointHeight: pointMat.uniforms.height }
 }
 function exhaust() {
   // Narrow, tapered wake of superheated exhaust. Edge strips flash in
@@ -256,5 +256,5 @@ export function effects(rig: T.Group) {
     if (traces.group.visible) traces.update(t, c, height, trace)
     boost.update(c, enabled)
   }
-  return { group: traces.group, update }
+  return { group: traces.group, update, pointHeight: traces.pointHeight }
 }

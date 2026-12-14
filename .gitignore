@@ -10,3 +10,4 @@ __pycache__/
 *.pyc
 media/
 .vercel
+server/compiled-records.mjs

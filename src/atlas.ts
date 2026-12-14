@@ -1,4 +1,4 @@
-import { trackLabel } from './labels.ts'
+import { fileStem, trackLabel } from './labels.ts'
 import * as T from 'three'
 import { clamp, weekDays } from './calendar.ts'
 import { offset, X, Z, BLOCK, U } from './course.ts'
@@ -413,9 +413,10 @@ export class AtlasView {
         y - size * 1.66,
         x - size * 7,
       )
+      const name = 'git-gp-' + fileStem(t.cal.data) + (this.photo ? '-photo.png' : '-year-map.png')
       const result = await new Promise<Blob | null>((ok) => out.toBlob(ok, 'image/png'))
       if (!result) throw Error('Could not save the photo.')
-      this.save(result, t.cal.data.handle + (this.photo ? '-photo.png' : '-year-map.png'))
+      this.save(result, name)
     } finally {
       this.pending = false
     }

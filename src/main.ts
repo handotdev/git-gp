@@ -1,6 +1,7 @@
-import { circuitName } from './labels.ts'
+import { circuitName, fileStem } from './labels.ts'
 import { gridPhase, GO } from './grid.ts'
-import { pace } from './pace.ts'
+import { pace, paceCar } from './pace.ts'
+import { championship, type Championship } from './records.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
 import { Practice } from './practice.ts'
@@ -8,6 +9,7 @@ import { caption } from './invite.ts'
 import { racePath } from './conditions.ts'
 import { Pad } from './gamepad.ts'
 import { viewfinder } from './cameras.ts'
+import { createMirror } from './mirror.ts'
 import { Review, type Lead } from './review.ts'
 import { startAudio, soundFrame, clickSound } from './sound.ts'
 import { graphic } from './poster.ts'
@@ -15,9 +17,9 @@ import { Room } from './live.ts'
 import './game.css'
 import './cover.css'
 import { cover } from './cover.ts'
-import { demo, handleOK, importYear, year, clamp, smooth, type Year } from './calendar.ts'
+import { demo, handleOK, importYear, year, sameYear, clamp, smooth, type Year } from './calendar.ts'
 import { course, check } from './course.ts'
-import { DT, MAX_TICKS, time, pilot, type Input } from './drive.ts'
+import { DT, MAX_TICKS, inReverse, time, pilot, start, type Input } from './drive.ts'
 import {
   Recorder,
   Replay,
@@ -69,6 +71,7 @@ function unavailable(reason: string) {
 }
 function startGame() {
   const pad = new Pad()
+  const mirror = createMirror()
   const inputs = new Set<string>(),
     touches = new Map<number, string>()
   const physical = new Set<string>()
@@ -81,7 +84,10 @@ function startGame() {
     'KeyS',
     'KeyD',
     'KeyW',
+    'KeyB',
     'Space',
+    'ShiftLeft',
+    'ShiftRight',
   ])
   function restoreKeys() {
     for (const key of physical) inputs.add(key)
@@ -128,6 +134,8 @@ function startGame() {
     historyRun: Replay | undefined
   let watching: Race | undefined, atlas: AtlasView | undefined
   let trialTarget: string | undefined
+  let league: Championship | undefined, rankedGhost: 'World' | 'CPU' | undefined
+  const series = () => (league?.cup === cup ? league : undefined)
   let review: Review | undefined,
     onboard = false,
     returnLeg = 0
@@ -170,22 +178,32 @@ function startGame() {
     ]),
   ])
   world.load(track)
+  let readyToPrime = false,
+    primed = false
   assets
     .then(() => {
       world.circuit.refresh()
       dirty = true
     })
     .catch(() => unavailable('We couldn’t load the car. Check your connection and try again.'))
-  // Let the title paint first. Prime shadow, glass, car and composition
-  // pipelines once, before the first camera move reaches the water. Present
-  // the calendar again in the same frame, including its original transforms.
+  // Let the cover paint first. A fresh calendar replaces materials and
+  // their GPU programs. Prepare those passes once per world, including
+  // the direct road, shadow, reflection and rear-facing paths.
+  function prime() {
+    if (!readyToPrime || primed || manual || studio || document.hidden) return
+    const car = start()
+    const ghost = { ...car, s: -12 }
+    world.frame(car, 6.99, 0, pref.motion, ghost)
+    mirror(world, car, ghost, true)
+    if (world.high) world.frame(car, 2.41)
+    world.frame(car, 2.08)
+    primed = true
+  }
   assets
     .then(() =>
       requestAnimationFrame(() => {
-        if (manual || paused || studio || intro > 1 || outro || document.hidden) return
-        world.frame(driver.car, 6.99, 0, pref.motion, driver.car)
-        if (world.high) world.frame(driver.car, 2.41)
-        render()
+        readyToPrime = true
+        if (!manual && !paused && !studio && intro <= 1 && !outro && !document.hidden) render()
       }),
     )
     .catch(() => {})
@@ -266,7 +284,10 @@ function startGame() {
       return
     }
     if (paused && dialog !== 'pause') {
-      popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
+      popup(
+        pause(view === 'watch', !!practice, intro < GO, !!series()?.latest && !practice && !watching),
+        'pause',
+      )
       return
     }
     hide()
@@ -277,11 +298,12 @@ function startGame() {
     dirty = true
   }
   function setTrack(y: Year) {
-    if (y === track.cal.data) return
+    if (sameYear(y, track.cal.data)) return
     const t = course(y)
     if (!check(t).valid) throw Error('This course failed a geometry check.')
     track = t
     world.load(t)
+    primed = false
     if (document.fonts.status === 'loaded') world.circuit.refresh()
     dirty = true
   }
@@ -296,6 +318,7 @@ function startGame() {
   }
   function sync() {
     if (room) return
+    if (series() && view === 'race' && !practice) return route('#world=' + cup.tracks[0].handle)
     const state = view === 'ready' ? 'grid' : view === 'podium' ? 'finish' : 'run'
     try {
       const data = pack(cup)
@@ -312,6 +335,8 @@ function startGame() {
     ui.innerHTML = markup
   }
   function home() {
+    league = undefined
+    rankedGhost = undefined
     practice = undefined
     dropRoom()
     toast.replaceChildren()
@@ -399,6 +424,12 @@ function startGame() {
     remap()
     restoreKeys()
     if (pref.sound) startAudio()
+    setTrack(cup.tracks[leg])
+    if (!instant && !primed) {
+      prime()
+      // Restore the real grid before any animated elements can appear.
+      if (primed) world.frame(start(), -1)
+    }
     if (view === 'home' && !pref.motion && !instant && !manual) {
       const shift = screen.getBoundingClientRect().top
       for (const el of [screen, $('hud')])
@@ -419,14 +450,21 @@ function startGame() {
     hover = -1
     dirty = true
     if (!watch) isBest = false
-    clock = performance.now()
-    setTrack(cup.tracks[leg])
     driver = new Recorder(track)
-    const ghost = cup[slot === 'a' ? 'b' : 'a'][leg] || (!watch ? best() : undefined)
+    const ranked = !watch && !room ? series() : undefined
+    const personalPace =
+      !watch && !room && !ranked && cup.tracks.length === 1 && track.cal.data.origin === 'github'
+    const ghost = ranked
+      ? (ranked.best ?? paceCar(track))
+      : cup[slot === 'a' ? 'b' : 'a'][leg] ||
+        (!watch ? (best() ?? (personalPace ? paceCar(track) : undefined)) : undefined)
+    rankedGhost = ghost?.demo ? 'CPU' : ranked && ghost ? 'World' : undefined
     trialTarget =
-      !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
-        ? pace(track, ghost?.ms).target
-        : undefined
+      ranked && ghost
+        ? (ghost.demo ? 'PACE ' : 'WORLD ') + time(ghost.ms)
+        : !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
+          ? pace(track, ghost?.ms).target
+          : undefined
     target = !room && ghost && ghost !== watch ? new Replay(track, ghost) : undefined
     historyRun = watch ? new Replay(track, watch) : undefined
     display(raceTools(touch, !!watch, !!room))
@@ -444,13 +482,24 @@ function startGame() {
     if (instant) ui.firstElementChild!.classList.add('go')
     if (lead) review?.jumpLead()
     if (!watch) sync()
+    clock = performance.now()
   }
-  async function solo(y: Year) {
-    await assets
-    cup = event([y])
+  async function solo(y: Year, entry?: Championship) {
+    if (!(await carOnPage())) return
+    league = entry
+    cup = entry?.cup ?? event([y])
     leg = 0
     slot = 'a'
     play()
+  }
+  function showStanding() {
+    const ranked = series()
+    const label = ui.querySelector('.finish .hero .overline')
+    const note = ui.querySelector('.finish .hero .fine')
+    if (!ranked?.result || !label || !note) return
+    if (ranked.detail) label.textContent = ranked.result
+    note.setAttribute('role', 'status')
+    note.textContent = ranked.detail || ranked.result
   }
   function podium(showScores = false) {
     hide()
@@ -462,7 +511,10 @@ function startGame() {
     setTrack(cup.tracks[leg])
     historyRun = new Replay(track, cup[slot][leg])
     driver.car = historyRun.result
-    display(results(cup, pref.sound, leg, slot, isBest, track, liveFinish, historyRun.result))
+    display(
+      results(cup, pref.sound, leg, slot, isBest, track, liveFinish, historyRun.result, !!series()?.latest),
+    )
+    showStanding()
     markNight()
     dirty = true
     sync()
@@ -599,6 +651,12 @@ function startGame() {
     historyRun = new Replay(track, r)
     cup[slot][leg] = r
     room?.finish(r)
+    const ranked = series()
+    if (ranked && !room && !r.demo && !watching && !practice) {
+      void ranked.finish(r).then(() => {
+        if (ranked === series() && cup.a[0] === r && view === 'podium') showStanding()
+      })
+    }
     const pb = best()
     isBest = !pb || pb.ms > r.ms
     if (isBest) {
@@ -620,7 +678,10 @@ function startGame() {
     }
     paused = true
     remap()
-    popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
+    popup(
+      pause(view === 'watch', !!practice, intro < GO, !!series()?.latest && !practice && !watching),
+      'pause',
+    )
   }
   const has = (code: string) => inputs.has(code) || [...touches.values()].includes(code)
   function pedals() {
@@ -633,7 +694,7 @@ function startGame() {
     return {
       turn: turn || pad.controls.turn,
       ...pedals(),
-      drift: has('Space') || pad.controls.drift,
+      drift: has('Space') || inputs.has('ShiftLeft') || inputs.has('ShiftRight') || pad.controls.drift,
       reset: inputs.delete('KeyC'),
     }
   }
@@ -710,6 +771,7 @@ function startGame() {
       dirty = false
       return
     }
+    if (intro <= 1 && !outro) prime()
     const car = driver.car
     if (touch && view === 'race' && intro < GO) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
@@ -717,6 +779,13 @@ function startGame() {
     const live = room?.opponent(car, track)
     const ghost = room && !target ? live?.ghost : target?.frame(review ? watchTime : msAt(car))
     const mode = review?.mode ?? (onboard ? 'Onboard' : 'Chase')
+    world.rearView =
+      view === 'race' &&
+      intro === GO &&
+      !outro &&
+      !practice?.countdown &&
+      !capture &&
+      (inReverse(car) || has('KeyB') || pad.mirror)
     if (racing() && intro === GO && !outro && mode !== 'Chase') {
       world.stage(car, intro, 0, pref.motion, ghost, historyRun?.trace ?? driver.trace)
       const shutter = viewfinder(world, car, mode, pref.motion)
@@ -739,7 +808,7 @@ function startGame() {
     const rival = cup[slot === 'a' ? 'b' : 'a'][leg]
     const delta = target
       ? review
-        ? watchTime - target.timeAt(car.s) + (review.lead?.offset ?? 0)
+        ? target.gap(car, watchTime) + (review.lead?.offset ?? 0)
         : target.gap(car)
       : live?.gap
     const status: Status = {
@@ -759,7 +828,15 @@ function startGame() {
             ? 'CPU'
             : rival
               ? 'Rival'
-              : 'Best',
+              : (rankedGhost ?? 'Best'),
+      standings:
+        series() && view === 'race' && target && !practice && !watching && !capture
+          ? rankedGhost === 'World'
+            ? 'WORLD RECORD  ' + time(target!.result.finish)
+            : series()!.available
+              ? 'SET THE FIRST WORLD RECORD'
+              : 'WORLD RECORD OFFLINE'
+          : undefined,
       badge: cup.tracks.length === 2 ? (leg ? 'AWAY  /  2' : 'HOME  /  1') : trialTarget,
       history: historyRun,
       reduced: pref.motion,
@@ -777,12 +854,15 @@ function startGame() {
       status.gap = practice.gap
       status.badge = 'PRACTICE · 420 M'
     }
+    if (world.rearView) status.mirror = mirror(world, car, ghost, pref.motion)
     hud.draw(status)
     dirty = false
   }
   function animate(now: number) {
+    // A frame queued before a new course finished building can arrive
+    // with an older timestamp. Do not count that setup time as driving.
     const ms = Math.max(0, now - clock)
-    clock = now
+    clock = Math.max(now, clock)
     controller()
     if (!manual) {
       if (racing() && !paused && !review?.stopped) {
@@ -881,10 +961,10 @@ function startGame() {
     submit.textContent = 'Reading year…'
     try {
       if (form.id === 'solo') {
-        const result = await lookup(String(data.get('user')))
+        const result = await championship(calendarName(String(data.get('user'))), lookup)
         if (form.isConnected && !dialog) {
           if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-          await solo(result)
+          await solo(result.cup.tracks[0], result)
         }
       } else {
         const calendars = await Promise.all([lookup(String(data.get('a'))), lookup(String(data.get('b')))])
@@ -907,8 +987,9 @@ function startGame() {
     return cup
   }
   function file() {
-    const data = pack(challenge())
-    download(new Blob([data], { type: 'application/octet-stream' }), track.cal.data.handle + '.gp')
+    const run = challenge()
+    const name = run.tracks.length === 2 ? 'home-and-away' : fileStem(run.tracks[0])
+    download(new Blob([pack(run)], { type: 'application/octet-stream' }), name + '.gp')
   }
   function share() {
     const run = challenge(),
@@ -1242,10 +1323,10 @@ function startGame() {
     if (!historyRun) return
     const canvas = graphic(world, historyRun, 0, cup[slot][leg]?.demo)
     dirty = true
-    const handle = track.cal.data.handle
+    const name = fileStem(track.cal.data)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw Error('Could not generate the race poster.')
-    download(blob, handle + '-git-gp.png')
+    download(blob, 'git-gp-' + name + '.png')
     message('Race poster saved · 1800 × 2250')
   }
   function highlights() {
@@ -1288,7 +1369,30 @@ function startGame() {
       pref.motion,
     )
   }
+  // Deep links can paint a finish time before the GLB arrives. Keep the
+  // printed car and the first replay frame intact, and abandon an old
+  // request if the driver has already picked a different screen.
+  async function carOnPage() {
+    const page = ui.firstElementChild,
+      panel = overlay.firstElementChild
+    await assets
+    return page === ui.firstElementChild && panel === overlay.firstElementChild
+  }
+  const needsCar = new Set([
+    'start',
+    'watch',
+    'watchOther',
+    'poster',
+    'rematch',
+    'again',
+    'next',
+    'decisive',
+    'timing',
+    'reel',
+    'film',
+  ])
   async function action(a: string) {
+    if (!readyToPrime && needsCar.has(a) && !(await carOnPage())) return
     switch (a) {
       case 'home':
         home()
@@ -1307,6 +1411,11 @@ function startGame() {
       case 'leave':
         offline('Left live room.')
         break
+      case 'latest': {
+        const latest = series()?.latest
+        if (latest) await solo(latest)
+        break
+      }
       case 'example':
         await solo(cup.tracks[0])
         break
@@ -1404,7 +1513,6 @@ function startGame() {
         endPractice()
         break
       case 'start':
-        await assets
         play()
         break
       case 'watch':
@@ -1442,7 +1550,7 @@ function startGame() {
         break
       case 'import':
         popup(
-          '<div class="overline">Offline circuit</div><h2>Import a year</h2><p>Choose a JSON file with a handle, start date and 365 daily counts. The file stays in this browser.</p><p class="fine"><a href="/sundaze.json" download>Download an example calendar</a></p>' +
+          '<div class="overline">Offline circuit</div><h2>Import a year</h2><p>Choose a JSON file with a handle, start date and 365 daily counts. The file stays in this browser.</p><p class="fine"><a href="/sundaze.json" download="git-gp-calendar.json">Download an example calendar</a></p>' +
             btn('select', 'Choose JSON', 'up'),
           'import',
         )
@@ -1464,7 +1572,7 @@ function startGame() {
         break
     }
   }
-  function onClick(e: MouseEvent) {
+  async function onClick(e: MouseEvent) {
     if (pref.sound) startAudio()
     const el = e.target as Element,
       b = el.closest('button[data-do]') as HTMLButtonElement
@@ -1480,6 +1588,7 @@ function startGame() {
       if (index >= 0 && index < 365) {
         const run = cup[slot][leg] || cup[slot === 'a' ? 'b' : 'a'][leg]
         if (run) {
+          if (!readyToPrime && !(await carOnPage())) return
           play(true, run)
           seek(historyRun!.timeAt(track.dayS(index)))
           review?.stop(true)
@@ -1503,7 +1612,7 @@ function startGame() {
     }
   }
   document.addEventListener('submit', (e) => form(e).catch(safe))
-  document.addEventListener('click', onClick)
+  document.addEventListener('click', (e) => onClick(e).catch(safe))
   document.addEventListener('change', (e) => {
     if ((e.target as HTMLInputElement).name === 'mode')
       $('rule').textContent = liveSelected()
@@ -1545,6 +1654,13 @@ function startGame() {
       touches.set(e.pointerId, node.dataset.key!)
       markPads()
       e.preventDefault()
+    } else if (hud.turnBox && view === 'race' && !dialog && intro === GO && !outro) {
+      const [x, y, w, h] = hud.turnBox
+      if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
+        ;(e.target as Element).setPointerCapture(e.pointerId)
+        touches.set(e.pointerId, 'KeyB')
+        e.preventDefault()
+      }
     }
   })
   function release(e: PointerEvent) {
@@ -1653,7 +1769,10 @@ function startGame() {
     toast.replaceChildren()
     if (studio) hide()
     try {
-      if (hash.startsWith('#gp=')) loadCup(unpack(hash.slice(4)))
+      if (hash.startsWith('#world=')) {
+        const result = await championship(calendarName(hash.slice(7)), lookup)
+        if (location.hash === hash) await solo(result.cup.tracks[0], result)
+      } else if (hash.startsWith('#gp=')) loadCup(unpack(hash.slice(4)))
       else if (hash.startsWith('#reel=')) await showReel(unpack(hash.slice(6)), true)
       else if (hash.startsWith('#room=')) {
         const address = hash.slice(6),
@@ -1694,6 +1813,15 @@ function startGame() {
         selectDemo(n: number) {
           example = n
           home()
+        },
+        get standing() {
+          return {
+            record: series()?.best?.ms,
+            ghost: rankedGhost,
+            time: target?.result.finish,
+            status: series()?.result,
+            latest: series()?.latest?.start,
+          }
         },
         get practice() {
           return practice

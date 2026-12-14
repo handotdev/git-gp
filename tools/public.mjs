@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { unpack } from '../src/replay.ts'
 import { feature } from '../src/feature.ts'
 import { time } from '../src/drive.ts'
+import { mirrorBox } from '../src/mirror.ts'
 
 const root = process.env.OUT || '.work/public'
 const tests = process.argv.slice(2)
@@ -13,6 +14,23 @@ const selected = (id) => !tests.length || tests.includes(id)
 await mkdir(root, { recursive: true })
 const errors = []
 const b = await browser()
+// Read only the visible production HUD. The mirror has a dark rim
+// surrounding a clear window onto the rear-facing 3D camera.
+async function rearView(p, open) {
+  const { width, height } = p.viewportSize()
+  await p.waitForFunction(
+    ({ x, y, w, h, open }) => {
+      const hud = document.querySelector('#hud')
+      const ctx = hud.getContext('2d')
+      const alpha = (Y) =>
+        ctx.getImageData(((x + w / 2) * hud.width) / innerWidth, (Y * hud.height) / innerHeight, 1, 1)
+          .data[3]
+      return (alpha(y) > 240 && alpha(y + h / 2) === 0) === open
+    },
+    { ...mirrorBox(width, height), open },
+    { timeout: 3500 },
+  )
+}
 async function visit(path = '', phone = false) {
   const p = await b.newPage(
     phone
@@ -46,6 +64,13 @@ try {
     const qr = await fetch(base)
     const html = await qr.text()
     assert.match(html, /git\.gp/)
+    for (const file of ['icon.svg', 'favicon.ico', 'apple-touch-icon.png']) {
+      assert(html.includes('href="/' + file))
+      const icon = await fetch(base + '/' + file)
+      assert.equal(icon.status, 200)
+      assert.match(icon.headers.get('content-type'), /^image\//)
+      assert((await icon.arrayBuffer()).byteLength > 200)
+    }
     const found = html.match(/property="og:image" content="([^"]+)"/)?.[1]
     console.log('Share art', found)
     const art = await fetch(new URL(found, base))
@@ -80,6 +105,11 @@ try {
     await p.waitForSelector('.race-tools.go')
     await p.waitForTimeout(2200)
     await snap('night')
+    await p.keyboard.down('b')
+    await rearView(p, true)
+    await snap('mirror')
+    await p.keyboard.up('b')
+    await rearView(p, false)
     await p.keyboard.up('w')
     await p.keyboard.press('Escape')
     await p.waitForSelector('[data-do=resume]')
@@ -148,6 +178,8 @@ try {
     await first.p.waitForTimeout(2550)
     await first.snap('room')
     if (reverse) {
+      await rearView(first.p, true)
+      await rearView(both[1].p, false)
       await both[1].snap('other-driver')
       await first.p.keyboard.up('ArrowDown')
       await first.p.keyboard.down('w')

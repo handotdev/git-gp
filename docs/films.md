@@ -21,7 +21,7 @@ ffmpeg -y -i .work/covers/shadow.png -vf alphaextract -c:v libwebp -quality 91 -
 node tools/brand.mjs
 ```
 
-The last command regenerates the tab icon from the same paths as the wordmark. The Latin subsets of Rethink Sans, Instrument Sans, Anton and IBM Plex Mono are served locally. Run `node tools/notices.mjs` after font or dependency changes.
+The last command uses Chrome to regenerate SVG, ICO and Apple touch icons from the same paths as the wordmark. The Latin subsets of Rethink Sans, Instrument Sans, Anton and IBM Plex Mono are served locally. Run `node tools/notices.mjs` after font or dependency changes.
 
 ## Shoot the seven-millisecond finish
 
@@ -43,7 +43,7 @@ node tools/check-media.mjs
 
 The deterministic replay advances in 120 Hz physics steps. Camera cuts sample complete input traces. The red car crosses the beam in 1:15.322, 7 ms ahead of the blue ghost. The last lead change is 34.37 m from the timing beam.
 
-The real-time tests use keyboard events at about 20 Hz, a normal running clock and a canvas recorder. Their exact times vary. The start clip shows the live grid signal and two reverse maneuvers. The short edits and uncut replay keep a fixed intro for audio sync. All music and effects come from the game's Web Audio synthesizer.
+The real-time tests use keyboard events at about 20 Hz, a normal running clock and a canvas recorder. Their exact times vary. The start clip shows the live grid signal and two reverse maneuvers. The keyboard run uses the mirror on the bridge. The uncut replay fixes one start at 10.2 seconds so that video frames and audio cues share the same timeline. The mastering script checks every frame against the original simulation ticks. The 18-second edits compress the opening and sample the same race at its highlights. All music and effects come from the game's Web Audio synthesizer.
 
 The landscape and portrait social copies are 18 s, 30 fps H.264 High with stereo AAC. Landscape is 1920 × 1080. Vertical is composed at 1080 × 1920 and encoded at 1008 × 1792 to fit [X web uploads](https://help.x.com/en/using-x/x-videos). Both have a 60 fps master. Use `tools/watch.py FILE.mp4 0.75 260 4` with Python, Pillow and imageio-ffmpeg to make a frame sheet.
 

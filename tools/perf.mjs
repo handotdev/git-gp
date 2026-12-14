@@ -12,14 +12,18 @@ try {
     ['retina', 1512, 982, 2, 1],
     ['night', 1440, 900, 1, 0],
     ['night-retina', 1512, 982, 2, 0],
+    ['mirror', 1440, 900, 1, 0],
+    ['mirror-touch', 390, 844, 3, 0],
   ]
   for (const [id, width, height, deviceScaleFactor, demo] of cases) {
     if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue
+    const touch = id === 'portrait' || id === 'mirror-touch'
+    const mirror = id.startsWith('mirror')
     const p = await b.newPage({
       viewport: { width, height },
       deviceScaleFactor,
-      hasTouch: id === 'portrait',
-      isMobile: id === 'portrait',
+      hasTouch: touch,
+      isMobile: touch,
     })
     const errors = []
     p.on('pageerror', (e) => {
@@ -30,7 +34,7 @@ try {
       if (m.type() === 'error') console.log(m.text().slice(0, 512))
     })
     const start = Date.now()
-    await p.goto(base + (id.startsWith('night') ? '?night=1' : ''))
+    await p.goto(base + (id.startsWith('night') ? '?night=1' : mirror ? '?example=1' : ''))
     await p.waitForFunction(() => !!window.gp)
     const ready = await p.evaluate(async () => {
       await window.gp.assets
@@ -41,14 +45,16 @@ try {
       }
     })
     if (demo) await p.evaluate((i) => gp.selectDemo(i), demo)
-    await p.click('[data-do=example]')
+    await p.click(mirror ? '[data-do=start]' : '[data-do=example]')
     await p.keyboard.down('w')
+    if (mirror) await p.keyboard.down('b')
     const data = await p.evaluate(async (seconds) => {
       const game = window.gp,
         r = game.world.renderer
       r.info.autoReset = false
       r.info.reset()
       const stats = []
+      let mirrorFrames = 0
       const frames = await new Promise((ok) => {
         let first = 0,
           last = 0,
@@ -57,6 +63,7 @@ try {
           if (!first) first = t
           const elapsed = t - first
           if (last && t - last > 0) {
+            if (game.world.rearView) mirrorFrames++
             const info = r.info.render,
               c = r.domElement
             stats.push({
@@ -100,10 +107,12 @@ try {
           slowFrames: samples.filter((v) => v.ms > 34).length,
         }
       })
-      return { sections, frames, ms: game.car.finish, hits: game.car.hits, scale: game.scale }
+      return { sections, frames, ms: game.car.finish, hits: game.car.hits, scale: game.scale, mirrorFrames }
     }, seconds)
     console.log(id, ready, Date.now() - start + ' ms', data.ms, data.hits)
     console.table(data.sections)
+    if (mirror) assert(data.mirrorFrames > data.sections[3].n * 0.95)
+    else assert.equal(data.mirrorFrames, 0)
     results.push({ id, width, height, deviceScaleFactor, seconds, ...ready, ...data })
     await mkdir('.work/perf', { recursive: true })
     await p.screenshot({ path: '.work/perf/' + id + '.jpg', quality: 93 })

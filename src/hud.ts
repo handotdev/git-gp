@@ -5,7 +5,8 @@ import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
 import { palette, clamp, smooth, ease, weekDays } from './calendar.ts'
 import { offset, U, type Course } from './course.ts'
-import { time, gap, HZ, brakeMargin, GRID_BACK, REVERSE_SPEED, type Car } from './drive.ts'
+import { time, gap, HZ, brakeMargin, GRID_BACK, REVERSE_SPEED, inReverse, type Car } from './drive.ts'
+import type { MirrorBox } from './mirror.ts'
 import type { Practice } from './practice.ts'
 import { msAt, type Replay } from './replay.ts'
 import type { World } from './world.ts'
@@ -32,6 +33,7 @@ export function fitLabel(s: string, n: number) {
 }
 type View = 'home' | 'ready' | 'race' | 'podium' | 'watch' | 'map'
 export type Status = {
+  mirror?: MirrorBox
   practice?: Practice
   view: View
   intro: number
@@ -41,6 +43,7 @@ export type Status = {
   ghost?: Ghost
   gap?: number
   ghostName?: string
+  standings?: string
   live?: boolean
   badge?: string
   history?: Replay
@@ -73,6 +76,7 @@ export class Hud {
   W = 0
   H = 0
   mapBox = [0, 0, 0, 0]
+  turnBox: number[] | undefined
   constructor(canvas: HTMLCanvasElement, world: World) {
     this.ctx = canvas.getContext('2d')!
     this.world = world
@@ -416,7 +420,24 @@ export class Hud {
     const end = st.practice?.exit ?? t.length
     const corner = t.turns.find((a) => a.s > c.s - 18 && a.s < end),
       left = end - c.s
-    if (left > 5) {
+    this.turnBox = undefined
+    if (st.mirror) {
+      const { x, y, w, h } = st.mirror
+      g.save()
+      g.clearRect(x, y, w, h)
+      g.strokeStyle = '#081716'
+      g.lineWidth = 6
+      g.shadowBlur = 7
+      g.shadowColor = '#01171888'
+      g.beginPath()
+      g.roundRect(x, y, w, h, 6)
+      g.stroke()
+      g.shadowBlur = 0
+      g.lineWidth = 1
+      g.strokeStyle = '#f6fff86b'
+      g.stroke()
+      g.restore()
+    } else if (left > 5) {
       const finish = (left < 240 || !!st.practice) && !corner
       const d = corner ? corner.s - c.s : left
       const straight = d > 330 && !finish
@@ -434,6 +455,7 @@ export class Hud {
       const scale = portrait ? (watchTight ? 0.73 : 0.78) : ui
       const sx = portrait ? Math.max(174 + 22 * scale, W * 0.592) : W * 0.5,
         sy = m + ui * 19
+      this.turnBox = [sx - 68 * scale, sy - 19 * scale, 136 * scale, 49 * scale]
       g.save()
       g.translate(sx, sy)
       g.scale(scale, scale)
@@ -550,7 +572,7 @@ export class Hud {
         H -
         m -
         (touch ? (portrait ? 14 : short ? 105 : 123) : watching && (portrait || compactWatch) ? 60 : 5)
-    const reversing = c.v < 0 || c.s <= GRID_BACK
+    const reversing = inReverse(c)
     const kmh = Math.round(Math.abs(c.v) * 3.6)
     const gnum = reversing ? 'R' : gear(c.v)
     const center = portrait && !watching
@@ -589,12 +611,15 @@ export class Hud {
       g.fillStyle = i < fill * 20 ? (c.charge || c.boost ? acid : i < 16 ? light : red) : '#f4ffe740'
       g.fillRect(-174 + 8.71 * i, -9, 6.5, 5.5)
     }
+    const room = Math.ceil(c.s - GRID_BACK)
     const hint = c.hit
       ? 'RAIL CONTACT'
-      : c.s <= GRID_BACK
+      : room <= 0
         ? 'END OF GRID'
         : reversing
-          ? 'REVERSE'
+          ? room <= 15
+            ? 'GRID END  ' + room + ' M'
+            : 'REVERSE'
           : c.charge > 0.56
             ? 'RELEASE FOR BOOST'
             : c.charge
@@ -700,6 +725,20 @@ export class Hud {
         else wordmark(g, W * 0.5, top, sz * 1.14, ink, red, true)
         const km = meter(t.length).toUpperCase()
         const year = t.cal.data.origin === 'import' ? '365 DAYS' : '365 DAYS ON GITHUB'
+        if (st.standings && !yes) {
+          this.text(st.standings, W * 0.5, H * 0.807, sm ? 11 : 14, ink, 'center', mono, 600, W * 0.89)
+          this.text(
+            'Fastest run shared as an anonymous ghost',
+            W * 0.5,
+            H * 0.807 + (sm ? 17 : 21),
+            sm ? 11 : 13,
+            dim,
+            'center',
+            sans,
+            500,
+            W * 0.9,
+          )
+        }
         const note = yes
           ? 'FINISH   /   ' + km
           : st.loop
@@ -778,7 +817,7 @@ export class Hud {
                 ? 'AUTO GAS  /  TAP TO STEER'
                 : 'AUTO THROTTLE   /   TAP TO STEER'
               : (st.autogas ? 'AUTO THROTTLE' : 'W  THROTTLE') +
-                '    A D  STEER    S  BRAKE    SPACE  DRIFT'
+                '    A D  STEER    S  BRAKE    SHIFT / SPACE  DRIFT'
       const short = W < 480
       const w = Math.min(W - 24, line.length * (short ? 7.1 : 8.36) + 24)
       const x = W * 0.5

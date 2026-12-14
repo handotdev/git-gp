@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { demo } from '../src/calendar.ts'
 import { course, LIMIT } from '../src/course.ts'
@@ -15,7 +16,76 @@ const gas = { ...idle(), gas: true }
 function steps(c, input, n) {
   for (let i = 0; i < n; i++) tick(c, t, input)
 }
-test('all five lamps build individually, hold for a variable time and dim together to zero', () => {
+
+test('tires hold a stopped car on a bank after braking in either direction', () => {
+  const bank = t.knots.reduce((a, b) => (Math.abs(a.bank) > Math.abs(b.bank) ? a : b))
+  assert(Math.abs(bank.bank) > 0.1)
+  for (const v of [0, 8, -7]) {
+    const c = { ...start(), v, s: bank.s, u: 1.5, side: 0.45 }
+    if (v > 0) while (c.v > 0 && c.ticks < HZ) tick(c, t, brake)
+    else steps(c, idle(), HZ)
+    assert.equal(c.v, 0)
+    const { s, u } = c
+    steps(c, { ...idle(), turn: -1 }, HZ * 18)
+    assert.deepEqual([c.s, c.u, c.side, c.v, c.hits], [s, u, 0, 0, 0])
+  }
+})
+
+test('the first reverse recording still verifies both stops and the finish', async () => {
+  const saved = await readFile(new URL('fixtures/reverse-v2.gp', import.meta.url), 'utf8')
+  const cup = unpack(saved)
+  assert.equal(pack(cup), saved)
+  const race = cup.a[0]
+  assert.equal(race.reverse, true)
+  assert.equal(race.handling, undefined)
+  const replay = new Replay(course(cup.tracks[0]), race)
+  assert.equal(replay.result.finish, 87420)
+  assert(replay.samples.some((c) => c.s === GRID_BACK))
+  assert(replay.samples.some((c) => c.v < 0 && c.s > 145))
+  assert.throws(() => new Replay(t, { ...race, handling: 999 }), /Unsupported handling/)
+})
+
+test('a reversing ghost has a neutral gap on the apron and shows the current pass through a turn', async () => {
+  const cup = unpack(await readFile(new URL('fixtures/reverse-v2.gp', import.meta.url), 'utf8'))
+  const replay = new Replay(course(cup.tracks[0]), cup.a[0])
+  const waiting = { ...start(), ticks: HZ * 1.75 }
+  assert(replay.at(1750).s < 0)
+  assert.equal(replay.gap(waiting), 0)
+  assert.equal(replay.gap({ ...waiting, s: GRID_BACK }), 0)
+  assert(replay.gap({ ...waiting, s: 1 }) < 0)
+  assert.equal(replay.gap({ ...waiting, ticks: HZ * 12 }), 12000)
+  for (const c of replay.samples) assert.equal(replay.gap(c), 0)
+  const retreat = replay.samples.find((c) => c.s > 100 && c.v < -10)
+  const station = retreat.s + 2
+  const first = replay.timeAt(station)
+  const now = (retreat.ticks * 1000) / HZ
+  const delta = replay.gap({ ...retreat, s: station })
+  assert(first < now && delta < 0)
+  assert(Math.abs(replay.frame(now - delta).s - station) < 1e-7)
+  const after = now - delta + 600
+  assert(Math.abs(replay.gap({ ...retreat, s: station }, after) - 600) < 1e-6)
+  assert.equal(replay.timeAt(station), first)
+})
+
+test('first passage timing stays exact a fraction of a metre after backing up', async () => {
+  const cup = unpack(await readFile(new URL('fixtures/reverse-v2.gp', import.meta.url), 'utf8'))
+  const replay = new Replay(course(cup.tracks[0]), cup.a[0])
+  let returns = 0
+  for (let i = 1; i < replay.splits.length; i++) {
+    const a = replay.splits[i - 1],
+      b = replay.splits[i]
+    if (b.ticks === a.ticks + 1) continue
+    returns++
+    assert.equal(replay.timeAt(a.s), (a.ticks * 1000) / HZ)
+    const s = (a.s + b.s) / 2
+    const ms = replay.timeAt(s)
+    assert(ms > ((b.ticks - 1) * 1000) / HZ && ms <= (b.ticks * 1000) / HZ)
+    assert(Math.abs(replay.frame(ms).s - s) < 1e-8)
+  }
+  assert.equal(returns, 2)
+})
+
+test('all five lamps hold at full power until the start tick and go dark together', () => {
   const signal = new Float32Array(5)
   for (const seconds of [9.3, 10.187, 11.1]) {
     let previous = 0
@@ -32,17 +102,22 @@ test('all five lamps build individually, hold for a variable time and dim togeth
         Array.from({ length: 5 }, (_, i) => Number(i < n)),
       )
     }
-    let old = 1
-    for (let i = 0; i <= 72; i++) {
-      startLights(gridPhase(seconds - 0.72 + i / 100, seconds), signal)
-      assert(signal.every((v) => v === signal[0]))
-      if (i === 0) assert.equal(signal[0], 1)
-      else assert(signal[0] < old)
-      if (i === 36) assert.equal(signal[0], 0.5)
-      old = signal[0]
+    for (const hz of [30, 60, 120, 144]) {
+      const start = Math.ceil(seconds * hz - 1e-7)
+      for (let tick = Math.ceil(7.64 * hz); tick <= start + 1; tick++) {
+        startLights(gridPhase(tick / hz, seconds), signal)
+        assert(signal.every((value) => value === Number(tick < start)))
+      }
     }
-    assert.equal(old, 0)
+    startLights(gridPhase(seconds - 0.000001, seconds), signal)
+    assert(signal.every((v) => v === 1))
+    startLights(gridPhase(seconds, seconds), signal)
+    assert(signal.every((v) => v === 0))
   }
+  startLights(GO - 0.000001, signal)
+  assert(signal.every((v) => v === 1))
+  startLights(GO, signal)
+  assert(signal.every((v) => v === 0))
 })
 
 test('braking from speed stops the car before engaging reverse. Gas takes it forward again', () => {

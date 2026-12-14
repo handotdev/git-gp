@@ -10,7 +10,7 @@ export function readPad(pad: Pick<Gamepad, 'buttons' | 'axes'>, previous: number
   const dpad = +down(15) - +down(14)
   const turn = dpad || Math.sign(x) * magnitude * (0.71 + 0.29 * magnitude)
   let mask = 0
-  for (const n of [1, 2, 3, 9]) if (down(n)) mask |= 1 << n
+  for (const n of [1, 2, 3, 4, 9]) if (down(n)) mask |= 1 << n
   const edge = mask & ~previous
   const pressed = (n: number) => !!(edge & (1 << n))
   const controls = {
@@ -27,6 +27,9 @@ export class Pad {
   connected = false
   active = false
   mask = 0
+  get mirror() {
+    return !!(this.mask & (1 << 4))
+  }
   controls = idle()
   clear() {
     this.connected = this.active = false

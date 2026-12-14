@@ -13,6 +13,8 @@ import { pilot } from '../src/drive.ts'
 import { pack, Replay } from '../src/replay.ts'
 const root = process.env.MOVIE || '.work/keyboard-drive'
 const reversing = process.argv.includes('reverse')
+const driftKey = reversing ? 'ShiftRight' : 'ShiftLeft'
+console.log('Drifting with', driftKey)
 await mkdir('.work', { recursive: true })
 const stream = createWriteStream(root + '.webm')
 const b = await browser(),
@@ -67,6 +69,9 @@ try {
     }
     let active = false,
       frames = 0,
+      mirrorFrames = 0,
+      slowestAt = 0,
+      slowestDrive = 0,
       last = performance.now(),
       max = 0,
       slow = 0
@@ -83,9 +88,14 @@ try {
         }
         g.drawImage(screen, 0, 0)
         g.drawImage(hud, 0, 0)
-        max = Math.max(now - last, max)
+        if (now - last > max) {
+          max = now - last
+          slowestAt = frames
+        }
+        if (gp.car.ticks > 0 && !gp.car.finish) slowestDrive = Math.max(slowestDrive, now - last)
         if (now - last > 34) slow++
         frames++
+        if (gp.world.rearView) mirrorFrames++
         last = now
       }
       requestAnimationFrame(capture)
@@ -94,7 +104,7 @@ try {
     window.shootDone = new Promise((resolve) => {
       video.onstop = async () => {
         await writes
-        resolve({ frames, max, slow })
+        resolve({ frames, max, slow, mirrorFrames, slowestAt, slowestDrive })
       }
     })
   })
@@ -131,6 +141,7 @@ try {
   let turn = 0,
     braking = false,
     onboard = false,
+    checking = false,
     changes = 0
   const key = (i) => (i > 0 ? 'd' : 'a')
   const readings = []
@@ -146,10 +157,10 @@ try {
     }
     if (turn !== next) {
       if (turn) await kb.up(key(turn))
-      if (!next) await kb.up('Space')
+      if (!next) await kb.up(driftKey)
       if (next) {
         await kb.down(key(next))
-        if (!turn) await kb.down('Space')
+        if (!turn) await kb.down(driftKey)
       }
       turn = next
       changes++
@@ -159,6 +170,14 @@ try {
     if (cockpit !== onboard) {
       await kb.press('v')
       onboard = cockpit
+    }
+    // Glance at the rival midway across the bridge, then return to
+    // the turn cue in time for the braking point on the far shore.
+    const mirror = !reversing && car.s > bay.s + 40 && car.s < bay.end - 145
+    if (mirror !== checking) {
+      if (mirror) await kb.down('b')
+      else await kb.up('b')
+      checking = mirror
     }
     readings.push([
       Math.round(performance.now() - start),
@@ -198,10 +217,16 @@ try {
     result.result.boosts + ' boosts',
     Math.round(result.result.peak * 3.6) + ' km/h',
   )
+  // These are genuine keyboard events, but the driver is automated.
+  // Keep the attribution on the save even if it becomes a solo challenge.
+  const captured = reversing ? cup.a[0] : cup.b[0]
+  captured.demo = true
+  if (reversing) cup.demo = true
   await writeFile(root + '.gp', pack(cup))
   await writeFile(root + '.json', JSON.stringify(readings))
   await p.screenshot({ path: root + '.jpg' })
   assert(stream.bytesWritten > 2e6)
+  assert(recording.mirrorFrames > 30)
   assert.deepEqual(errors, [])
 } finally {
   stream.end()

@@ -95,6 +95,11 @@ try {
         const [driver, rival] = pair
         const key = driver.p.keyboard
         await rival.p.waitForFunction(() => gp.room.frames.some((f) => f[0] === -36))
+        const gaps = await Promise.all(
+          pair.map(({ p }) => p.evaluate(() => gp.room.opponent(gp.car, gp.track).gap)),
+        )
+        console.log('Gap at back of grid', gaps)
+        assert(gaps[0] > 4000 && Math.abs(gaps[0] + gaps[1]) < 150)
         await key.up('ArrowDown')
         await key.down('ArrowUp')
         await driver.p.waitForFunction(() => gp.car.s > 121)
@@ -137,7 +142,9 @@ try {
     const result = await Promise.all(pair.map((r) => r.state()))
     console.log('Finishes', result)
     assert.deepEqual(result[0].times, result[1].times)
-    if (reverse) for (const { p } of pair) assert(await p.evaluate(() => gp.cup.a[0].reverse))
+    if (reverse)
+      for (const { p } of pair)
+        assert(await p.evaluate(() => gp.cup.a[0].reverse && gp.cup.a[0].handling === 4))
     for (const r of pair) await r.shot(step)
     if (leg === 0) await Promise.all(pair.map((r) => r.click('liveNext')))
   }

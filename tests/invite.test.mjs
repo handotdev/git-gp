@@ -4,6 +4,17 @@ import { caption } from '../src/invite.ts'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { event } from '../src/replay.ts'
+import { fileStem } from '../src/labels.ts'
+
+test('downloads use track names for built-in races and keep actual handles intact', () => {
+  assert.deepEqual(
+    [0, 1, 2].map((n) => fileStem(demo(n))),
+    ['city-sprint', 'harbour-run', 'offshore'],
+  )
+  assert.equal(fileStem({ ...demo(), origin: 'github' }), 'sundaze')
+  assert.equal(fileStem({ ...demo(), origin: 'import', handle: 'QuickLap' }), 'QuickLap')
+})
+
 test('challenge captions use the actual bridge, finish or combined outcome', () => {
   for (const y of [demo(), demo(2), { ...demo(), origin: 'github', counts: Array(365).fill(7) }]) {
     const t = course(y)

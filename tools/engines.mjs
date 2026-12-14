@@ -79,6 +79,10 @@ for (const [engine, launch, viewport] of variants) {
     assert.equal(await p.evaluate(() => window.gp.view), 'ready')
     await click('start')
     await p.waitForFunction(() => window.gp.view === 'race')
+    await p.keyboard.down('b')
+    await p.evaluate(() => gp.advance(gp.gridTicks + 12 * 120))
+    await shot('mirror')
+    await p.keyboard.up('b')
     const ms = await p.evaluate(() => {
       window.gp.advance(13350)
       return window.gp.car.finish

@@ -4,9 +4,10 @@ import { browser, base } from './browser.mjs'
 import { Replay, pack, unpack } from '../src/replay.ts'
 import { course } from '../src/course.ts'
 import { GRID_BACK, HZ } from '../src/drive.ts'
+import { mirrorBox } from '../src/mirror.ts'
 
 // Use the running game's key and pointer handlers. The test controls when
-// the next physics tick happens so every part of the fade can be inspected.
+// the next physics tick happens to check the last red and first dark frame.
 const root = process.env.OUT || '.work/grid'
 const b = await browser(),
   errors = []
@@ -16,6 +17,7 @@ try {
     [1440, 900, false, false],
     [1280, 720, true, false],
     [390, 844, false, true],
+    [320, 568, false, false],
     [568, 320, true, true],
   ]) {
     const touch = width < 640
@@ -39,6 +41,26 @@ try {
       gp.freeze()
     })
     const kb = p.keyboard
+    const box = mirrorBox(width, height)
+    const mirror = async (open) => {
+      // The live rear view is on the GL layer. The HUD cuts a clear
+      // aperture in its gradient, bordered by an opaque dark frame.
+      const [rim, middle, restored] = await p.evaluate(({ x, y, w, h }) => {
+        const hud = document.querySelector('#hud')
+        const ctx = hud.getContext('2d')
+        const alpha = (Y) =>
+          ctx.getImageData(((x + w / 2) * hud.width) / innerWidth, (Y * hud.height) / innerHeight, 1, 1)
+            .data[3]
+        const r = gp.world.renderer
+        return [
+          alpha(y),
+          alpha(y + h / 2),
+          r.autoClear && !r.getRenderTarget() && gp.world.lens.linear.value === 0,
+        ]
+      }, box)
+      assert.equal(restored, true)
+      assert.equal(rim > 240 && middle === 0, open)
+    }
     const shot = (id) =>
       p.screenshot({ path: dir + '/' + id + '.jpg', quality: 96, animations: 'disabled' })
     const advance = (ticks, driver = null) =>
@@ -74,24 +96,31 @@ try {
       await p.mouse.move(brake.x + brake.width / 2, brake.y + brake.height / 2)
       await p.mouse.down()
     } else await kb.down('ArrowDown')
-    const half = await advance(77)
-    assert(half.signal.every((v) => v > 0.43 && v < 0.53))
-    assert(half.c.s === 0 && half.c.ticks === 0)
+    const waiting = await advance(77)
+    assert(waiting.signal.every((v) => v === 1))
+    assert(waiting.c.s === 0 && waiting.c.ticks === 0)
     await shot(3)
-    const dim = await advance(25)
-    assert(dim.signal.every((v) => v > 0.09 && v < 0.13))
+    const red = await advance(waiting.time - 1)
+    assert(red.signal.every((v) => v === 1))
+    assert.equal(red.time, 1)
+    assert.equal(red.c.ticks, 0)
     await shot(4)
-    const go = await advance(dim.time)
+    const go = await advance(1)
     assert(go.signal.every((v) => v === 0))
     assert.equal(go.c.ticks, 0)
     await shot(5)
     const back = await advance(211)
     assert(back.c.s < -7 && back.c.v < -10)
+    await mirror(true)
     await shot(6)
-    const edge = await advance(610)
+    const near = await advance(168)
+    assert(near.c.s < -20 && near.c.s > GRID_BACK)
+    await shot(10)
+    const edge = await advance(442)
     assert.equal(edge.c.s, GRID_BACK)
     assert.equal(edge.c.v, 0)
     await shot(7)
+    await mirror(true)
     if (touch) await p.mouse.up()
     else {
       await kb.up('ArrowDown')
@@ -99,6 +128,24 @@ try {
     }
     const up = await advance(610)
     assert(up.c.s > 108 && up.c.v > 47)
+    await mirror(false)
+    await kb.down('b')
+    assert.deepEqual((await advance(0)).c, up.c)
+    await mirror(true)
+    await shot(11)
+    await kb.up('b')
+    await advance(0)
+    await mirror(false)
+    if (touch) {
+      const x = width / height <= 1.1 ? Math.max(191, width * 0.592) : width / 2
+      await p.mouse.move(x, 36)
+      await p.mouse.down()
+      await advance(0)
+      await mirror(true)
+      await p.mouse.up()
+      await advance(0)
+      await mirror(false)
+    }
     if (!touch) await kb.up('ArrowUp')
     await kb.down('s')
     const slow = await advance(90)
@@ -110,6 +157,7 @@ try {
     await shot(8)
     await kb.press('v')
     await advance(70)
+    await mirror(true)
     await shot(9)
     await kb.up('s')
     await kb.press('v')
@@ -128,8 +176,7 @@ try {
       width,
       'grid',
       sec.toFixed(3),
-      'fade midpoint',
-      half.signal[0].toFixed(2),
+      'all five off in one tick',
       'reverse to',
       edge.c.s,
       'drive to',

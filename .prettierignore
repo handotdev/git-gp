@@ -7,3 +7,4 @@ art/
 media/
 public/
 package-lock.json
+server/compiled-records.mjs

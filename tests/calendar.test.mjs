@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describe, demo, importYear, year, iso, DAY } from '../src/calendar.ts'
+import { describe, demo, importYear, sameYear, year, iso, DAY } from '../src/calendar.ts'
 import { calendarAPI, lookup, normalize, profileDays } from '../server/calendar.mjs'
 const today = Date.UTC(2026, 11, 13, 17)
 const start = Date.UTC(2025, 11, 13)
@@ -19,6 +19,29 @@ const graph = {
     },
   },
 }
+test('a prepared world can be reused only with matching data, version and labels', () => {
+  const a = demo()
+  assert(sameYear(a, year(a)))
+  assert(sameYear(a, demo()))
+  const counts = a.counts.slice()
+  counts[364]++
+  const levels = a.counts.map((n) => (n ? 1 : 0))
+  for (const key of [
+    { counts },
+    { levels },
+    { origin: 'import' },
+    { generator: 1 },
+    { handle: 'friend' },
+    { start: '2023-12-14' },
+  ])
+    assert(!sameYear(a, { ...a, ...key }))
+  const b = { ...a, levels }
+  assert(sameYear(b, year(b)))
+  const darker = year(b)
+  darker.levels[0] = 4
+  assert(!sameYear(b, darker))
+})
+
 test('UTC day boundaries and padded seven-day columns', () => {
   for (let i = 0; i < 7; i++) {
     const y = year({ ...demo(), start: iso(Date.UTC(2024, 0, 1) + i * DAY) })

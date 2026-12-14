@@ -61,6 +61,10 @@ try {
       const pending = p.waitForEvent('download')
       await click('mapSave')
       const png = await pending
+      assert.equal(
+        png.suggestedFilename(),
+        'git-gp-city-sprint-' + (id === 'plan' ? 'year-map' : 'photo') + '.png',
+      )
       await png.saveAs(root + '/' + kind + '-' + id + '.png')
     }
     await download('plan')

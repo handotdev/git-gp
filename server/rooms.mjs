@@ -9,7 +9,7 @@ const send = (s, v) => {
 // velocity across the track. Both axes share the same 87 m/s car limit
 // with a small transport margin. Finished runs are verified from inputs.
 export function validFrame(f) {
-  if (!Array.isArray(f) || f.length !== 8 || !f.every(Number.isFinite)) return false
+  if (!Array.isArray(f) || (f.length !== 8 && f.length !== 9) || !f.every(Number.isFinite)) return false
   const [x, u, side, v, slip, turn, d, ms] = f
   return (
     x >= -36 &&
@@ -23,7 +23,8 @@ export function validFrame(f) {
     d >= -6900 &&
     d <= 53000 &&
     ms >= 0 &&
-    ms <= 600000
+    ms <= 600000 &&
+    Math.abs(f[8] ?? 0) < 3
   )
 }
 export function installRooms(server) {
@@ -148,6 +149,7 @@ export function installRooms(server) {
           !Number.isInteger(m.ms) ||
           m.ms < 42000 ||
           m.ms > 600000 ||
+          (m.handling !== undefined && m.handling !== 3 && m.handling !== 4) ||
           typeof m.keys !== 'string' ||
           m.keys.length > 96000 ||
           !/^[a-zA-Z0-9_-]+$/.test(m.keys)
@@ -160,6 +162,7 @@ export function installRooms(server) {
           ms: m.ms,
           keys: m.keys,
           reverse: m.reverse === true,
+          handling: m.handling,
         })
         if (r.finish.every(Boolean)) {
           r.leg++

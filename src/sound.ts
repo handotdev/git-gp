@@ -230,8 +230,9 @@ export class Synth {
       this.hit(t, 119, 0.146, 0.08, 'sine', 76)
     }
     if (c.hits > last.hits) {
-      this.hit(t, 680, 0.465, 0.538, 'noise', 189, Math.sign(c.u) * 0.61)
-      this.hit(t, 103, 0.39, 0.269, 'sine', 41)
+      const impact = 0.12 + 0.88 * Math.sqrt(c.impact)
+      this.hit(t, 680, 0.465 * impact, 0.538, 'noise', 189, Math.sign(c.u) * 0.61)
+      this.hit(t, 103, 0.39 * impact, 0.269, 'sine', 41)
     }
     if (c.boost > last.boost + 0.45) {
       this.hit(t, 1440, 0.385, 0.55, 'noise', 7580)
@@ -269,7 +270,7 @@ export class Synth {
     set(this.gearbox.hz, pitch * (c.v < 0 ? 10.9 : 6.91), t, 0.072)
     set(this.gearbox.gain, speed * (c.v < 0 ? 0.25 : 0.024), t)
     set(this.air.gain, 0.062 + 0.354 * speed, t, 0.11)
-    set(this.skid.gain, 0.012 + 0.45 * slip + (c.hit ? 0.32 : 0) + (c.boost ? 0.171 : 0), t)
+    set(this.skid.gain, 0.012 + 0.45 * slip + 0.32 * c.impact + (c.boost ? 0.171 : 0), t)
     set(this.band.frequency, 915 + 480 * slip + (c.boost ? 1150 : 0), t)
     set(this.tires.hz, 704 + 56 * Math.sin(progress * 47) + 177 * slip, t, 0.024)
     set(this.tires.gain, 0.054 * slip, t)

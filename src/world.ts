@@ -35,6 +35,7 @@ export class World {
   ocean = ocean()
   lens = lens()
   optics = true
+  rearView = false
   night = false
   private flushInstances = false
   track!: Course
@@ -110,19 +111,23 @@ export class World {
   gridSize() {
     return paperWidth(this.W, this.H)
   }
-  stage(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace) {
+  stage(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace, ambient?: number) {
     const camera = this.camera,
       t = this.track
     const k = 1 - smooth(0, 3.3, outro),
       f = smooth(1.48, 3.97, intro) * k
     const overview = intro < 4.64 || outro > 0.74
-    this.city.update(f, c.s, this.high, overview)
-    this.visible(t.at(c.s).x, this.high, overview)
+    // Extend both batches before the shared shadow pass so the mirror
+    // has the skyline behind us at the end of a long straight.
+    this.city.update(f, c.s, this.high, overview, this.rearView)
+    this.visible(t.at(c.s).x, this.high, overview, this.rearView)
     this.coast.update(f, c.s, this.renderer.domElement.height, reduced, this.high)
     const night = this.night ? smooth(0.06, 0.61, f) : 0
     uniforms.night.value = night
     uniforms.morph.value = f
-    uniforms.clock.value = Math.max(0, intro) + c.ticks / 120 + outro
+    // During a variable red-light hold the director is stationary. Keep
+    // the water and birds moving and meet the replay clock at lights out.
+    uniforms.clock.value = ambient ?? Math.max(0, intro) + c.ticks / 120 + outro
     uniforms.haze.value = smooth(3.17, 5.04, intro) * smooth(1.81, 0, outro)
     const fog = this.scene.fog as T.FogExp2
     fog.density = mix(0.001745, 0.001238, night) * uniforms.haze.value + 0.00015 * f
@@ -184,10 +189,7 @@ export class World {
     }
   }
   frame(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace, ambient?: number) {
-    this.stage(c, intro, outro, reduced, ghost, trace)
-    // During a variable red-light hold the director is stationary. Keep
-    // the water and birds moving and meet the replay clock at lights out.
-    if (ambient !== undefined) uniforms.clock.value = ambient
+    this.stage(c, intro, outro, reduced, ghost, trace, ambient)
     this.expose(c, ghost, reduced ? 0 : smooth(14, 55, c.v) * smooth(0.44, 0, outro))
   }
   expose(c: Car, ghost?: Ghost, blur = 0) {

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { HALF, offset, type Course, type Knot } from './course.ts'
+import { GRID_BACK } from './drive.ts'
 import { MeshBuilder } from './mesh.ts'
 import { uniforms, common } from './sea.ts'
 import type { TrackLights } from './lighting.ts'
@@ -51,6 +52,16 @@ vec3 tar(float sun){
     float box=step(1.32,edge)*step(edge,1.451)*step(.88,abs(s))+
       step(edge,1.45)*step(1.368,s);
     bitumen=mix(bitumen,vec3(1.,.98,.846)+grain,sat(box));
+  }
+  // Hatched apron starts just behind the rear wing at the grid limit.
+  // The stripes stay visible in the mirror as the car comes to rest.
+  float apron=${(GRID_BACK - 2.9).toFixed(2)}-s;
+  if(apron>0.&&apron<15.&&edge<6.93){
+    float border=1.-step(.32,min(apron,15.-apron));
+    float stripe=mark((apron+.72*edge)/2.55,.093);
+    vec3 white=vec3(.997,.965,.826);
+    vec3 coral=vec3(1.,.299,.107);
+    bitumen=mix(bitumen*.81,mix(white,coral,border)+grain,max(border,stripe)*.9);
   }
   vec3 light=vec3(.698,.799,.877)+vec3(.574,.466,.275)*sun;
   vec3 col=bitumen*light;

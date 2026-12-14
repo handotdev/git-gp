@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { pilot } from '../src/drive.ts'
-import { Replay, pack } from '../src/replay.ts'
+import { Replay, pack, keys } from '../src/replay.ts'
 
 const b = await browser(),
   root = process.env.OUT || '.work/inputs'
@@ -151,6 +151,7 @@ async function keyboard() {
   await step(488)
   await shot('keyboard')
   const clean = await report('keys')
+  const reference = await p.evaluate(() => gp.cup.a[0])
   assert(clean.hits === 0 && clean.finish < straight.finish - 20000 && clean.boosts > 4 && brakes > 5)
   console.log(
     'Steering transitions',
@@ -160,6 +161,57 @@ async function keyboard() {
     'improvement',
     straight.finish - clean.finish,
   )
+  // Feed the same throttle and steering changes back through real key
+  // events. The whole recording must match, including every boost release.
+  const tape = Buffer.from(reference.keys, 'base64url')
+  for (const binding of ['ShiftLeft', 'ShiftRight', 'overlap']) {
+    await click('rematch')
+    let held = new Set(),
+      swaps = 0
+    for (let i = 0; i < tape.length;) {
+      const input = keys(tape[i])
+      let end = i + 1
+      while (end < tape.length && tape[end] === tape[i]) end++
+      const wanted = new Set()
+      if (input.gas) wanted.add('w')
+      if (input.brake) wanted.add('s')
+      if (input.turn) wanted.add(key(input.turn))
+      const primary = binding === 'overlap' ? (swaps % 2 ? 'ShiftRight' : 'Space') : binding
+      if (input.drift) wanted.add(primary)
+      for (const v of wanted) if (!held.has(v)) await kb.down(v)
+      for (const v of held) if (!wanted.has(v)) await kb.up(v)
+      held = wanted
+      if (binding === 'overlap' && input.drift && end - i >= 8) {
+        const second = primary === 'Space' ? 'ShiftLeft' : 'Space'
+        const half = Math.floor((end - i) / 2)
+        await step(half)
+        await kb.down(second)
+        await step(2)
+        await kb.up(primary)
+        held.delete(primary)
+        held.add(second)
+        swaps++
+        await step(end - i - half - 2)
+      } else await step(end - i)
+      i = end
+    }
+    for (const v of held) await kb.up(v)
+    await step(488)
+    if (binding === 'overlap') assert(swaps > 10)
+    const recorded = await p.evaluate(() => gp.cup.a[0])
+    assert.equal(recorded.keys === reference.keys, true, binding + ' changed the input tape')
+    assert.equal(recorded.ms, reference.ms)
+    console.log(
+      binding,
+      'drift matched',
+      tape.length,
+      'ticks and',
+      clean.boosts,
+      'boosts',
+      swaps,
+      'handoffs',
+    )
+  }
   await p.close()
 }
 async function phone() {
@@ -169,6 +221,13 @@ async function phone() {
   let c = await step((await p.evaluate(() => gp.gridTicks)) + 272)
   assert(c.v > 25)
   const connection = await p.context().newCDPSession(p)
+  const look = [{ x: 231, y: 37, id: 3, force: 0.9 }]
+  await connection.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: look })
+  await step(0)
+  assert(await p.evaluate(() => gp.world.rearView))
+  await connection.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await step(0)
+  assert(!(await p.evaluate(() => gp.world.rearView)))
   const ids = ['ArrowLeft', 'ArrowRight', 'Space', 'ArrowDown']
   const positions = {}
   for (const [id, k] of ids.entries()) {

@@ -106,6 +106,8 @@ try {
         const pending = p.waitForEvent('download', { timeout: 115000 })
         await sel('save').click()
         const file = await pending
+        const name = fixture === 2 ? 'offshore' : 'city-sprint'
+        assert(file.suggestedFilename().startsWith('git-gp-' + name + '-'))
         const path = root + '/' + id + '.' + file.suggestedFilename().split('.').at(-1)
         await file.saveAs(path)
         const size = (await stat(path)).size

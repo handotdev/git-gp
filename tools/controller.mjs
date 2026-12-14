@@ -46,8 +46,12 @@ try {
   await set(0, [7])
   const drive = await step((await p.evaluate(() => gp.gridTicks)) + 450)
   assert(drive.v > 30)
+  await set(0, [7, 4])
+  assert.deepEqual(await step(), drive)
+  assert(await p.evaluate(() => gp.world.rearView))
   await set(-0.67, [0, 7])
   const steer = await step(28)
+  assert(!(await p.evaluate(() => gp.world.rearView)))
   assert(steer.turn < -0.25 && steer.slip < 0)
   await set(0, [6])
   const slower = await step(66)
@@ -69,7 +73,7 @@ try {
   await set(null)
   assert((await step(10)).paused)
   console.log(
-    'Standard gamepad simulation passed. Analog steering, gas, braking, drift, recover, restart, pause, disconnect.',
+    'Standard gamepad simulation passed. Analog steering, gas, mirror, braking, drift, recover, restart, pause, disconnect.',
   )
 } finally {
   await b.close()

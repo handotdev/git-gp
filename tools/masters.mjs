@@ -4,7 +4,10 @@
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { feature, runLength } from '../src/feature.ts'
+import { feature, proofGrid, runLength } from '../src/feature.ts'
+import { Replay, unpack } from '../src/replay.ts'
+import { course } from '../src/course.ts'
+import { HZ } from '../src/drive.ts'
 const ffmpeg = process.env.FFMPEG || 'ffmpeg'
 const titles = {
   wide: 'Landscape',
@@ -77,6 +80,24 @@ const packageForWeb = (master, file, title, tall = false) => {
   )
   console.log(file, statSync(file).size, 'bytes')
 }
+// Check the uncut take against integer physics ticks independently of
+// the browser's floating-point media timestamps and sampling code.
+function verifyRun(trace) {
+  const cup = unpack(readFileSync('public/sundaze-race.gp', 'utf8').trim())
+  const replay = new Replay(course(cup.tracks[0]), cup.b[0])
+  const launch = Math.round(proofGrid * 60)
+  const fields = ['s', 'u', 'v', 'turn', 'slip', 'boost', 'hit', 'finish']
+  for (const [frame, [i, t, ...state]] of trace.entries()) {
+    assert.equal(i, frame)
+    assert.equal(t, frame / 60)
+    const tick = Math.max(0, Math.min(replay.result.ticks, (frame - launch) * (HZ / 60)))
+    const car = replay.samples[tick]
+    for (const [k, field] of fields.entries()) {
+      assert.ok(Math.abs(state[k] - car[field]) < 1e-6, `frame ${frame} / tick ${tick} / ${field}`)
+    }
+  }
+  console.log('Verified', trace.length, 'frames against', replay.result.ticks, 'physics ticks')
+}
 const tasks = process.argv.slice(2)
 for (const id of tasks.length ? tasks : Object.keys(titles)) {
   const title = titles[id]
@@ -114,6 +135,7 @@ for (const id of tasks.length ? tasks : Object.keys(titles)) {
   const trace = JSON.parse(readFileSync(base + '.json', 'utf8'))
   assert.equal(trace.length, (short ? feature.short : runLength(feature.winner)) * 60)
   assert.ok(trace.some((row) => row.at(-1) === feature.winner))
+  if (id === 'run') verifyRun(trace)
   if (id === 'tall' || id === 'night')
     assert.deepEqual(trace, JSON.parse(readFileSync('.work/final-wide.json', 'utf8')))
   const master = short ? 'media/masters/' + id + '-60fps.mp4' : dest

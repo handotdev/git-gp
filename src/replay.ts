@@ -1,11 +1,11 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { year, type Year, clamp, mix } from './calendar.ts'
 import { course, GENERATOR, generation, type Course } from './course.ts'
-import { start, tick, MAX_TICKS, HZ, type Input, type Car } from './drive.ts'
+import { start, tick, MAX_TICKS, HZ, HANDLING, type Input, type Car } from './drive.ts'
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
 const MAX_RAW = 405000
-export type Race = { ms: number; keys: string; demo?: true; reverse?: true }
+export type Race = { ms: number; keys: string; handling?: 3 | typeof HANDLING; demo?: true; reverse?: true }
 export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
 export const event = (tracks: Year[]): Cup => ({
   version: tracks.length ? generation(tracks[0]) : GENERATOR,
@@ -67,7 +67,11 @@ export class Recorder {
   }
   save(): Race {
     if (!this.car.finish) throw Error('Cross the finish first.')
-    const run: Race = { ms: this.car.finish, keys: binary(this.inputs.slice(0, this.car.ticks)) }
+    const run: Race = {
+      ms: this.car.finish,
+      keys: binary(this.inputs.slice(0, this.car.ticks)),
+      handling: HANDLING,
+    }
     if (this.usedReverse) run.reverse = true
     return run
   }
@@ -75,6 +79,8 @@ export class Recorder {
 function readRace(r: Race) {
   if (!r || !Number.isSafeInteger(r.ms) || r.ms < 42000 || r.ms > (MAX_TICKS * 1000) / HZ)
     throw Error('Invalid race time.')
+  if (r.handling !== undefined && r.handling !== 3 && r.handling !== HANDLING)
+    throw Error('Unsupported handling version.')
   const inputs = bytes(r.keys, (MAX_TICKS * 4) / 3)
   if (
     inputs.length > MAX_TICKS ||
@@ -87,22 +93,31 @@ function readRace(r: Race) {
 export class Replay {
   samples: Car[] = []
   splits: Car[] = []
+  private passes: { lo: number; hi: number }[] = []
   track: Course
   result: Car
   trace = (tick: number) => this.samples[tick]
   constructor(track: Course, race: Race) {
     this.track = track
     const input = readRace(race)
+    // Initial tapes had no version field. The first reverse-capable
+    // release marked only runs which actually used that gear.
+    const handling = race.handling ?? (race.reverse ? 2 : 1)
     const c = start()
     this.samples.push({ ...c })
     this.splits.push(this.samples[0])
     for (const b of input) {
-      // Old recordings could stand on the brake indefinitely. Only runs
-      // with signed motion opt into the new pedal semantics.
-      tick(c, track, keys(b), race.reverse === true)
+      tick(c, track, keys(b), handling)
       const copy = { ...c }
       this.samples.push(copy)
       if (c.s > this.splits.at(-1)!.s) this.splits.push(copy)
+      // Index uninterrupted forward travel. Most runs have one range.
+      // A stop, reverse or recovery can put a second pass over a split.
+      if (c.s > this.samples[c.ticks - 1].s) {
+        const pass = this.passes.at(-1)
+        if (pass?.hi === c.ticks - 1) pass.hi = c.ticks
+        else this.passes.push({ lo: c.ticks - 1, hi: c.ticks })
+      }
     }
     if (c.finish !== race.ms || c.ticks !== input.length)
       throw Error('The recorded inputs did not produce this finish time.')
@@ -110,7 +125,11 @@ export class Replay {
   }
   at(ms: number) {
     if (ms >= this.result.finish) return this.result
-    return this.samples[clamp(Math.floor((ms * HZ) / 1000), 0, this.samples.length - 1)]
+    // Subtracting the intro from a video timestamp can put a frame a few
+    // floating-point units before an exact tick. Use the same tolerance
+    // as frame() so discrete cues (boost, recovery, HUD) follow the pose.
+    const tick = Math.floor((ms * HZ) / 1000 + 1e-6)
+    return this.samples[clamp(tick, 0, this.samples.length - 1)]
   }
   // The last physics tick is generally only a fraction of a step. Sample
   // continuous quantities at the actual timing beam for close finishes.
@@ -121,26 +140,56 @@ export class Replay {
     const f = clamp((ms - msAt(a)) / (msAt(b) - msAt(a)))
     if (f < 1e-6 || b.resets !== a.resets) return a
     const state = { ...a }
-    for (const k of ['s', 'v', 'u', 'accel', 'turn', 'side', 'dist', 'slip'] as const)
+    for (const k of [
+      's',
+      'v',
+      'u',
+      'accel',
+      'turn',
+      'side',
+      'dist',
+      'slip',
+      'yawOffset',
+      'spin',
+      'impact',
+    ] as const)
       state[k] = mix(a[k], b[k], f)
     return state
   }
   timeAt(s: number) {
     if (s <= 0) return 0
     if (s >= this.track.length) return this.result.finish
-    let lo = 0,
-      hi = this.splits.length - 1
+    return this.crossing(s, this.splits, 0, this.splits.length - 1)
+  }
+  private crossing(s: number, points: Car[], lo: number, hi: number) {
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1
-      if (this.splits[mid].s < s) lo = mid
+      if (points[mid].s < s) lo = mid
       else hi = mid
     }
-    const a = this.splits[lo],
-      b = this.splits[hi]
+    // The record directly below this one can be many seconds old if
+    // the driver backed up. Interpolate only the tick that crossed s.
+    const b = points[hi],
+      a = this.samples[b.ticks - 1]
     return mix(msAt(a), msAt(b), (s - a.s) / (b.s - a.s))
   }
-  gap(c: Car) {
-    return msAt(c) - this.timeAt(c.s)
+  gap(c: Car, ms = msAt(c)) {
+    // A parked driver is level with a ghost still behind the start line.
+    if (c.s <= 0) return this.frame(ms).s <= 0 ? 0 : ms
+    if (this.passes.length === 1 || c.finish) return ms - this.timeAt(c.s)
+    const rival = this.frame(ms).s
+    if (Math.abs(c.s - rival) < 1e-8) return 0
+    // Official sectors keep the first crossing. For the moving display
+    // use the last crossing if behind, or the next one if ahead.
+    const behind = c.s < rival
+    for (let i = 0; i < this.passes.length; i++) {
+      const { lo, hi } = this.passes[behind ? this.passes.length - 1 - i : i]
+      const a = this.samples[lo],
+        b = this.samples[hi]
+      if (behind ? msAt(a) > ms : msAt(b) < ms) continue
+      if (c.s >= a.s && c.s <= b.s) return ms - this.crossing(c.s, this.samples, lo, hi)
+    }
+    return ms - this.timeAt(c.s)
   }
 }
 export function pack(cup: Cup) {
@@ -182,6 +231,7 @@ export function unpack(src: string): Cup {
   for (const which of ['a', 'b'] as const) {
     for (const [i, run] of c[which].entries()) {
       const race: Race = { ms: run?.ms, keys: run?.keys }
+      if (run?.handling !== undefined) race.handling = run.handling
       if (run?.reverse === true) race.reverse = true
       // Carry automated provenance with the inputs when the driver moves
       // from a two-car film to a solo challenge. Early gp1 files marked A.

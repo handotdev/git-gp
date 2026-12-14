@@ -29,6 +29,20 @@ export type Year = {
   origin: 'github' | 'demo' | 'import'
   levels?: number[]
 }
+// A challenge can reconstruct the same calendar in a new object. Keep
+// the prepared world only when both the road and all of its labels match.
+export function sameYear(a: Year, b: Year) {
+  return (
+    a === b ||
+    (a.handle === b.handle &&
+      a.origin === b.origin &&
+      a.start === b.start &&
+      a.generator === b.generator &&
+      a.counts.length === b.counts.length &&
+      a.levels?.length === b.levels?.length &&
+      a.counts.every((v, i) => v === b.counts[i] && a.levels?.[i] === b.levels?.[i]))
+  )
+}
 export type Cell = {
   id: number
   w: number

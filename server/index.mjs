@@ -18,6 +18,14 @@ const server = http.createServer(async (req, res) => {
     return res.writeHead(400).end('Invalid URL')
   }
   if (url.pathname === '/api/calendar') return calendarAPI(req, res)
+  if (url.pathname === '/api/record') {
+    try {
+      const { recordAPI } = await import('./records.mjs')
+      return await recordAPI(req, res)
+    } catch {
+      return res.writeHead(503).end('Records unavailable')
+    }
+  }
   if (url.pathname === '/api/room')
     return res.writeHead(426, { Upgrade: 'websocket' }).end('WebSocket required')
   if (url.pathname.startsWith('/api/')) return res.writeHead(404).end('Not found')

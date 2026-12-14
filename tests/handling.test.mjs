@@ -6,8 +6,26 @@ import { BLOCK, course, check, X, Z } from '../src/course.ts'
 import { brakeMargin, idle, pilot, start, tick } from '../src/drive.ts'
 import { id, event, pack, unpack, Recorder, Replay } from '../src/replay.ts'
 import { pace } from '../src/pace.ts'
-import { featuredRace } from '../src/feature.ts'
+import { featuredRace, proofGrid } from '../src/feature.ts'
 import { photoFinish } from '../tools/challenge.mjs'
+
+test('uncut capture and replay clocks agree at every full physics tick, including boost releases', () => {
+  const cup = photoFinish()
+  const replay = new Replay(course(cup.tracks[0]), cup.b[0])
+  for (const fps of [30, 60, 120]) {
+    let n = 0
+    const step = 120 / fps
+    for (let i = 0; i * step < replay.result.ticks; i++) {
+      const now = (Math.round(proofGrid * fps) + i) / fps
+      const ms = (now - proofGrid) * 1000
+      const car = replay.frame(ms)
+      assert.equal(car, replay.samples[i * step])
+      if (car.boost === 1.61) n++
+      if (i > 0) assert.equal(replay.at(ms - 0.001).ticks, i * step - 1)
+    }
+    if (fps === 120) assert.equal(n, replay.result.boosts)
+  }
+})
 
 test('a sent v1 challenge keeps the exact road, driver, split and storage key', async () => {
   const fixture = (await readFile(new URL('fixtures/sundaze-v1.gp', import.meta.url), 'utf8')).trim()

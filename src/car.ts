@@ -8,6 +8,7 @@ import { traceDistrict } from './reflections.ts'
 import { uniforms } from './sea.ts'
 
 export type Ghost = {
+  yawOffset?: number
   chaseVisibility?: number
   s: number
   u: number
@@ -321,5 +322,14 @@ export function createCars() {
       ghost.visible = ghostMat.uniforms.alpha.value > 0.004
     }
   }
-  return { vehicle, ghost, drive, ready, playerRig, calendarGrid, floods }
+  return {
+    vehicle,
+    ghost,
+    ghostOpacity: ghostMat.uniforms.alpha,
+    drive,
+    ready,
+    playerRig,
+    calendarGrid,
+    floods,
+  }
 }

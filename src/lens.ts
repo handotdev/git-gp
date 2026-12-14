@@ -252,5 +252,5 @@ export function lens() {
     renderer.render(compose, raw)
     linear.value = 0
   }
-  return { prepare, render, frame }
+  return { prepare, render, frame, linear }
 }

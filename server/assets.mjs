@@ -13,6 +13,7 @@ const mime = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
   '.json': 'application/json',
   '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8',

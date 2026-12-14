@@ -14,7 +14,7 @@ for (const name of Object.keys(deps).sort()) {
         '.tgz (see package/src/).',
     )
   }
-  info.push(readFileSync(root + 'LICENSE', 'utf8').trim())
+  info.push(readFileSync(root + (name === '@vercel/blob' ? 'license.md' : 'LICENSE'), 'utf8').trim())
   blocks.push(info.join('\n\n'))
 }
 writeFileSync('public/credits.txt', blocks.join('\n\n' + '-'.repeat(72) + '\n\n') + '\n')

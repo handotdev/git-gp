@@ -21,6 +21,8 @@ export async function audio(p, params, output) {
       const { Synth } = await import('/src/sound.ts')
       const { Recorder } = await import('/src/replay.ts')
       const { pilot } = await import('/src/drive.ts')
+      const { proofGrid } = await import('/src/feature.ts')
+      const { GO, gridPhase } = await import('/src/grid.ts')
       const { duration, start, music, mode } = params
       let t = window.gp.track
       const len = Math.round((duration - start) * rate)
@@ -45,10 +47,10 @@ export async function audio(p, params, output) {
         let frame
         if (source) frame = source.get(now)
         else {
-          while (c.ticks < Math.round((now - 7.5) * 120) && !c.finish) driver.step(pilot(c, t))
+          while (c.ticks < Math.round((now - proofGrid) * 120) && !c.finish) driver.step(pilot(c, t))
           frame = {
-            intro: Math.min(7.5, now),
-            outro: c.finish ? Math.max(0, now - 7.5 - c.ticks / 120) : 0,
+            intro: gridPhase(now, proofGrid),
+            outro: c.finish ? Math.max(0, now - proofGrid - c.ticks / 120) : 0,
             c,
           }
         }
@@ -60,6 +62,7 @@ export async function audio(p, params, output) {
             c: frame.c,
             on: now < duration - 0.173,
             music,
+            warmup: mode !== 'cut' && frame.intro < GO ? { seconds: now, throttle: false } : undefined,
             score: scoreLevel?.(now),
           },
           ts,

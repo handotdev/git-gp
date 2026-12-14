@@ -113,6 +113,7 @@ export function results(
   t: Course,
   live: boolean,
   c: Car,
+  latest = false,
 ) {
   const own = cup[slot][leg],
     other = slot === 'a' ? cup.b[leg] : cup.a[leg]
@@ -168,7 +169,7 @@ export function results(
       )}
       ${actions(button('poster', 'Race poster', 'down') + button('reel', 'Make clip', 'film') + button('watch', 'Watch replay', 'play'))}
     </section>
-    <footer>${button('home', 'New circuit', 'back')}${word}${button('file', 'Save replay', 'down')}</footer>
+    <footer>${latest ? button('latest', 'Latest year', 'repeat') : button('home', 'New circuit', 'back')}${word}${button('file', 'Save replay', 'down')}</footer>
   </div>`
 }
 export function scores(cup: Cup, slot: 'a' | 'b', live: boolean) {
@@ -208,13 +209,15 @@ export function guide() {
     <div class="keys">
       <span>Throttle / brake</span><b>W S &nbsp; ↑ ↓</b>
       <span>Steer</span><b>A D &nbsp; ← →</b>
-      <span>Drift</span><b>Space</b>
+      <span>Drift</span><b>Shift or Space</b>
       <span>Restart / recover</span><b>R &nbsp; C</b>
       <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
-      <span>Camera / night race</span><b>V &nbsp; N</b>
+      <span>Camera / mirror / night</span><b>V &nbsp; B &nbsp; N</b>
     </div>
-    <p>When a turn sign goes red, brake down to the speed shown. Hold the brake at a stop to reverse. Hold drift through a bend and release when the meter turns lime for a burst of speed.</p>
+    <p>When a turn sign goes red, brake down to the speed shown. Release the throttle and hold the brake through a stop to reverse. Hold drift through a bend and release when the meter turns lime for a burst of speed.</p>
     <p class="fine">Touch uses auto-throttle. Slide between the arrows to steer and from Brake to Drift to corner. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
+    <p class="fine">Hold B, the left bumper or the turn sign to look behind you. The mirror opens automatically in reverse.</p>
+    <p class="fine">Every username gets a world record. The first finish fixes its course. The fastest verified run becomes the anonymous ghost. Until then, race a computer pace car. Pause to drive a newer year unranked.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
     ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
@@ -222,9 +225,11 @@ export const pause = (
   watch: boolean,
   practice = false,
   grid = false,
+  latest = false,
 ) => `<div class="overline">${practice ? 'Practice' : watch ? 'Replay' : 'Time trial'}</div><h2>Paused</h2>
   ${actions(btn('resume', 'Resume', 'play') + (grid ? '' : button('rematch', 'Restart', 'repeat', 'outline')))}
   ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'repeat'))) + button('options', 'Settings', 'settings'))}
+  ${latest ? actions(button('latest', 'Race latest year · unranked', 'repeat')) : ''}
   ${practice ? button('endPractice', 'Back to race data', 'back') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave circuit', 'back')}`
 export const config = (
   o: {

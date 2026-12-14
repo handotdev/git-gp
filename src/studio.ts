@@ -1,4 +1,4 @@
-import { circuitName } from './labels.ts'
+import { circuitName, fileStem } from './labels.ts'
 import { source as circuitSource } from './hud.ts'
 import type { World } from './world.ts'
 import { clamp } from './calendar.ts'
@@ -27,8 +27,7 @@ export function openStudio(
 ) {
   const hero = cup.b[0] || cup.a[0],
     opponent = cup.b[0] && cup.a[0]
-  const t = world.track,
-    handle = t.cal.data.handle
+  const t = world.track
   const featured = featuredRace(cup, opponent, hero)
   const film = createFilm(
     new Replay(t, hero),
@@ -239,7 +238,8 @@ export function openStudio(
       if (dispose || controller.signal.aborted) return
       const a = document.createElement('a')
       a.href = latest = URL.createObjectURL(blob)
-      a.download = 'git-gp-' + handle + '-' + (tall ? 'portrait' : 'landscape') + '.' + settings.ext
+      a.download =
+        'git-gp-' + fileStem(t.cal.data) + '-' + (tall ? 'portrait' : 'landscape') + '.' + settings.ext
       a.textContent = 'Download again'
       note('Film ready · ' + (blob.size / 1e6).toFixed(1) + ' MB   ')
       status.append(a)
