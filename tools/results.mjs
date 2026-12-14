@@ -19,7 +19,7 @@ const track = { ...demo(), handle: 'orbit-22', origin: 'github' }
 const run = drive(course(track))
 const player = 'CircuitDriver'
 const urlFor = (y) => base + '/#record=a0.' + pack({ ...event([y]), a: [run] })
-async function open(y = track, driver = player) {
+async function open(y = track, driver = player, clientId) {
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } })
   p.setDefaultTimeout(17000)
   p.on('pageerror', (e) => errors.push(e.message))
@@ -32,7 +32,9 @@ async function open(y = track, driver = player) {
       errors.push('Unexpected POST')
       return r.abort()
     }
-    return r.fulfill({ json: { record: { track: y, run, driver } } })
+    return r.fulfill({
+      json: clientId ? { clientId, record: null } : { record: { track: y, run, driver } },
+    })
   })
   await p.addInitScript(() => {
     Object.defineProperties(navigator, {
@@ -80,6 +82,46 @@ async function checkActions(p, imageAction = 'Share poster') {
     choices.map((label) => label.trim()),
     ['Post on X', 'Share link', imageAction, 'Download poster'],
   )
+}
+// Only this GET uses the deployed standings. The race is a local fixture,
+// and even the first navigation to GitHub is intercepted before it leaves.
+async function checkSignIn() {
+  const config = await fetch(base + '/api/record?user=octocat', { cache: 'no-store' })
+  assert.equal(config.status, 200)
+  const body = await config.json()
+  assert(body.clientId && typeof body.clientId === 'string', 'Sign-in is disabled on this host')
+  assert.deepEqual(Object.keys(body).sort(), ['clientId', 'record'])
+  const p = await open(track, player, body.clientId)
+  let redirect
+  await p.route('https://github.com/**', (r) => {
+    redirect = new URL(r.request().url())
+    const denied = new URLSearchParams({
+      error: 'access_denied',
+      state: redirect.searchParams.get('state'),
+    })
+    return r.fulfill({ status: 302, headers: { location: base + '/?' + denied } })
+  })
+  await p.goto(urlFor(track))
+  await p.click('.finish .toggle')
+  await p.click('[data-do=claim]')
+  await p.waitForSelector('[data-do=signIn]')
+  await shot(p, 'sign-in')
+  await p.click('[data-do=signIn]')
+  await p.waitForFunction(() => document.querySelector('#toast')?.innerText.includes('not published'))
+  assert.equal(redirect.pathname, '/login/oauth/authorize')
+  const query = redirect.searchParams
+  assert.equal(query.get('client_id'), body.clientId)
+  assert.equal(query.get('redirect_uri'), base + '/')
+  assert.equal(query.has('scope'), false)
+  assert.equal(query.get('code_challenge_method'), 'S256')
+  for (const key of ['code_challenge', 'state']) assert.match(query.get(key), /^[\w-]{43}$/)
+  assert.equal(new URL(p.url()).search, '')
+  const label = await p.innerText('.lap')
+  assert(
+    label.includes('@' + track.handle) && label.includes(time(run.ms)) && label.includes('Saved locally'),
+  )
+  await p.close()
+  console.log('Public sign-in configuration, GitHub redirect, PKCE and cancellation OK')
 }
 try {
   const p = await open()
@@ -249,6 +291,7 @@ try {
   const pending = small.waitForEvent('download')
   await small.click('[data-share=save]')
   await (await pending).saveAs(out + '/long.png')
+  if (process.argv.includes('signin')) await checkSignIn()
   assert.deepEqual(errors, [])
   console.log('39-character track and driver at 5 sizes OK')
 } finally {

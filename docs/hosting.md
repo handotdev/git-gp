@@ -29,6 +29,8 @@ The server obtains its own calendar for a new course. It simulates up to ten min
 
 With the development server running, use `node tools/world.mjs` to exercise a disposable leaderboard and simulated GitHub authorization in independent browsers. `node tools/results.mjs` checks profile links, posters, sharing and the finish grid without publishing anything.
 
+After a production release, run `GP_URL=https://git-gp.vercel.app node tools/results.mjs signin` to check the public sign-in configuration. The test uses a simulated first-place finish and intercepts the redirect to GitHub. It verifies the callback origin, permissions and PKCE challenge, then simulates cancellation and checks that the lap stays local. It never authorizes an account or uploads a recording.
+
 ## Import
 
 Download [the sample](../public/sundaze.json). Use a valid `handle`, a UTC `start` in YYYY-MM-DD format and exactly 365 nonnegative integer `counts`. Optional `levels` must be 365 integers from 0 to 4, with 0 only on empty days. The game can also import a raw response to the [server query](../server/calendar.mjs) with 365 consecutive days.
