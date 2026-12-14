@@ -1,3 +1,4 @@
+import { circuitName } from './labels.ts'
 import { svgMark } from './identity.ts'
 import { demo } from './calendar.ts'
 import { gap, time, type Car } from './drive.ts'
@@ -63,7 +64,7 @@ export function homePage(sound: boolean) {
     <div class="marque"><img src="/mare.webp" fetchpriority="high" width="1960" height="1058" draggable="false" alt="Red git.gp open-wheel racing car"><div class="inspect" role="slider" aria-label="Rotate car in degrees" aria-valuemin="0" aria-valuemax="359" aria-valuenow="54" tabindex="0"></div></div>
     <section class="entry">
       <form id="solo">${field('user')}<button class="btn race" type="submit">Race my year ${icon('arrow')}</button></form>
-      ${actions(button('example', 'Race the demo', 'flag', 'link playdemo'))}
+      ${actions(button('example', 'Race Sundaze', 'flag', 'link playdemo'))}
     </section>
     </div>
     <footer>${button('guide', 'How to drive', 'help')}</footer>
@@ -74,13 +75,13 @@ export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b'
   const opponent = slot === 'a' ? cup.b[leg] : cup.a[leg]
   const feature =
     cup.demo && opponent?.ms === 68091 && cup.tracks.length === 1 && id(cup.tracks[0]) === id(demo())
-  const name = cup.tracks[leg].handle
+  const name = circuitName(cup.tracks[leg])
   return `<div class="page">
     ${head(sound)}
     <div class="hero">
-      <div class="overline">${cup.demo ? 'Demo challenge · ' : ''}${title} ${cup.tracks.length > 1 ? ' / ' + (leg + 1) + ' of 2' : ''}</div>
-      <h1 class="chron${!opponent && name.length > 12 ? ' long' : ''}">${opponent ? time(opponent.ms) : '@' + name}</h1>
-      <p>${opponent ? (opponent.demo || cup.demo ? 'Target time · demo ghost' : 'Target time · recorded ghost') : cup.tracks.length === 1 ? 'Your circuit is ready.' : 'Two circuits. Lowest combined time wins.'}</p>
+      <div class="overline">${title} ${cup.tracks.length > 1 ? ' / ' + (leg + 1) + ' of 2' : ''}</div>
+      <h1 class="chron${!opponent && name.length > 12 ? ' long' : ''}">${opponent ? time(opponent.ms) : name}</h1>
+      <p>${opponent ? (opponent.demo || cup.demo ? 'Target time · computer ghost' : 'Target time · recorded ghost') : cup.tracks.length === 1 ? 'Your circuit is ready.' : 'Two circuits. Lowest combined time wins.'}</p>
     </div>
     <section class="entry">
       ${actions(
@@ -100,7 +101,7 @@ export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b'
               ? button('watchOther', 'Watch replay', 'play', 'outline')
               : ''),
       )}
-      ${cup.tracks.length === 2 ? '<p class="fine opponents"><span>@' + cup.tracks[0].handle + '</span> → <span>@' + cup.tracks[1].handle + '</span></p>' : ''}
+      ${cup.tracks.length === 2 ? '<p class="fine opponents"><span>' + circuitName(cup.tracks[0]) + '</span> → <span>' + circuitName(cup.tracks[1]) + '</span></p>' : ''}
     </section>
     <footer>${button('guide', 'How to drive', 'help')}${word}${button('file', 'Save challenge', 'down')}</footer>
   </div>`
@@ -172,7 +173,7 @@ export function scores(cup: Cup, slot: 'a' | 'b', live: boolean) {
     <p class="winner">${Math.abs(margin).toLocaleString('en-US')} ms ${margin ? 'ahead' : 'apart'}</p>
     <div class="scores">
     ${row('Circuit', slot === 'a' ? 'You' : 'Rival', slot === 'b' ? 'You' : 'Rival')}
-    ${cup.tracks.map((t, i) => row('@' + t.handle, time(cup.a[i].ms), time(cup.b[i].ms))).join('')}
+    ${cup.tracks.map((t, i) => row(circuitName(t), time(cup.a[i].ms), time(cup.b[i].ms))).join('')}
     ${row('Total', time(a), time(b))}
     </div>
     <p class="fine">${change ? 'Last lead change · ' + (change.leg ? 'Away' : 'Home') + ' / ' + (change.corner ? 'Turn ' + change.corner : 'Straight') + ' · ' + change.day + ' · ' + Math.round(change.s) + ' m' : 'No change of leader across the two legs.'}</p>
@@ -189,7 +190,7 @@ export function cupPage() {
       <p class="fine" id="rule">Drive both legs, then send your replays to a friend.</p>
       <button class="btn" type="submit">Build both circuits ${icon('arrow')}</button>
     </form>
-    ${actions(button('demoCup', 'Try demo pair', 'play') + button('pairImport', 'Use two JSON files', 'up'))}
+    ${actions(button('demoCup', 'Race Sundaze & Monsoon', 'play') + button('pairImport', 'Use two JSON files', 'up'))}
     <p class="tiny">Usernames label circuits. They don’t verify player identity.</p>`
 }
 export function guide() {
@@ -206,7 +207,7 @@ export function guide() {
     <p>Hold drift while steering into a corner. When the meter turns lime, release for a burst of speed. Stay off the rails.</p>
     <p class="fine">Touch uses auto-throttle. Tap or hold the arrows to steer. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
-    ${actions(btn('close', 'Understood') + button('challenge', 'Demo challenge', 'flag', 'outline'))}`
+    ${actions(btn('close', 'Understood') + button('challenge', 'Challenge the Sundaze ghost', 'flag', 'outline'))}`
 }
 export const pause = (
   watch: boolean,

@@ -16,7 +16,7 @@ Open [localhost:4267](http://127.0.0.1:4267). The first start installs locked de
 
 You can drag the car to turn and tilt it, or tap for the next angle. With the car focused, arrow keys rotate and Home resets the view. Hover over a day to see its date and contributions. The racing line appears at the start of the race.
 
-Try **Race the demo** for the 4.85 km Sundaze sprint. A 40-day streak lights up the first sector. The 37-day break becomes a 400 m bridge. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
+Try **Race Sundaze** for the 4.85 km Sundaze sprint. A 40-day streak lights up the first sector. The 37-day break becomes a 400 m bridge. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
 
 ## Drive
 

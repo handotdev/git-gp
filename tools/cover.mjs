@@ -41,7 +41,7 @@ try {
         .then((s) => s.replace(/\s+/g, ' ')),
       'Race your commits.',
     )
-    assert.deepEqual(await p.locator('.entry .actions button').allInnerTexts(), ['Race the demo'])
+    assert.deepEqual(await p.locator('.entry .actions button').allInnerTexts(), ['Race Sundaze'])
     assert.equal(
       await p.locator('[data-do=open],[data-do=import],[data-do=cycle],[data-do=teaser]').count(),
       0,

@@ -1,3 +1,4 @@
+import { trackLabel } from './labels.ts'
 import * as T from 'three'
 import { clamp, weekDays } from './calendar.ts'
 import { offset, X, Z, BLOCK, U } from './course.ts'
@@ -9,7 +10,7 @@ import type { World } from './world.ts'
 import type { Trace } from './effects.ts'
 import { uniforms } from './sea.ts'
 import { wordmark } from './identity.ts'
-import { Hud, red, ink, paper, acid, source } from './hud.ts'
+import { Hud, red, ink, paper, acid } from './hud.ts'
 import { button } from './shell.ts'
 const fmt = (n: number) => n.toLocaleString('en-US')
 const mono = '"IBM Plex Mono",monospace'
@@ -74,7 +75,7 @@ export class AtlasView {
     this.element.innerHTML = `<div class="map-layout" role="dialog" aria-modal="true" aria-label="${photo ? 'Photo mode' : 'Year map'}" tabindex="-1">
       <div class="pan-area"></div>
       <header>
-        <div class="map-heading"><b>${photo ? 'Photo mode' : 'Year map'}</b><span>${source(t)}  /  @${cal.data.handle}  ·  PAUSED</span></div>
+        <div class="map-heading"><b>${photo ? 'Photo mode' : 'Year map'}</b><span>${trackLabel(cal.data)}  ·  PAUSED</span></div>
         <div class="actions">${button('mapSwitch', photo ? 'Year map' : 'Photo mode', photo ? 'map' : 'camera', 'atlas-button')}${button('resume', 'Resume', 'play', 'atlas-button play')}</div>
       </header>
       <div class="zoom">${button('mapPlus', 'Zoom in', 'plus', 'only')}${button('mapMinus', 'Zoom out', 'minus', 'only')}${button('mapReset', 'Reset view', 'pin', 'only')}</div>
@@ -407,7 +408,7 @@ export class AtlasView {
       g.textAlign = 'right'
       const day = t.cal.days[this.photo ? t.dayAt(this.car.s).id : this.selected]
       g.fillText(
-        source(t).toUpperCase() + '  /  @' + t.cal.data.handle + '  /  ' + day.label.toUpperCase(),
+        trackLabel(t.cal.data).toUpperCase() + '  /  ' + day.label.toUpperCase(),
         x - size,
         y - size * 1.66,
         x - size * 7,

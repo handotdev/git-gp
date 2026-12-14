@@ -1,3 +1,5 @@
+import { circuitName } from './labels.ts'
+import { source as circuitSource } from './hud.ts'
 import type { World } from './world.ts'
 import { clamp } from './calendar.ts'
 import { racePath } from './conditions.ts'
@@ -67,7 +69,7 @@ export function openStudio(
       </div>
       <div class="studio-pad">
         <div class="studio-title">
-          <b>@${handle}</b><span>${t.cal.data.origin.toUpperCase()}  /  ${hero.demo ? 'DEMO DRIVER' : 'HIGHLIGHTS'}</span>
+          <b>${circuitName(t.cal.data)}</b><span>${circuitSource(t).toUpperCase()}  /  ${hero.demo ? 'CPU DRIVER' : 'HIGHLIGHTS'}</span>
         </div>
         <button class="link" data-studio="link" ${href ? '' : 'hidden'}>${icon('link')}Copy film link</button>
         <label><input type="checkbox" checked id="include-score"> ${trackSound}</label>

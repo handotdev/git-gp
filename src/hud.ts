@@ -1,3 +1,4 @@
+import { circuitName, trackLabel } from './labels.ts'
 import { gear } from './sound.ts'
 import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
@@ -21,7 +22,7 @@ const light = '#fffef3',
   blue = '#8cecfe'
 const fmt = (v: number) => v.toLocaleString('en-US')
 export const source = (t: Course) =>
-  t.cal.data.origin === 'demo' ? 'Demo' : t.cal.data.origin === 'import' ? 'Import' : 'GitHub'
+  t.cal.data.origin === 'demo' ? 'Built-in' : t.cal.data.origin === 'import' ? 'Import' : 'GitHub'
 export function meter(v: number) {
   return (v / 1000).toFixed(2) + ' km'
 }
@@ -142,17 +143,23 @@ export class Hud {
     const key = small ? 10 : fs
     if (move) g.globalAlpha *= smooth(1.69, 1.48, st.intro)
     const y1 = y - (tiny ? 34 : small ? 46 : 53)
-    const who = '@' + cal.data.handle
+    const named = cal.data.origin === 'demo'
+    const who = circuitName(cal.data)
     const label = source(t).toUpperCase()
-    const sw = label.length * (key * 0.613) + 16
-    rounded(g, x, y1 - 10, sw, 20, 3, home ? '#d6e1d4' : ink)
-    this.text(label, x + sw / 2, y1 + 0.55, key, home ? ink : paper, 'center')
-    const total = fmt(cal.total) + (cal.total === 1 ? ' contribution' : ' contributions')
+    const sw = named ? 0 : label.length * (key * 0.613) + 25
+    if (!named) {
+      rounded(g, x, y1 - 10, sw - 9, 20, 3, ink)
+      this.text(label, x + (sw - 9) / 2, y1 + 0.55, key, paper, 'center')
+    }
+    const total =
+      home && named
+        ? meter(t.length) + '  ·  ' + t.turns.length + ' turns'
+        : fmt(cal.total) + (cal.total === 1 ? ' contribution' : ' contributions')
     const ttl = w * (tiny ? 0.298 : small ? 0.473 : 0.4)
-    const handleRoom = Math.max(1, tiny ? w * 0.34 - sw - 11 : Math.min(w * 0.49, w - ttl - sw - 19))
+    const handleRoom = Math.max(1, tiny ? w * 0.34 - sw - 2 : Math.min(w * 0.49, w - ttl - sw - 10))
     this.text(
       fitLabel(who, Math.floor((handleRoom / (key + 2)) * 1.69)),
-      x + sw + 9,
+      x + sw,
       y1 + 0.5,
       key + 2,
       ink,
@@ -355,8 +362,8 @@ export class Hud {
       yy = m + tsize * 0.59
     const timeLabel =
       st.view === 'watch'
-        ? st.ghostName === 'Demo'
-          ? 'DEMO  /  REPLAY'
+        ? st.ghostName === 'CPU'
+          ? 'CPU  /  REPLAY'
           : 'REPLAY'
         : st.live
           ? 'LIVE  ·  ' + (st.badge || 'DUEL')
@@ -376,9 +383,7 @@ export class Hud {
     this.text(time(st.practice?.elapsed ?? msAt(c)), xx, yy, tsize, light, 'left', cond, 400)
     if (st.practice) rounded(g, m, m + tsize * 1.5 + 1, tsize * 3.96 * st.practice.progress, 3, 1, acid)
     g.shadowBlur = 0
-    const detail = st.capture
-      ? source(t).toUpperCase() + ' / @' + fitLabel(t.cal.data.handle.toUpperCase(), 12)
-      : timeLabel
+    const detail = st.capture ? fitLabel(trackLabel(t.cal.data).toUpperCase(), 22) : timeLabel
     this.text(detail, xx, yy + tsize * 0.75, small ? 10 : 12, light, 'left', mono, 500, tsize * 3.96 - 5)
     if (st.gap !== undefined) {
       const delta = st.gap,
@@ -743,7 +748,7 @@ export class Hud {
       const w = W < 800 ? 155 : 192
       rounded(g, 24, 24, w, 31, 4, navy)
       this.text(
-        source(t).toUpperCase() + '   /   @' + fitLabel(t.cal.data.handle, W < 800 ? 12 : 19),
+        fitLabel(trackLabel(t.cal.data).toUpperCase(), W < 800 ? 22 : 29),
         24 + w / 2,
         40,
         13,

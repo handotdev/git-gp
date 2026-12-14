@@ -1,10 +1,13 @@
+import { circuitName } from './labels.ts'
 import { type Cup, totals } from './replay.ts'
 import type { Course } from './course.ts'
 import type { Year } from './calendar.ts'
 import { time } from './drive.ts'
 
 const label = (y: Year) =>
-  y.handle + (y.origin === 'demo' ? ' demo' : y.origin === 'import' ? ' import' : '')
+  y.origin === 'demo'
+    ? circuitName(y).replace(/ Circuit$/, '')
+    : y.handle + (y.origin === 'import' ? ' import' : '')
 // Captions are optional. Omit @ so a copied challenge doesn't mention
 // a GitHub namesake on a different social network.
 export function caption(c: Cup, t: Course) {
@@ -31,7 +34,11 @@ export function caption(c: Cup, t: Course) {
     first = cal.data,
     labelled = label(first)
   const place =
-    first.origin === 'github' ? labelled + '’s GitHub calendar' : 'the ' + labelled + ' calendar'
+    first.origin === 'demo'
+      ? circuitName(first)
+      : first.origin === 'github'
+        ? labelled + '’s GitHub calendar'
+        : 'the ' + labelled + ' calendar'
   const bay = t.crossings[0]
   let note = ''
   if (!cal.active)

@@ -1,3 +1,4 @@
+import { circuitName } from './labels.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
 import { Practice } from './practice.ts'
@@ -58,8 +59,8 @@ function unavailable(reason: string) {
   overlay.innerHTML = modal(
     '<div class="overline">git.gp</div><h2>Off the grid</h2><p>' +
       reason +
-      '</p><video controls playsinline preload="metadata" poster="/og.jpg" src="/sundaze.mp4" aria-label="Sundaze demo film"></video>' +
-      actions(btn('retry', 'Try again', 'repeat') + '<a href="/sundaze.mp4">Open demo film</a>'),
+      '</p><video controls playsinline preload="metadata" poster="/og.jpg" src="/sundaze.mp4" aria-label="Sundaze Circuit film"></video>' +
+      actions(btn('retry', 'Try again', 'repeat') + '<a href="/sundaze.mp4">Open Sundaze film</a>'),
     true,
   )
   overlay.querySelector('button')!.onclick = () => location.reload()
@@ -480,7 +481,7 @@ function startGame() {
       overlay,
       historyRun,
       chartGhost,
-      peer ? (peer.demo ? 'Demo' : 'Rival') : 'Best',
+      peer ? (peer.demo ? 'CPU' : 'Rival') : 'Best',
       (s) => {
         chartStation = s
         const from = historyRun!.timeAt(s)
@@ -577,7 +578,7 @@ function startGame() {
   async function photoFinish() {
     await assets
     const recorded = unpack((await (await fetch('/sundaze-race.gp')).text()).trim())
-    if (!recorded.demo || recorded.b.length !== 1) throw Error('Demo replay unavailable.')
+    if (!recorded.demo || recorded.b.length !== 1) throw Error('Sundaze replay unavailable.')
     prep({ ...recorded, b: [] }, 'b', 0)
     play(false, recorded.b[0])
   }
@@ -751,7 +752,7 @@ function startGame() {
         : review?.lead
           ? 'Total'
           : capture || cup.demo
-            ? 'Demo'
+            ? 'CPU'
             : rival
               ? 'Rival'
               : 'Best',
@@ -845,13 +846,13 @@ function startGame() {
         signal: AbortSignal.timeout(15000),
       })
     } catch {
-      throw Error('Cannot reach GitHub. Import a calendar or try a demo.')
+      throw Error('Cannot reach GitHub. Import a calendar or race Sundaze.')
     }
     let data
     try {
       data = await res.json()
     } catch {
-      throw Error('No calendar service here. Import JSON or try a demo.')
+      throw Error('No calendar service here. Import JSON or race Sundaze.')
     }
     if (!res.ok) throw Error(data.error || 'Could not get this calendar.')
     return year(data)
@@ -1086,10 +1087,10 @@ function startGame() {
     popup(
       '<div class="overline">Private room · Home & Away</div><h2>' +
         (liveLeg ? 'Away circuit' : waiting ? 'Invite a rival' : 'Join the grid') +
-        '</h2><p>@' +
-        cup.tracks[0].handle +
-        ' → @' +
-        cup.tracks[1].handle +
+        '</h2><p>' +
+        circuitName(cup.tracks[0]) +
+        ' → ' +
+        circuitName(cup.tracks[1]) +
         '</p>' +
         (waiting && !liveLeg && code
           ? '<label class="field"><input readonly aria-label="Room link" id="link"></label>'
@@ -1750,6 +1751,6 @@ try {
 } catch (error) {
   console.error('Could not start git.gp', error)
   unavailable(
-    'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch the Sundaze demo here.',
+    'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch Sundaze Circuit here.',
   )
 }

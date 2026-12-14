@@ -1,3 +1,4 @@
+import { circuitName } from './labels.ts'
 import { wordmark } from './identity.ts'
 import { Vector2 } from 'three'
 import { time } from './drive.ts'
@@ -83,7 +84,7 @@ export function graphic(world: World, replay: Replay, variant = 0, automated = f
   // Timing ticket on warm stock. Keep type sharp at export resolution.
   const edge = 40
   wordmark(g, edge - 3, 58, 77)
-  text(automated ? 'DEMO DRIVER' : 'YEAR SPRINT', W - edge, 51, 19, ink, mono, 'right')
+  text(automated ? 'CPU DRIVER' : 'YEAR SPRINT', W - edge, 51, 19, ink, mono, 'right')
   text(source(t).toUpperCase() + '  /  365 DAYS', W - edge, 78, 13, ink, mono, 'right')
   const grad = g.createLinearGradient(0, top, 0, top + 284)
   grad.addColorStop(0, '#002723b9')
@@ -93,7 +94,7 @@ export function graphic(world: World, replay: Replay, variant = 0, automated = f
   g.save()
   g.translate(edge, top + 80)
   g.transform(1, 0, -0.116, 1, 0, 0)
-  text('@' + cal.data.handle, 0, 0, small ? 66 : 91, '#fffde8', cond, 'left', 400, 808)
+  text(circuitName(cal.data), 0, 0, small ? 66 : 91, '#fffde8', cond, 'left', 400, 808)
   g.restore()
   const grad2 = g.createLinearGradient(0, base - 224, 0, base)
   grad2.addColorStop(0, '#06191300')

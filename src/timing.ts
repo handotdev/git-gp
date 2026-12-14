@@ -1,6 +1,7 @@
+import { trackLabel } from './labels.ts'
 import { gap, time } from './drive.ts'
 import { button, word, icon } from './shell.ts'
-import { source, meter, acid, paper } from './hud.ts'
+import { meter, acid, paper } from './hud.ts'
 import { clamp } from './calendar.ts'
 import { sectors } from './splits.ts'
 import type { Replay } from './replay.ts'
@@ -27,7 +28,7 @@ export function raceData(
     cal = t.cal
   const range = integer(c.peak * 3.6) + ' km/h'
   const row = (title: string, value: string) => '<div><dt>' + title + '</dt><dd>' + value + '</dd></div>'
-  const heading = source(t) + ' / @' + cal.data.handle
+  const heading = trackLabel(cal.data)
   const action = button('close', 'Results', 'back')
   const sub =
     rival && swing.delta

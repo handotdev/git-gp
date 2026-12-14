@@ -1,3 +1,4 @@
+import { trackLabel } from './labels.ts'
 /**
  * Shared by the in-game film studio and tools/record.mjs.
  * Time edits choose samples of two verified races. The clock, track, wake,
@@ -6,7 +7,7 @@
 import { smooth, mix, clamp, ease } from './calendar.ts'
 import { unpack, Replay, msAt } from './replay.ts'
 import { course, offset, type Course } from './course.ts'
-import { Hud, paper, acid, source, fitLabel, meter, type Status } from './hud.ts'
+import { Hud, paper, acid, fitLabel, meter, type Status } from './hud.ts'
 import { time, gap, type Car } from './drive.ts'
 import { editPlan } from './highlights.ts'
 import type { World } from './world.ts'
@@ -154,7 +155,7 @@ function title(
     g.fillRect(0, 0, W, H)
     tag(g, 24, 24, portrait ? 155 : 192, 31)
     h.text(
-      source(t).toUpperCase() + '   /   @' + fitLabel(t.cal.data.handle, portrait ? 12 : 19),
+      fitLabel(trackLabel(t.cal.data).toUpperCase(), portrait ? 22 : 29),
       24 + (portrait ? 155 : 192) / 2,
       40,
       13,
@@ -280,7 +281,7 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
         capture: true,
         loop: cut,
       }
-      if (demoDriver && track.cal.data.origin !== 'demo') status.ghostName = 'Demo'
+      if (demoDriver && track.cal.data.origin !== 'demo') status.ghostName = 'CPU'
       if (cut && shot === 'suspension') {
         const g = hud.ctx
         g.clearRect(0, 0, width, height)
@@ -290,7 +291,7 @@ export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = 
         const g = hud.ctx
         g.save()
         tag(g, width - 120, 18, 102, 26)
-        hud.text('DEMO DRIVER', width - 69, 31, 11, acid, 'center', mono, 500)
+        hud.text('CPU DRIVER', width - 69, 31, 11, acid, 'center', mono, 500)
         g.restore()
       }
       return c
