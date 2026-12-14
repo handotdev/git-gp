@@ -3,7 +3,7 @@ import { icon } from './shell.ts'
 
 const xLogo =
   '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3h6.2l5.28 7.05L19.68 3h2.05l-7.3 8.29L22 21h-6.18l-5.68-7.34L3.69 21H1.63l7.57-8.6L2 3Zm3 1.5 11.56 15h2.4L7.45 4.5H5Z"/></svg>'
-export function shareSheet(track: boolean, link: boolean) {
+export function shareSheet(link: boolean) {
   return `<div class="share-print" aria-busy="true">
       <img alt="Your race poster" width="1800" height="2250" hidden>
       <span role="status">Making poster…</span>
@@ -11,27 +11,20 @@ export function shareSheet(track: boolean, link: boolean) {
     <div class="share-actions">
       <h2>Share</h2>
       <div class="share-choices">
-        <button data-share="x" disabled>${xLogo} Post on X</button>
+        <a data-share="x" target="_blank" rel="noopener noreferrer">${xLogo} Post on X</a>
+        ${link ? `<button data-share="link">${icon('link')} Share link</button>` : `<button data-do="file">${icon('down')} Save replay</button>`}
+        <hr>
         <button data-share="native" disabled>${icon('up')} Share poster</button>
         <button data-share="image" hidden>${icon('copy')} Copy image</button>
         <button data-share="save" disabled>${icon('down')} Download poster</button>
-        <hr>
-        ${link ? `<button data-share="link">${icon('link')} Copy race link</button>` : `<button data-do="file">${icon('down')} Save replay</button>`}
-        ${track ? `<button data-share="track">${icon('link')} Copy track link</button>` : ''}
       </div>
-      <div class="share-x" hidden>
-        <p></p>
-        <a target="_blank" rel="noopener noreferrer">${xLogo} Open X ${icon('arrow')}</a>
-        <button data-share="back">${icon('back')} Back</button>
-      </div>
-      <input readonly hidden id="link" aria-label="Race link">
+      <input readonly hidden id="link" aria-label="Share link">
       <span role="status" class="share-status"></span>
     </div>`
 }
 
 type Options = {
   link: string
-  track: string
   post: string
   socialURL: string
   poster: () => Promise<File>
@@ -48,19 +41,16 @@ export async function mountShare(root: HTMLElement, options: Options) {
   const preview = box.querySelector('img')!
   const state = find('.share-status')
   const input = root.querySelector<HTMLInputElement>('#link')!
-  const shareX = find('.share-x')
-  const openX = shareX.querySelector('a')!
+  const openX = root.querySelector<HTMLAnchorElement>('a[data-share=x]')!
   const intent = new URL('https://x.com/intent/tweet')
   intent.searchParams.set('text', options.post)
   intent.searchParams.set('url', options.socialURL)
-  openX.href = intent.href
   input.value = options.link
   let file: File | undefined
-  async function copyLink(url: string, kind: string) {
-    input.value = url
+  async function copyLink() {
     try {
-      await navigator.clipboard.writeText(url)
-      state.textContent = kind + ' link copied'
+      await navigator.clipboard.writeText(options.link)
+      state.textContent = 'Link copied'
     } catch {
       input.hidden = false
       input.focus()
@@ -71,8 +61,7 @@ export async function mountShare(root: HTMLElement, options: Options) {
   async function run(action: string) {
     state.textContent = ''
     input.hidden = true
-    if (action === 'link') return copyLink(options.link, 'Race')
-    if (action === 'track') return copyLink(options.track, 'Track')
+    if (action === 'link') return copyLink()
     if (!file) return
     if (action === 'save') {
       options.save(file)
@@ -97,23 +86,16 @@ export async function mountShare(root: HTMLElement, options: Options) {
         state.textContent = copied ? 'Poster copied' : 'Copy unavailable. Download the poster instead.'
         return
       }
-      // X's web composer accepts a caption and a URL. Let the player
-      // paste the image or attach the download before choosing to post.
+      // The anchor opens X on the original click, even while the clipboard
+      // write is pending. The composer can receive text and a link directly.
       if (!copied) options.save(file)
-      shareX.querySelector('p')!.textContent = copied
-        ? 'Poster copied. Paste it into your post on X.'
-        : 'Attach the downloaded poster to your post on X.'
-      find('.share-choices').hidden = true
-      shareX.hidden = false
-      openX.focus()
-    } else if (action === 'back') {
-      shareX.hidden = true
-      find('.share-choices').hidden = false
-      control('x').focus()
+      state.textContent = copied
+        ? 'Poster copied. Paste it into your post.'
+        : 'Attach the downloaded poster to your post.'
     }
   }
   root.onclick = (e) => {
-    const action = (e.target as Element).closest<HTMLButtonElement>('[data-share]')?.dataset.share
+    const action = (e.target as Element).closest<HTMLElement>('[data-share]')?.dataset.share
     if (action)
       void run(action).catch(() => {
         state.textContent = 'Couldn’t share. Try downloading instead.'
@@ -129,7 +111,6 @@ export async function mountShare(root: HTMLElement, options: Options) {
     preview.hidden = false
     box.querySelector('span')!.hidden = true
     control('save').disabled = false
-    control('x').disabled = false
     const native = !!navigator.share && !!navigator.canShare?.({ files: [file] })
     control('native').hidden = !native
     control('native').disabled = !native
@@ -139,6 +120,7 @@ export async function mountShare(root: HTMLElement, options: Options) {
     box.querySelector('span')!.textContent = 'Poster unavailable'
     control('native').hidden = true
   } finally {
+    openX.href = intent.href
     box.setAttribute('aria-busy', 'false')
   }
 }

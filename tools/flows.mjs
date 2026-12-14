@@ -115,7 +115,7 @@ try {
     await advance(13000)
     await state('podium')
     await click('share')
-    assert.equal(unpack((await p.inputValue('#link')).split('#gp=')[1]).tracks[0].handle, 'empty')
+    assert.equal(new URL(await p.inputValue('#link')).pathname, '/empty')
     await click('close')
     await click('home')
     await p.click('.home .toggle')

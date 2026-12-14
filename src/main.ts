@@ -1009,23 +1009,20 @@ export function startGame(landing: () => void, physical: Set<string>) {
   function share() {
     if (!historyRun) return
     const run = challenge()
-    const data = pack(run)
-    const url = urlFor('#gp=' + data)
-    const link = url.length <= MAX_LINK ? url : ''
-    const trackUrl =
+    // Solo GitHub tracks have a short address that follows the fastest lap.
+    // Keep standalone challenges for paired tracks, imports and the demo.
+    const url =
       track.cal.data.origin === 'github' && cup.tracks.length === 1
         ? urlFor('/' + track.cal.data.handle.toLowerCase())
-        : ''
+        : urlFor('#gp=' + pack(run))
+    const link = url.length <= MAX_LINK ? url : ''
     const post = caption(run, track)
-    // Social composers truncate long, compressed replays. Use the public
-    // circuit there and keep the precise frozen challenge on Copy race link.
-    const socialURL = trackUrl || (link && link.length <= 1500 ? link : urlFor())
-    popup(shareSheet(!!trackUrl, !!link), 'share')
+    const socialURL = link && link.length <= 1500 ? link : urlFor()
+    popup(shareSheet(!!link), 'share')
     const sheet = overlay.querySelector('article')!
     const replay = historyRun
     void mountShare(sheet, {
       link,
-      track: trackUrl,
       post,
       socialURL,
       poster: async () => {

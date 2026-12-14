@@ -39,7 +39,7 @@ Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes
 
 On touchscreens the car accelerates automatically. Slide one thumb between the arrows while the other moves from Brake to Drift. On a standard gamepad steer with the left stick, use RT and LT for throttle and brake, and A to drift. Sound starts muted. Settings include reduced motion, auto-throttle and graphics quality.
 
-Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. Choose **Share** to download a PNG or share the poster through a compatible app. **Post on X** prepares the caption and copies the image for you to paste. If clipboard access is blocked, attach the downloaded PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
+Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. Choose **Share** to download a PNG or share the poster through a compatible app. **Post on X** opens the composer directly with your caption and track link. Paste the copied poster into your post. If clipboard access is blocked, attach the downloaded PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
 
 ## Race a friend
 
@@ -47,8 +47,7 @@ The first driver on a GitHub track races alone. A first or faster lap offers **S
 
 The first published record freezes the track, so tomorrow’s drivers race the same road. For an unranked run on a newer calendar, choose **Pause → Race tools → Race latest year**.
 
-- **Share → Copy track link** sends a short URL that follows the current leader.
-- **Share → Copy race link** gives a friend your frozen calendar and recorded controls. No account is needed. Save a `.gp` file if the link is too long for a messenger.
+- **Share → Share link** copies the short track URL for a solo GitHub race. Friends follow the current record there. For Home & Away, imports and the demo, the same button copies a self-contained challenge. Use **Save replay** to keep the exact recording.
 - **Home & Away** scores both years by combined time. Exchange links after each player completes both legs. **Live room** starts both cars together and switches to challenge links on disconnect.
 
 The calendar owner and the record holder can be different people. Anyone with a link or replay file can read its calendars and inputs. GitHub verifies the account publishing a record. The server replays the inputs to check the finish time. Automated inputs are possible.

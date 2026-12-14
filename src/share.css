@@ -34,7 +34,6 @@ body .veil[data-dialog='share'] article {
   margin: 0 44px 18px 0;
 }
 .share-choices,
-.share-x,
 .share-actions {
   display: grid;
   min-width: 0;
@@ -48,8 +47,7 @@ body .veil[data-dialog='share'] article {
 .share-choices {
   gap: 2px;
 }
-.share-choices button,
-.share-x :is(a, button) {
+.share-choices :is(a, button) {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -68,22 +66,30 @@ body .veil[data-dialog='share'] article {
 .share-choices hr {
   width: 100%;
   height: 1px;
-  margin: 8px 0;
+  margin: 12px 0 8px;
   border: 0;
   background: #dedfda;
 }
-.share-actions [data-share='x'],
-.share-actions a {
+.share-choices :is([data-share='x'], [data-share='link']) {
+  justify-content: center;
+  gap: 9px;
+  font-weight: 650;
+  line-height: 1.12;
+}
+.share-choices [data-share='link'] {
+  background: #fff;
+  border: 1px solid #d7dcd7;
+  font-weight: 565;
+}
+.share-actions [data-share='x'] {
   color: #fff;
   background: #101b17;
   margin-bottom: 6px;
   text-decoration: none;
 }
-.share-x p {
-  margin: 4px 0 20px;
-}
-.share-x a .icon:last-child {
-  margin-left: auto;
+.share-actions a:not([href]) {
+  pointer-events: none;
+  opacity: 0.5;
 }
 .share-actions input {
   background: white;
@@ -109,8 +115,7 @@ body .veil[data-dialog='share'] article {
   .share-actions button:hover {
     background: #eef1eb;
   }
-  .share-actions [data-share='x']:hover,
-  .share-x a:hover {
+  .share-actions [data-share='x']:hover {
     background: #253d33;
   }
 }
@@ -132,16 +137,11 @@ body .veil[data-dialog='share'] article {
     grid-row: 1;
     margin: 0 38px 0 0;
   }
-  .share-choices,
-  .share-x {
+  .share-choices {
     grid-row: 3;
   }
-  .share-choices button,
-  .share-x a {
+  .share-choices :is(a, button) {
     justify-content: center;
-  }
-  .share-x a .icon:last-child {
-    margin-left: 0;
   }
   .share-status {
     text-align: center;
@@ -169,7 +169,7 @@ body .veil[data-dialog='share'] article {
   .share-actions h2 {
     margin-bottom: 9px;
   }
-  .share-choices button {
+  .share-choices :is(a, button) {
     min-height: 38px;
   }
   .share-choices hr {

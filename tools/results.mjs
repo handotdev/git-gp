@@ -43,6 +43,7 @@ async function open(y = track, driver = player) {
           },
           async write([item]) {
             if (window.deny) throw new Error('clipboard blocked')
+            if (window.delayCopy) await new Promise((resolve) => (window.finishCopy = resolve))
             window.imageSize = (await item.getType('image/png')).size
           },
         },
@@ -119,23 +120,46 @@ try {
   assert(shared.size > 30000)
   assert(shared.text.includes(time(run.ms)))
   assert(shared.text.includes(base + '/orbit-22'))
+  const choices = await p.locator('.share-choices :is(button,a):visible').allInnerTexts()
+  assert.deepEqual(
+    choices.map((label) => label.trim()),
+    ['Post on X', 'Share link', 'Share poster', 'Download poster'],
+  )
   await click('link')
-  assert((await p.evaluate(() => window.lastLink)).startsWith(base + '/#gp='))
-  await click('track')
   assert.equal(await p.evaluate(() => window.lastLink), base + '/orbit-22')
-  await click('x')
-  await p.waitForSelector('.share-x a:visible')
+  // Intercept the new tab's first navigation so the test cannot contact X.
+  await p
+    .context()
+    .route('https://x.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<title>Local composer fixture</title>' }),
+    )
+  async function openComposer() {
+    const pending = p.context().waitForEvent('page', { timeout: 5000 })
+    await click('x')
+    const tab = await pending
+    await tab.waitForURL('https://x.com/intent/tweet**', { waitUntil: 'domcontentloaded', timeout: 5500 })
+    const target = new URL(tab.url())
+    assert.equal(await tab.title(), 'Local composer fixture')
+    assert(await tab.evaluate(() => window.opener === null))
+    await tab.close()
+    assert(await p.locator('.share-choices').isVisible())
+    assert.equal(await p.locator('.share-x').count(), 0)
+    return target
+  }
+  await p.evaluate(() => (window.delayCopy = true))
+  const target = await openComposer()
+  await p.evaluate(() => window.finishCopy())
+  await p.waitForFunction(() => window.imageSize > 0)
   assert.equal(await p.evaluate(() => window.imageSize), shared.size)
-  const target = new URL(await p.getAttribute('.share-x a', 'href'))
   assert.equal(target.origin + target.pathname, 'https://x.com/intent/tweet')
   assert(target.searchParams.get('text').includes(time(run.ms)))
   assert(!target.searchParams.get('text').includes('@'))
   assert.equal(target.searchParams.get('url'), base + '/orbit-22')
   await shot(p, 'composer')
-  await click('back')
   const download = async (name, action) => {
     const pending = p.waitForEvent('download')
-    await click(action)
+    if (action === 'x') assert.equal((await openComposer()).href, target.href)
+    else await click(action)
     const file = await pending
     assert.equal(file.suggestedFilename(), shared.name)
     const path = out + '/' + name + '.png'
@@ -147,11 +171,12 @@ try {
   }
   const poster = await download('named', 'save')
   await p.evaluate(() => {
+    window.delayCopy = false
     window.deny = true
     window.noPicker = true
   })
   assert(poster.equals(await download('attachment', 'x')))
-  assert.match(await p.innerText('.share-x'), /Attach/)
+  assert.match(await p.innerText('.share-status'), /Attach/)
   await p.click('article [data-do=close]')
   await p.click('[data-do=share]')
   await p.waitForSelector('[data-share=image]:visible')
@@ -163,7 +188,7 @@ try {
   await p.waitForSelector('[data-do=pause]')
   await p.close()
   console.log(
-    'Native share, downloadable and copied poster, X intent, fallback attachment, both links and interactive grid OK',
+    'Native share, downloadable and copied poster, direct X tab, fallback attachment, short link and interactive grid OK',
   )
   const y = { ...track, handle: longest }
   const small = await open(y, longest.toUpperCase())

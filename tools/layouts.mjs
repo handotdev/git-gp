@@ -110,7 +110,7 @@ try {
           a.right > b.left + 1
         const controls = [
           ...document.querySelectorAll(
-            'button,.field,.hero p,.lap p,h1,article h2,.overline,.word,.entry .fine,.signature,#user',
+            'button,a[data-share],.field,.hero p,.lap p,h1,article h2,.overline,.word,.entry .fine,.signature,#user',
           ),
         ].filter((n) => !n.closest('[inert]') && bound(n).width)
         for (const [i, el] of controls.entries()) {

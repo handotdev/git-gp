@@ -10,7 +10,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 
 - Tested profile, repository and organization URLs, long links, existing usernames, mixed case, query strings, fragments and invalid hosts. The solo form and both Home & Away fields extract the owner. The compiled game opened a direct night race with the same profile.
 - Inspected the [countdown keys](review/04-city/keys.jpg), [pause panel](review/04-city/pause.jpg), [results](review/04-city/results.jpg) and [share sheet](review/04-city/share.jpg). Confirmed that selecting a day on the finish calendar opens the replay. Stressed the layout with two distinct 39-character names.
-- The browser downloaded five posters from recorded runs. Checked the PNG dimensions, replay controls and times. A simulated share picker and clipboard received the PNG. With clipboard access denied, the X flow downloaded the identical file and prompted the driver to attach it. The test inspected the composer URL without sending a post.
+- The browser downloaded five posters from recorded runs. Checked the PNG dimensions, replay controls and times. A simulated share picker and clipboard received the PNG. With clipboard access denied, the X flow downloaded the identical file and prompted the driver to attach it. The test opened the composer directly in a new tab while the clipboard write was still pending. It intercepted both requests before they reached X.
 
 ## Driving and timing
 
