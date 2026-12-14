@@ -9,7 +9,7 @@ import { HANDLING, idle } from '../src/drive.ts'
 import { id, Replay } from '../src/replay.ts'
 import { paceCar } from '../src/pace.ts'
 import { challenge } from '../server/records.mjs'
-import { localStore } from '../server/record-store.mjs'
+import { localStore, objectTag } from '../server/record-store.mjs'
 import { drive } from '../tools/challenge.mjs'
 
 const calendar = (handle) => ({ ...demo(), origin: 'github', handle })
@@ -90,4 +90,10 @@ test('forged times, altered inputs, CPU and legacy tapes, wrong course and bad h
     { status: 409 },
   )
   assert.equal((await challenge('a', undefined, store)).record, null)
+})
+
+test('conditional updates use the object version from compressed and plain responses', () => {
+  assert.equal(objectTag('W/"a4"'), '"a4"')
+  assert.equal(objectTag('"a4"'), '"a4"')
+  assert.notEqual(objectTag('W/"a4"'), objectTag('"a5"'))
 })

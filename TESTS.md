@@ -1,6 +1,6 @@
 # git.gp verification
 
-Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 50 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
+Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 51 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
 
 ## Driving and timing
 
@@ -10,7 +10,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 | Keyboard, fixed input schedule | 1:14.749 | 0 | 23 |
 | Two thumbs, auto-throttle | 1:14.907 | 0 | 23 |
 | Keyboard, real-time capture | 1:14.789 | 0 | 23 |
-| Keyboard, two reversals in real time | 1:27.490 | 0 | 22 |
+| Keyboard, two reversals in real time | 1:27.515 | 0 | 22 |
 
 - Chrome, Firefox, WebKit and mobile WebKit reproduced the 1:15.322 computer run and a 1:14.843 test drive. Identical inputs gave identical car states at simulated 30, 60 and 144 Hz. Legacy recordings from before reverse and before the change to stationary grip both verified.
 - Five viewports exercised the [variable start and instant lights out](review/04-city/grid.png). Enter and R left the countdown intact. Holding ↓ reached the back of the grid at −36 m. Tests drove forward to 203.4 m, backed up to 187.5 m and finished with a verified 1:29.258. The live [chase mirror](review/04-city/reverse.jpg) and [onboard view](review/04-city/onboard.jpg) showed the road behind the car.
@@ -23,6 +23,8 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 
 - Five independent Chrome sessions used a disposable local server. The first registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A third tied after refresh and a simulated calendar change. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
 - Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The anonymous service verifies reproducible inputs. Automated controls are possible.
+
+- Production rejected a time changed by one millisecond. A private, isolated Blob test found a weak ETag on compressed reads. After normalizing it to the quoted object version, the fastest of four simultaneous and sequential drives survived. A stale overwrite failed. The temporary key was removed.
 
 ## Generation and friends
 

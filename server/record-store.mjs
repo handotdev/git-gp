@@ -5,6 +5,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { join } from 'node:path'
 
+// A compressed GET can prefix the object ETag with W/. Conditional Blob
+// writes compare the original quoted version returned by HEAD. Keep the
+// version paired with these bytes instead of issuing a racy second lookup.
+export function objectTag(header) {
+  return header.startsWith('W/"') ? header.slice(2) : header
+}
+
 export const blobStore = {
   async read(path) {
     const result = await get(path, {
@@ -14,7 +21,7 @@ export const blobStore = {
     })
     if (!result) return null
     if (result.statusCode !== 200 || !result.blob.etag) throw Error('Invalid storage response.')
-    return { value: await new Response(result.stream).json(), etag: result.blob.etag }
+    return { value: await new Response(result.stream).json(), etag: objectTag(result.blob.etag) }
   },
   async write(path, value, etag) {
     try {
