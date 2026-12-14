@@ -8,7 +8,7 @@ import { clamp, palette } from './calendar.ts'
 import { offset } from './course.ts'
 const mono = '"IBM Plex Mono"',
   cond = 'Anton',
-  sans = '"Inter Variable"'
+  sans = '"Instrument Sans"'
 export function graphic(world: World, replay: Replay, variant = 0, automated = false) {
   const el = document.createElement('canvas')
   const width = 1800,
@@ -82,17 +82,9 @@ export function graphic(world: World, replay: Replay, variant = 0, automated = f
   }
   // Timing ticket on warm stock. Keep type sharp at export resolution.
   const edge = 40
-  wordmark(g, edge, 55, 61)
-  text(automated ? 'DEMO DRIVER' : 'YEAR SPRINT', W - edge - 125, 51, 19, ink, mono, 'right')
-  text(source(t).toUpperCase() + '  /  365 DAYS', W - edge - 125, 78, 13, ink, mono, 'right')
-  g.save()
-  g.translate(W - edge - 90, 36)
-  g.transform(1, 0, -0.22, 1, 0, 0)
-  rect(0, 0, 5, 47, red)
-  rect(9, 0, 9, 47, red)
-  rect(22, 0, 69, 47, red)
-  text('07', 56, 26, 33, paper, cond, 'center')
-  g.restore()
+  wordmark(g, edge - 3, 58, 77)
+  text(automated ? 'DEMO DRIVER' : 'YEAR SPRINT', W - edge, 51, 19, ink, mono, 'right')
+  text(source(t).toUpperCase() + '  /  365 DAYS', W - edge, 78, 13, ink, mono, 'right')
   const grad = g.createLinearGradient(0, top, 0, top + 284)
   grad.addColorStop(0, '#002723b9')
   grad.addColorStop(1, '#05282100')

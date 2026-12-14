@@ -521,21 +521,6 @@ for s in (-1, 1):
     box(cream, (-2.465, 0.84 * s, 1.046), (0.095, 0.035, 0.266), 0.19)
 # Custom single weight motorsport lettering. Local y increases to camera left.
 glyph = {
-    "C": [[(1, 0.96), (0.18, 0.96), (0, 0.78), (0, 0.18), (0.16, 0.04), (1, 0.04)]],
-    "O": [
-        [
-            (0.18, 0.96),
-            (0.8, 0.96),
-            (1, 0.77),
-            (1, 0.22),
-            (0.8, 0.04),
-            (0.18, 0.04),
-            (0, 0.21),
-            (0, 0.79),
-            (0.18, 0.96),
-        ]
-    ],
-    "M": [[(0, 0.04), (0, 0.96), (0.5, 0.44), (1, 0.96), (1, 0.04)]],
     "I": [[(0.5, 0.96), (0.5, 0.04)]],
     "T": [[(0, 0.96), (1, 0.96)], [(0.5, 0.96), (0.5, 0.04)]],
     "G": [
@@ -543,24 +528,10 @@ glyph = {
     ],
     ".": [[(0.25, 0.079), (0.75, 0.079)]],
     "P": [[(0, 0.04), (0, 0.96), (0.84, 0.96), (1, 0.8), (1, 0.62), (0.82, 0.43), (0, 0.43)]],
-    "0": [
-        [
-            (0.18, 0.96),
-            (0.8, 0.96),
-            (1, 0.77),
-            (1, 0.22),
-            (0.8, 0.04),
-            (0.18, 0.04),
-            (0, 0.21),
-            (0, 0.79),
-            (0.18, 0.96),
-        ]
-    ],
-    "7": [[(0, 0.96), (1, 0.96), (0.4, 0.04)]],
 }
 
 
-def word(text, scale, width, center, pos, stroke):
+def word(text, scale, width, center, pos, stroke, dot=top):
     widths = [(0.43 if c == "I" else 0.59 if c == " " else 0.32 if c == "." else 1) * width for c in text]
     gap = width * 0.41
     offset = -(sum(widths) + gap * (len(text) - 1)) * 0.5 + center
@@ -580,15 +551,15 @@ def word(text, scale, width, center, pos, stroke):
                     place((pt[0] + (u * end - v * lr) / w, pt[1] + (v * end + u * lr) / scale))
                     for pt, end, lr in [(a, -0.62, -1), (b, 0.62, -1), (b, 0.62, 1), (a, -0.62, 1)]
                 ]
-                add(top if c == "." else ink, pts, [(0, 1, 2, 3)])
+                add(dot if c == "." else ink, pts, [(0, 1, 2, 3)])
 
         offset += w + gap
 
 
 word("GIT.GP", 0.148, 0.133, 0, lambda x, z: (-2.524 + 0.19 * z, -x, 1.041 + z), 0.019)
 for j in (-1, 1):
-    # Secondary race numbers face forward on either side of the airbox.
-    word("07", 0.143, 0.089, 0.631 * j, lambda x, z: (-2.418 + 0.191 * z, x, 1.038 + z), 0.015)
+    # Two miniature team names sit either side of the airbox.
+    word("GIT.GP", 0.09, 0.066, 0.555 * j, lambda x, z: (-2.418 + 0.191 * z, x, 1.038 + z), 0.009, ink)
 for j in [-1, 1]:
     for i in range(3):
         X = j * (0.561 + 0.064 * i)
@@ -599,7 +570,7 @@ for j in [-1, 1]:
         add(ink if i == 0 else top, pts, [(0, 1, 2, 3)])
 
 
-# Wrap the race number around the tapered nose between both ivory pinstripes.
+# Wrap the checkered period around the tapered nose between both ivory pinstripes.
 def nose(x, z):
     f = (1.117 - z - 0.99) / 0.55
     w = 0.28 - 0.074 * f
@@ -607,7 +578,15 @@ def nose(x, z):
     return (1.117 - z, x, height + 0.004)
 
 
-word("07", 0.185, 0.080, 0, nose, 0.014)
+for i, j in [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)]:
+    add(
+        ink,
+        [
+            nose(0.061 * (i + u) + (j + v) * 0.017, (j + v) * 0.061)
+            for u, v in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+        ],
+        [(0, 1, 2, 3)],
+    )
 
 
 # A tiny green-and-ivory calendar crest above the front wing.

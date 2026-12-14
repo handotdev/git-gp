@@ -15,14 +15,12 @@ try {
   const session = await p.context().newCDPSession(p)
   const readings = []
   for (let i = 0; i < 36; i++) {
-    await p.evaluate(() => {
-      const action = (a) => document.querySelector('[data-do="' + a + '"]').click()
-      if (gp.view !== 'home') gp.scene(-1)
-      action('cycle')
+    await p.evaluate((i) => {
+      gp.selectDemo(i % 3)
       gp.scene(3.84)
       gp.scene(16)
       gp.scene(42)
-    })
+    }, i)
     if (i % 3 === 2) {
       await session.send('HeapProfiler.collectGarbage')
       const report = await p.evaluate(() => {

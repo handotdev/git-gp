@@ -109,9 +109,7 @@ try {
           a.left < b.right - 1 &&
           a.right > b.left + 1
         const controls = [
-          ...document.querySelectorAll(
-            'button,.field,.hero p,.hero h1,.overline,footer .word,header .number,.entry .fine',
-          ),
+          ...document.querySelectorAll('button,.field,.hero p,.hero h1,.overline,.word,.entry .fine'),
         ].filter((n) => !n.closest('[inert]') && bound(n).width)
         for (const [i, el] of controls.entries()) {
           const box = bound(el)
@@ -128,11 +126,12 @@ try {
         }
         if (!q('.veil') && q('.page')) {
           const w = window.gp.world.gridSize(),
-            height = (w / 53) * 7
+            height = (w / 53) * 7,
+            center = H / 2 + bound(q('#hud')).top
           const grid = {
             width: w,
-            top: H / 2 - height / 2 - (H < 520 ? 45 : W < 640 ? 57 : 64),
-            bottom: H / 2 + height / 2 + (H < 520 ? 0 : W < 640 ? 29 : 34),
+            top: center - height / 2 - (H < 520 ? 45 : W < 640 ? 57 : 64),
+            bottom: center + height / 2 + (H < 520 ? 0 : W < 640 ? 29 : 34),
             left: (W - w) / 2,
             right: (W + w) / 2,
           }
@@ -140,8 +139,8 @@ try {
           for (const e of controls) {
             const r = bound(e)
             if (collision(r, grid)) {
-              if (r.left >= W * 0.32 && r.right <= W * 0.68 && r.bottom < H / 2 - height / 2 - 21) continue
-              if (r.left >= W * 0.35 && r.right <= W * 0.75 && r.top > H / 2 + height / 2 + 8) continue
+              if (r.left >= W * 0.32 && r.right <= W * 0.68 && r.bottom < center - height / 2 - 21) continue
+              if (r.left >= W * 0.35 && r.right <= W * 0.75 && r.top > center + height / 2 + 8) continue
               ret.add('grid ' + (e.dataset.do || e.className || e.tagName))
             }
           }
@@ -156,6 +155,7 @@ try {
     await shot('0')
     if (full) {
       for (const [i, a] of ['cup', 'guide', 'options', 'import'].entries()) {
+        if (a === 'import') await click('options')
         await click(a)
         await shot(String(i + 1))
         await click('close')

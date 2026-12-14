@@ -8,6 +8,21 @@ blender --background --python art/car.py
 
 Set `RENDER=1` to write the Cycles studio still to `review/Mare-07.png`. The script replaces the generated assets in this project. It uses an empty Blender scene.
 
+## Rebuild the cover
+
+The homepage pairs a Cycles first frame with a WebGL turntable. Both use the same chassis, lens, lighting positions and contact plane. [The bake](../art/studio.py) traces rays around each exported vertex to get soft ambient shadowing. [The browser rig](../src/showroom.ts) evaluates the reflections from six studio lights and two accent strips in real time. It renders on demand and releases its graphics context on entering the race. Rebuild both the still and lighting data after changes to the GLB.
+
+```sh
+blender --background --python art/studio.py
+SHADOW=1 WIDTH=1024 SAMPLES=32 blender --background --python art/cover.py
+WIDTH=1960 SAMPLES=52 VIEWS=9 blender --background --python art/cover.py
+ffmpeg -y -i .work/covers/9.png -c:v libwebp -quality 93 -compression_level 6 public/mare.webp
+ffmpeg -y -i .work/covers/shadow.png -vf alphaextract -c:v libwebp -quality 91 -compression_level 5 public/contact.webp
+node tools/brand.mjs
+```
+
+The last command regenerates the tab icon from the same paths as the wordmark. The Latin subsets of Rethink Sans, Instrument Sans, Anton and IBM Plex Mono are served locally. Run `node tools/notices.mjs` after font or dependency changes.
+
 ## Shoot the seven-millisecond finish
 
 With `npm run dev` on port 4267, use another terminal in this folder. The tools need GPU-enabled Chrome and FFmpeg with libx264. Set `CHROME_PATH` and `FFMPEG` for nonstandard executable locations. The browser scripts use a fresh Playwright context. The example .gp files and the smaller [inline film](../public/sundaze.mp4) are included. Full-size renders stay in the ignored `media/` directory.

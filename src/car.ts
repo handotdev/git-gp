@@ -8,6 +8,7 @@ import { traceDistrict } from './reflections.ts'
 import { uniforms } from './sea.ts'
 
 export type Ghost = {
+  chaseVisibility?: number
   s: number
   u: number
   side: number
@@ -313,7 +314,11 @@ export function createCars() {
         front = other.s - c.s
       const overlap = smooth(1.65, -0.32, front) * smooth(2.33, 0.6, side)
       ghostMat.uniforms.alpha.value =
-        0.78 * smooth(0, 2.75, Math.hypot(front, side) * 1.4) * (1 - 0.61 * overlap)
+        (other.chaseVisibility ?? 1) *
+        0.78 *
+        smooth(0, 2.75, Math.hypot(front, side) * 1.4) *
+        (1 - 0.61 * overlap)
+      ghost.visible = ghostMat.uniforms.alpha.value > 0.004
     }
   }
   return { vehicle, ghost, drive, ready, playerRig, calendarGrid, floods }

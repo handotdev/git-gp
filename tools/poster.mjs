@@ -20,7 +20,7 @@ try {
     await file.saveAs('.work/' + file.suggestedFilename())
     console.log(file.suggestedFilename())
     await p.locator('[data-do=home]').first().click()
-    await p.locator('[data-do=cycle]').click()
+    await p.evaluate((n) => gp.selectDemo(n % 3), i + 1)
   }
 } finally {
   await b.close()

@@ -17,7 +17,7 @@ try {
   await p.goto(base)
   await p.waitForFunction(() => !!window.gp, null, { timeout: 15000 })
   await p.evaluate(async () => await Promise.all([document.fonts.ready, window.gp.world.cars.ready]))
-  for (let i = 0; i < Number(process.env.DEMO || 0); i++) await p.click('[data-do=cycle]')
+  await p.evaluate((i) => gp.selectDemo(i), Number(process.env.DEMO || 0))
   await p.evaluate((night) => {
     window.gp.freeze()
     window.gp.world.night = night

@@ -40,14 +40,9 @@ export const button = (action: string, label: string, i?: Icon, cls = 'link', af
   `<button type="button" class="${cls}" data-do="${action}" aria-label="${label}" title="${label}">${i && !after ? icon(i) : ''}${cls.includes('only') ? '' : label}${i && after ? icon(i) : ''}</button>`
 export const btn = (a: string, title: string, i: Icon = 'arrow') => button(a, title, i, 'btn', true)
 export const close = button('close', 'Close', 'close', 'only')
-export function logo() {
-  return `<h1 class="logo" aria-label="git.gp">${svgMark()}</h1>`
-}
-export const number =
-  '<div class="number" aria-label="Race number 07"><i></i><i></i><strong>07</strong></div>'
-export const word = '<div class="word" aria-label="git.gp">' + svgMark() + '</div>'
+export const word = '<div class="word" role="img" aria-label="git.gp">' + svgMark() + '</div>'
 export function head(sound: boolean, home = false, timing = false) {
-  return `<header>${home ? number : button('home', 'Garage', 'back')}
+  return `<header>${home ? word : button('home', 'Garage', 'back')}
     <div class="actions">
       ${home ? button('cup', 'Home & Away', 'two', 'duo') : ''}
       ${timing ? button('timing', 'Race data', 'speed', 'duo') : ''}
@@ -60,18 +55,18 @@ export function field(id: string, placeholder = 'GitHub username') {
   return `<label class="field"><span aria-hidden="true">@</span><input id="${id}" name="${id}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="40" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>`
 }
 export const actions = (inner: string) => '<div class="actions">' + inner + '</div>'
-export function homePage(sound: boolean, example: number) {
+export function homePage(sound: boolean) {
   return `<div class="page home">
     ${head(sound, true)}
-    <div class="hero">${logo()}<p>Race through a city built from your GitHub calendar.</p></div>
+    <div class="spread">
+    <div class="hero"><h1><span>Race through a track</span> <span>built from your</span> <span>GitHub commits<b>.</b></span></h1></div>
+    <div class="marque"><img src="/mare.webp" fetchpriority="high" width="1960" height="1058" draggable="false" alt="Red git.gp open-wheel racing car"><div class="inspect" role="slider" aria-label="Rotate car in degrees" aria-valuemin="0" aria-valuemax="359" aria-valuenow="54" tabindex="0"></div></div>
     <section class="entry">
       <form id="solo">${field('user')}<button class="btn race" type="submit">Race my year ${icon('arrow')}</button></form>
-      ${actions(button('example', 'Race the demo', 'flag', 'link playdemo') + '<span class="sep"></span>' + button('screening', 'Watch 18s film', 'play', 'link seeFilm') + '<span class="sep"></span><button type="button" data-do="cycle" class="link demoName" aria-label="Change demo" title="Change demo">' + icon('swap') + '<span>@' + demo(example).handle + '</span></button>')}
+      ${actions(button('example', 'Race the demo', 'flag', 'link playdemo'))}
     </section>
-    <footer>${button('guide', 'How to drive', 'help')}
-      <div class="flaggraphic" aria-hidden="true"></div>
-      ${actions(button('import', 'Import JSON', 'up') + button('open', 'Open replay', 'play'))}
-    </footer>
+    </div>
+    <footer>${button('guide', 'How to drive', 'help')}</footer>
   </div>`
 }
 export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b', saved: boolean) {
@@ -220,14 +215,17 @@ export const pause = (
   ${actions(btn('resume', 'Resume', 'play') + button('rematch', 'Restart', 'repeat', 'outline'))}
   ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'flag'))) + button('options', 'Settings', 'settings'))}
   ${practice ? button('endPractice', 'Back to race data', 'back') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave circuit', 'back')}`
-export const config = (o: {
-  sound: boolean
-  music: boolean
-  motion: boolean
-  gas: boolean
-  quality: string
-  night: boolean
-}) => `<div class="overline">Garage</div><h2>Settings</h2>
+export const config = (
+  o: {
+    sound: boolean
+    music: boolean
+    motion: boolean
+    gas: boolean
+    quality: string
+    night: boolean
+  },
+  files = false,
+) => `<div class="overline">Garage</div><h2>Settings</h2>
   <div class="opts">
   ${[
     ['sound', 'Sound'],
@@ -250,6 +248,7 @@ export const config = (o: {
     <label>Graphics<select id="quality">${['Auto', 'High', 'Low'].map((q) => '<option ' + (o.quality === q ? 'selected' : '') + '>' + q + '</option>').join('')}</select></label>
   </div>
   <p class="fine">Touch controls always use auto-throttle. Reduced motion skips the dive and fixes the camera’s field of view.</p>
+  ${files ? actions(button('import', 'Import JSON', 'up') + button('open', 'Open replay', 'play')) : ''}
   <p class="tiny">git.gp is an independent game. <a href="/credits.txt" target="_blank" rel="noopener">Libraries and typefaces</a></p>
   ${btn('close', 'Done')}`
 export const modal = (body: string, noClose = false) =>

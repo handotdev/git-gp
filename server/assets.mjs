@@ -8,6 +8,7 @@ const mime = {
   '.html': 'text/html; charset=utf-8',
   '.glb': 'model/gltf-binary',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',

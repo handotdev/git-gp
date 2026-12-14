@@ -10,6 +10,8 @@ import { startAudio, soundFrame, clickSound } from './sound.ts'
 import { graphic } from './poster.ts'
 import { Room } from './live.ts'
 import './game.css'
+import './cover.css'
+import { cover } from './cover.ts'
 import { demo, handleOK, importYear, year, clamp, smooth, type Year } from './calendar.ts'
 import { course, check } from './course.ts'
 import { DT, MAX_TICKS, time, pilot, type Input } from './drive.ts'
@@ -54,7 +56,7 @@ const screen = $('screen') as HTMLCanvasElement,
 function unavailable(reason: string) {
   ui.inert = true
   overlay.innerHTML = modal(
-    '<div class="overline">git.gp / 07</div><h2>Off the grid</h2><p>' +
+    '<div class="overline">git.gp</div><h2>Off the grid</h2><p>' +
       reason +
       '</p><video controls playsinline preload="metadata" poster="/og.jpg" src="/sundaze.mp4" aria-label="Sundaze demo film"></video>' +
       actions(btn('retry', 'Try again', 'repeat') + '<a href="/sundaze.mp4">Open demo film</a>'),
@@ -157,7 +159,8 @@ function startGame() {
     Promise.allSettled([
       document.fonts.load('500 15px "IBM Plex Mono"'),
       document.fonts.load('400 20px Anton'),
-      document.fonts.load('900 60px "Inter Variable"'),
+      document.fonts.load('610 65px "Rethink Sans"'),
+      document.fonts.load('700 60px "Instrument Sans"'),
     ]),
   ])
   world.load(track)
@@ -191,6 +194,22 @@ function startGame() {
     const desired = Math.min(dpr, Math.sqrt(max / (W * H)))
     const ratio = pref.quality === 'Auto' ? desired * scale : desired
     world.resize(W, H, ratio)
+    // Anchor the WebGL calendar and its HTML cover to the same projected
+    // footprint, including on the very wide screens where height caps it.
+    const width = world.gridSize(),
+      half = (width * 3.5) / 53
+    const portrait = (W / H <= 1.1 || W <= 655) && H > 520
+    const center =
+      H <= 520
+        ? H - half - 12
+        : Math.min(
+            H * (portrait ? 0.84 : 0.763),
+            H - half - (W < 640 ? 26 : 33) - clamp(H * 0.092, 51, 152),
+          )
+    const root = document.documentElement.style
+    root.setProperty('--measure', width + 'px')
+    root.setProperty('--calendar-shift', Math.round(center - H / 2) + 'px')
+    root.setProperty('--grid-label-top', center - half - (H < 520 ? 44 : W < 640 ? 56 : 63) + 'px')
     world.high = pref.quality === 'High' || (pref.quality === 'Auto' && !touch && scale > 0.78)
     dirty = true
   }
@@ -280,6 +299,12 @@ function startGame() {
     if (state === 'finish')
       message('Too much replay data to restore on refresh. Save a replay before leaving.')
   }
+  let activeCover: ReturnType<typeof cover> | undefined
+  function display(markup: string) {
+    activeCover?.dispose()
+    activeCover = undefined
+    ui.innerHTML = markup
+  }
   function home() {
     practice = undefined
     dropRoom()
@@ -302,7 +327,8 @@ function startGame() {
     cup = event([demo(example)])
     setTrack(cup.tracks[0])
     driver = new Recorder(track)
-    ui.innerHTML = homePage(pref.sound, example)
+    display(homePage(pref.sound))
+    activeCover = cover(ui, world, () => pref.motion)
     dirty = true
     route()
     markNight()
@@ -329,7 +355,7 @@ function startGame() {
     isBest = false
     setTrack(cup.tracks[leg])
     driver = new Recorder(track)
-    ui.innerHTML = readyPage(cup, pref.sound, leg, slot, leg > 0)
+    display(readyPage(cup, pref.sound, leg, slot, leg > 0))
     markNight()
     dirty = true
     sync()
@@ -366,6 +392,14 @@ function startGame() {
     remap()
     restoreKeys()
     if (pref.sound) startAudio()
+    if (view === 'home' && !pref.motion && !skip && !manual) {
+      const shift = screen.getBoundingClientRect().top
+      for (const el of [screen, $('hud')])
+        el.animate([{ transform: 'translateY(' + shift + 'px)' }, { transform: 'translateY(0px)' }], {
+          duration: 435,
+          easing: 'cubic-bezier(.24,.77,.25,1)',
+        })
+    }
     view = watch ? 'watch' : 'race'
     paused = false
     intro = skip ? 7.5 : pref.motion ? 5.5 : 0
@@ -382,7 +416,7 @@ function startGame() {
     const ghost = cup[slot === 'a' ? 'b' : 'a'][leg] || (!watch ? best() : undefined)
     target = !room && ghost && ghost !== watch ? new Replay(track, ghost) : undefined
     historyRun = watch ? new Replay(track, watch) : undefined
-    ui.innerHTML = raceTools(touch, !!watch, !!room)
+    display(raceTools(touch, !!watch, !!room))
     review = historyRun
       ? new Review(
           ui.firstElementChild!,
@@ -415,7 +449,7 @@ function startGame() {
     setTrack(cup.tracks[leg])
     historyRun = new Replay(track, cup[slot][leg])
     driver.car = historyRun.result
-    ui.innerHTML = results(cup, pref.sound, leg, slot, isBest, track, liveFinish, historyRun.result)
+    display(results(cup, pref.sound, leg, slot, isBest, track, liveFinish, historyRun.result))
     markNight()
     dirty = true
     sync()
@@ -481,7 +515,7 @@ function startGame() {
     hover = -1
     driver = practice.driver
     target = practice.source
-    ui.innerHTML = raceTools(touch, false)
+    display(raceTools(touch, false))
     ui.firstElementChild!.classList.add('go')
     dirty = true
     if (manual) render()
@@ -673,6 +707,10 @@ function startGame() {
       return
     }
     const car = driver.car
+    activeCover?.reading(hover >= 0)
+    if (touch && view === 'race' && intro < 7.5) {
+      ui.firstElementChild?.classList.toggle('lights', intro >= 5)
+    }
     const live = room?.opponent(car)
     const ghost = room && !target ? live?.ghost : target?.frame(review ? watchTime : msAt(car))
     const mode = review?.mode ?? (onboard ? 'Onboard' : 'Chase')
@@ -684,7 +722,15 @@ function startGame() {
         ghost,
         pref.motion ? 0 : smooth(14, 55, car.v) * shutter * Math.min(review?.speed ?? 1, 1),
       )
-    } else world.frame(car, intro, outro, pref.motion, ghost, historyRun?.trace ?? driver.trace)
+    } else {
+      // A car between the camera and the rear axle grows quickly in
+      // perspective. Let it fade behind us without changing gap telemetry.
+      const chase =
+        ghost && ghost.s < car.s
+          ? { ...ghost, chaseVisibility: smooth(-4.5, -0.18, ghost.s - car.s) }
+          : ghost
+      world.frame(car, intro, outro, pref.motion, chase, historyRun?.trace ?? driver.trace)
+    }
     review?.update(watchTime)
     const rival = cup[slot === 'a' ? 'b' : 'a'][leg]
     const delta = target
@@ -970,6 +1016,7 @@ function startGame() {
     }
   }
   function markNight() {
+    activeCover?.light()
     ui.querySelector('[data-do=night]')?.setAttribute('aria-pressed', String(pref.night))
   }
   function changeLight(night: boolean) {
@@ -981,7 +1028,7 @@ function startGame() {
     if (!racing() && !dialog) message(night ? 'Night race on · same track, same grip' : 'Afternoon race')
   }
   function options() {
-    popup(config(pref), 'options')
+    popup(config(pref, view === 'home'), 'options')
     for (const k of ['motion', 'gas', 'quality', 'sound', 'music', 'night'] as const) {
       const field = $(k) as HTMLInputElement
       field.onchange = () => {
@@ -993,6 +1040,7 @@ function startGame() {
         else if (k === 'night') changeLight(field.checked)
         else {
           pref[k] = field.checked
+          if (k === 'motion') activeCover?.animate()
           save('gp.' + k, field.checked ? '1' : '0')
         }
       }
@@ -1067,7 +1115,7 @@ function startGame() {
     slot = 'a'
     if (view === 'race' && driver.car.ticks > 0 && outro < 3.29) {
       target = undefined
-      ui.innerHTML = raceTools(touch, false)
+      display(raceTools(touch, false))
       ui.firstElementChild?.classList.add(driver.car.finish ? 'hide' : 'go')
       sync()
     } else if (mine.length) {
@@ -1092,7 +1140,7 @@ function startGame() {
     intro = -1
     outro = 0
     dirty = true
-    ui.innerHTML = readyPage(cup, pref.sound, leg, slot, false)
+    display(readyPage(cup, pref.sound, leg, slot, false))
     markNight()
     const data = pack(cup)
     try {
@@ -1202,10 +1250,10 @@ function startGame() {
       demo: (rival || mine).demo,
     }
   }
-  async function showReel(film: Cup, external = false, fromGarage = false, showcase = false) {
+  async function showReel(film: Cup, external = false, showcase = false) {
     if (film.tracks.length !== 1 || !film.a[0]) throw Error('This film has no completed race.')
     const [module] = await Promise.all([import('./studio.ts'), assets])
-    if (external && !fromGarage) {
+    if (external) {
       const hero = film.b[0] || film.a[0]
       const c = { ...event(film.tracks), a: [hero], demo: hero.demo }
       prep(c, 'b', 0)
@@ -1215,10 +1263,7 @@ function startGame() {
       } catch {}
     }
     if (racing() || room || studio) return
-    if (fromGarage) {
-      if (view !== 'home') return
-      setTrack(film.tracks[0])
-    } else if (id(track.cal.data) !== id(film.tracks[0])) return
+    if (id(track.cal.data) !== id(film.tracks[0])) return
     dialog = 'studio'
     ui.inert = true
     studio = module.openStudio(
@@ -1228,10 +1273,7 @@ function startGame() {
       (race) => {
         hide()
         dirty = true
-        if (race) {
-          if (fromGarage) prep({ ...event(film.tracks), a: [film.b[0]], demo: film.b[0].demo }, 'b', 0)
-          play()
-        } else if (fromGarage) home()
+        if (race) play()
         else sync()
       },
       external,
@@ -1259,10 +1301,6 @@ function startGame() {
         break
       case 'example':
         await solo(cup.tracks[0])
-        break
-      case 'cycle':
-        example = (example + 1) % 3
-        home()
         break
       case 'cup':
         popup(cupPage(), 'cup')
@@ -1369,9 +1407,6 @@ function startGame() {
       case 'film':
         await photoFinish()
         break
-      case 'screening':
-        await showReel(unpack((await (await fetch('/sundaze-race.gp')).text()).trim()), true, true)
-        break
       case 'challenge':
         loadCup(unpack((await (await fetch('/sundaze.gp')).text()).trim()))
         break
@@ -1433,7 +1468,7 @@ function startGame() {
     }
     // An overlay control can replace its own DOM on pointer release.
     // The same click must not activate the map or a date underneath it.
-    if (el.closest('.transport,.timing,.studio,.map-layout')) return
+    if (el.closest('.inspect,.transport,.timing,.studio,.map-layout')) return
     if (!dialog && !racing() && !el.closest('input,form,button,a')) {
       const index = hud.hit(e.clientX, e.clientY)
       if (index >= 0 && index < 365) {
@@ -1617,7 +1652,7 @@ function startGame() {
           podium(n === 1 && c.b.length === 2)
         } else prep(c, who, n)
       } else if (new URLSearchParams(location.search).has('reel'))
-        await showReel(unpack((await (await fetch('/sundaze-race.gp')).text()).trim()), true, false, true)
+        await showReel(unpack((await (await fetch('/sundaze-race.gp')).text()).trim()), true, true)
       else if (new URLSearchParams(location.search).has('film')) await photoFinish()
       else if (example) await action('challenge')
       else home()
@@ -1632,6 +1667,10 @@ function startGame() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       gp: {
+        selectDemo(n: number) {
+          example = n
+          home()
+        },
         get practice() {
           return practice
         },
@@ -1693,7 +1732,7 @@ function startGame() {
             home()
             manual = true
           } else {
-            ui.innerHTML = ''
+            display('')
             view = 'race'
             intro = Math.min(7.5, t)
             if (t < 7.5 + driver.car.ticks * DT) driver = new Recorder(track)

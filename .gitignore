@@ -6,7 +6,7 @@ dist/
 .DS_Store
 .env*
 !.env.example
-.vercel/
 __pycache__/
 *.pyc
 media/
+.vercel

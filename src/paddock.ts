@@ -52,7 +52,7 @@ export function paddock(t: Course, atlas: Atlas) {
             g.fillStyle = '#fff7e0'
             g.font = '92px Anton'
             g.transform(1, 0, -0.17, 1, 0, 0)
-            g.fillText('PIT  /  07', w * 0.52, h * 0.524, w * 0.88)
+            g.fillText('PIT  LANE', w * 0.52, h * 0.524, w * 0.88)
           }
         },
       )

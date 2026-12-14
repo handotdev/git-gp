@@ -58,6 +58,8 @@ try {
     assert.equal(saved.a[0].ms, 68091)
     const { p, snap } = await visit()
     await snap('home')
+    assert.deepEqual(await p.locator('.home .entry .actions button').allTextContents(), ['Race the demo'])
+    assert.equal(await p.locator('[data-do=open],[data-do=import]').count(), 0)
     assert.equal(await p.locator('#solo button').innerText(), 'Race my year')
     await p.close()
     console.log('Home, challenge, share image, GLB, media range OK')

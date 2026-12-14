@@ -1,26 +1,39 @@
-// One set of outlines for HTML, timing sheets, the 3D gantry and exports.
-// Coordinates are on a 114 unit em with the baseline at 84.
+// Letterforms share a baseline, rake and checkered period with the livery.
+// The small tab icon uses the same G path at a different optical size.
 const G =
-  'M47 23H71V80C71 101 58 113 34 113C14 113 4 106 2 94H27C28 97 31 98 36 98C43 98 47 94 47 87V78C42 83 37 86 28 86C12 86 0 74 0 54C0 35 12 21 29 21C37 21 43 24 47 29ZM35.5 40C28.5 40 24 45 24 54C24 62 28.5 67 35.5 67C43 67 47 62 47 54C47 45 43 40 35.5 40Z'
-const I = 'M75 23H99V84H75ZM75 0H99V18H75Z'
-const T = 'M109 7H133V23H150V40H133V60Q133 66 140 66H148V84H133Q109 84 109 62V40H103V23H109Z'
-const P =
-  'M0 23H24V29Q31 21 42 21C60 21 71 34 71 54C71 72 60 86 42 86Q31 86 24 79V112H0ZM35.5 40C28 40 24 45 24 54C24 62 28 67 35.5 67C43 67 47 62 47 54C47 45 43 40 35.5 40Z'
-const period = 'M153 61H177V84H153Z'
+  'M99 24H41C32 24 29 28 29 39V45C29 56 33 59 43 59H70V49H46V33H99V82H35C11 82 0 69 0 45V37C0 14 13 0 37 0H99Z'
+const I = 'M0 0H31V82H0Z'
+const T = 'M0 0H92V24H61V82H31V24H0Z'
+const P = 'M0 0H60Q94 0 94 30Q94 61 60 61H30V82H0ZM30 23V39H55Q65 39 65 31Q65 23 55 23Z'
+const checks = 'M0 39h16v15H0ZM16 54h16v14H16ZM0 68h16v14H0ZM32 39h16v15H32ZM32 68h16v14H32Z'
 const letters: [string, number][] = [
-  [G + I + T, 0],
-  [G, 181],
-  [P, 256],
+  [G, 0],
+  [I, 106],
+  [T, 143],
+  [checks, 211],
+  [G, 265],
+  [P, 371],
 ]
 export function svgMark() {
   return (
-    '<svg viewBox="0 0 348 114" aria-hidden="true"><g fill="currentColor" fill-rule="evenodd" transform="translate(25 0) skewX(-13)">' +
-    letters.map(([d, x]) => '<path d="' + d + '" transform="translate(' + x + ' 0)"/>').join('') +
-    '<path d="' +
-    period +
-    '" fill="#f33919"/></g></svg>'
+    '<svg viewBox="0 0 488 82" aria-hidden="true"><g fill="currentColor" fill-rule="evenodd" transform="matrix(1 0 -.285 1 23.37 0)">' +
+    letters
+      .map(
+        ([d, x]) =>
+          '<path d="' +
+          d +
+          '" transform="translate(' +
+          x +
+          ' 0)"' +
+          (d === checks ? ' fill="#f33919"' : '') +
+          '/>',
+      )
+      .join('') +
+    '</g></svg>'
   )
 }
+export const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 148"><rect width="148" height="148" rx="25" fill="#f6f3e8"/><g transform="matrix(.97 0 -.276 1 34 20)"><path d="${G}" fill="#092922"/><path transform="translate(85 29)" d="${checks}" fill="#f33919"/></g></svg>`
+let outlines: Path2D[] | undefined
 export function wordmark(
   g: CanvasRenderingContext2D,
   x: number,
@@ -30,18 +43,18 @@ export function wordmark(
   dot = '#f33919',
   center = false,
 ) {
+  outlines ??= letters.map(([path]) => new Path2D(path))
+  // Keep the original nominal print width so this fits existing signboards.
+  const s = (size * 3.06) / 488
   g.save()
-  const s = size / 114
-  g.translate(x - (center ? 174 : 0) * s + 25 * s, y - 57 * s)
-  g.transform(s, 0, -0.230868 * s, s, 0, 0)
-  g.fillStyle = color
-  for (const [path, x] of letters) {
+  g.translate(x - (center ? 244 : 0) * s + 23.37 * s, y - 41 * s)
+  g.transform(s, 0, -0.285 * s, s, 0, 0)
+  for (const [i, [d, x]] of letters.entries()) {
     g.save()
+    g.fillStyle = d === checks ? dot : color
     g.translate(x, 0)
-    g.fill(new Path2D(path), 'evenodd')
+    g.fill(outlines[i], 'evenodd')
     g.restore()
   }
-  g.fillStyle = dot
-  g.fill(new Path2D(period))
   g.restore()
 }

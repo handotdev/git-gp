@@ -40,7 +40,7 @@ try {
         ready: Math.round(performance.now()),
       }
     })
-    for (let i = 0; i < demo; i++) await p.click('[data-do=cycle]')
+    if (demo) await p.evaluate((i) => gp.selectDemo(i), demo)
     await p.click('[data-do=example]')
     await p.keyboard.down('w')
     const data = await p.evaluate(async (seconds) => {

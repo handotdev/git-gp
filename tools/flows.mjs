@@ -112,6 +112,7 @@ try {
     assert.equal(unpack((await p.inputValue('#link')).split('#gp=')[1]).tracks[0].handle, 'empty')
     await click('close')
     await click('home')
+    await click('options')
     await click('import')
     await load('select', asFile('malformed.json', { ...demo(), counts: [4] }))
     await wait('365 whole')
@@ -154,6 +155,7 @@ try {
     )
     await click('close')
     await click('home')
+    await click('options')
     await load('open', {
       name: 'bad.gp',
       mimeType: 'application/octet-stream',
@@ -180,13 +182,13 @@ try {
   }
   {
     const { p, click, state, advance, info, ready } = await session(true)
-    await click('cycle')
-    assert.equal((await info()).data.handle, 'monsoon')
-    await click('screening')
-    await p.waitForSelector('.studio')
-    await p.click('[data-studio=close]')
-    assert.equal((await info()).data.handle, 'monsoon')
-    await click('screening')
+    assert.deepEqual(await p.locator('.home .entry .actions button').allTextContents(), ['Race the demo'])
+    assert.equal(await p.locator('[data-do=open],[data-do=import]').count(), 0)
+    await click('example')
+    await state('race')
+    assert.equal((await info()).data.handle, 'sundaze')
+    await p.goto(base + '/?reel=1')
+    await ready()
     await p.click('[data-studio=race]')
     await state('race')
     assert.equal((await info()).data.handle, 'sundaze')
@@ -207,7 +209,7 @@ try {
     await p.click('[data-studio=close]')
     assert.equal((await info()).view, 'ready')
     await p.close()
-    console.log('Touch film access, return to selected demo, clipboard fallback, share and refresh OK')
+    console.log('Solo demo action, direct film link, clipboard fallback, share and refresh OK')
   }
   {
     const p = await b.newPage({ viewport: { width: 370, height: 670 } })

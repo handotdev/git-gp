@@ -14,7 +14,7 @@ export const red = '#f33919',
   acid = '#d2ff47'
 const mono = '"IBM Plex Mono", monospace',
   cond = 'Anton,Impact,sans-serif',
-  sans = '"Inter Variable",sans-serif'
+  sans = '"Instrument Sans",sans-serif'
 const light = '#fffef3',
   dim = '#69756b',
   navy = 'rgba(4,24,24,.87)',
@@ -90,6 +90,7 @@ export class Hud {
   }
   hit(x: number, y: number) {
     const rect = this.geometry
+    y -= this.ctx.canvas.getBoundingClientRect().top
     const u = (x - rect.x) / rect.u,
       v = (y - rect.y) / rect.u
     if (u < 0 || v < 0 || v >= 7 || u >= 53) return -1

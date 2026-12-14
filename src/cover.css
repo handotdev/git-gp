@@ -1,0 +1,583 @@
+/* Use the same width and origin as the projected 53 columns below. */
+body:has(#ui .home) :is(#hud, #screen) {
+  transform: translateY(var(--calendar-shift, 0));
+}
+.home {
+  --edge: calc((100vw - var(--measure)) / 2);
+  --top: max(env(safe-area-inset-top), clamp(12px, 3.6vh, 64px));
+  --field-height: clamp(48px, 6.5vh, 68px);
+  --action-size: clamp(15px, 1.19vw, 20px);
+  --head: clamp(100px, 9.82vw, 196px);
+  --heading: min(calc(var(--measure) * 0.05), 6.93vh);
+}
+.home header {
+  top: var(--top);
+  right: calc(var(--edge) - 9px);
+  z-index: 1;
+}
+.home header .word {
+  position: static;
+  translate: none;
+  width: var(--head);
+  margin-left: calc(var(--head) * -0.017);
+}
+.home header .duo {
+  font-family: 'Rethink Sans', sans-serif;
+  border: 0;
+  font-size: clamp(14px, 1.04vw, 18px);
+  padding-inline: 13px;
+  font-weight: 550;
+  margin-right: 7px;
+}
+.home header button {
+  border-radius: 30px;
+}
+.home header .icon {
+  stroke-width: 1.75;
+}
+.home .spread {
+  position: absolute;
+  width: var(--measure);
+  left: var(--edge);
+  top: calc(var(--top) + 42px);
+  bottom: calc(100% - var(--grid-label-top));
+  display: grid;
+  grid-template-columns: 44% 56%;
+  grid-template-rows: 1fr max-content max-content 1fr;
+  align-items: center;
+  container-type: size;
+}
+.home .spread .hero,
+.home .spread .entry {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  text-align: left;
+  width: 100%;
+  grid-column: 1;
+  z-index: 1;
+}
+.home .spread .hero {
+  grid-row: 2;
+}
+.home .hero h1 {
+  font:
+    610 var(--heading)/1.035 'Rethink Sans',
+    Arial,
+    sans-serif;
+  letter-spacing: -0.044em;
+  word-spacing: 0.024em;
+  white-space: nowrap;
+  margin: 0.025em 0 0 -0.034em;
+}
+.home .hero h1 b {
+  font-weight: inherit;
+  color: var(--red);
+}
+.home .hero h1 span {
+  display: block;
+}
+.home .spread .entry {
+  grid-row: 3;
+  align-items: flex-start;
+  padding-top: min(4.6vh, 10cqh);
+  padding-bottom: 1.2vh;
+  gap: min(1.42vh, 18px);
+  max-width: calc(var(--measure) * 0.422);
+}
+.home #solo {
+  width: 100%;
+  max-width: 100%;
+  gap: clamp(7px, 0.67vw, 16px);
+}
+.home .race,
+.home .field {
+  border-radius: clamp(7px, 0.6vw, 11px);
+  height: var(--field-height);
+  min-height: var(--field-height);
+  font-size: var(--action-size);
+  letter-spacing: -0.012em;
+}
+.home .field {
+  border: 1px solid #153f302f;
+  padding: 0 clamp(12px, 1.17vw, 24px);
+  font-weight: 445;
+}
+.home .field span {
+  font-size: 1.18em;
+  font-weight: 375;
+}
+.home .field input {
+  height: 100%;
+}
+.home .field input::placeholder {
+  color: #606f64;
+}
+.home .field:focus-within {
+  border-color: #14553c;
+}
+.home .race {
+  font-weight: 575;
+  gap: clamp(9px, 1.02vw, 20px);
+  padding: 0 clamp(14px, 1.68vw, 36px);
+}
+.home .race .icon {
+  width: 1.26em;
+  height: 1.26em;
+  color: inherit;
+  transition: translate 0.2s;
+}
+.home .entry .link {
+  font-size: clamp(14px, 1.12vw, 18px);
+  font-weight: 560;
+  letter-spacing: -0.014em;
+}
+.home .entry .playdemo .icon {
+  width: 1.2em;
+}
+.home footer {
+  border: 0;
+  justify-content: flex-start;
+  color: #38564b;
+  padding: 0;
+}
+.home footer .link {
+  font-size: clamp(13px, 1vw, 16px);
+  font-weight: 490;
+}
+.home footer .icon {
+  display: block;
+  stroke-width: 1.7;
+}
+.home .marque {
+  position: absolute;
+  width: min(70%, 207cqh);
+  aspect-ratio: 1960/1058;
+  left: 75%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.marque img,
+.marque canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  mask-image:
+    linear-gradient(90deg, transparent, black 6% 91%, transparent),
+    linear-gradient(0deg, transparent, black 10% 96%, transparent);
+  mask-composite: intersect;
+}
+/* The chequer and the five calendar squares in the dot share the same rake. */
+.marque::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 88%;
+  height: 47%;
+  left: 37%;
+  top: 12%;
+  transform: skew(-16deg);
+  background: repeating-conic-gradient(#103f31 0 25%, transparent 0 50%) 100% 0 / auto 33.3333%;
+  background-size: min(5.25cqw, 16cqh) min(5.25cqw, 16cqh);
+  mask-image: linear-gradient(102deg, transparent 8%, #0002 85%);
+}
+@media (hover: hover) {
+  .home .race:hover .icon {
+    translate: 3px 0;
+  }
+}
+@media (min-width: 1650px) {
+  .home header .actions {
+    gap: 10px;
+  }
+  .home header .only {
+    width: 48px;
+  }
+  .home header .only .icon {
+    width: 23px;
+    height: 23px;
+  }
+}
+@media (max-width: 1120px) {
+  .home #solo {
+    gap: 6px;
+  }
+  .home .race {
+    padding-inline: 14px;
+  }
+  .home .field {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .home .spread .entry {
+    max-width: 100%;
+  }
+}
+@media (max-width: 940px) {
+  .home .spread {
+    grid-template-columns: 47% 53%;
+  }
+  .home .marque {
+    width: min(65%, 199cqh);
+    left: 77.2%;
+  }
+  .home .hero h1 {
+    font-size: min(4.52vw, 6.9vh);
+  }
+  .home .race {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .home .field {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .home .entry .link {
+    min-height: 38px;
+  }
+}
+@media (max-width: 770px) {
+  .home .race .icon {
+    display: none;
+  }
+  .home .field {
+    font-size: 14px;
+  }
+  .home .field input {
+    font-size: 16px;
+  }
+}
+@media (max-height: 670px) {
+  .home {
+    --top: max(7px, 2.2vh, env(safe-area-inset-top));
+    --field-height: 45px;
+  }
+  .home .spread .entry {
+    padding-top: min(3vh, 7cqh);
+    gap: 4px;
+    padding-bottom: 0;
+  }
+  .home footer {
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .home .entry .link {
+    min-height: 34px;
+  }
+}
+@media (max-height: 520px) {
+  .home {
+    --field-height: 39px;
+    --action-size: 14px;
+    --head: 94px;
+  }
+  .home header {
+    top: max(4px, env(safe-area-inset-top));
+  }
+  .home .spread {
+    top: max(43px, calc(env(safe-area-inset-top) + 42px));
+  }
+  .home .spread .entry {
+    gap: 0;
+    padding-top: 2vh;
+  }
+  .home .hero h1 {
+    font-size: min(4.4vw, 6.44vh);
+  }
+  .home footer {
+    top: max(4px, env(safe-area-inset-top));
+    left: calc(var(--edge) + 120px);
+    bottom: auto;
+    right: auto;
+    z-index: 1;
+  }
+  .home footer .link {
+    font-size: 13px;
+    min-height: 42px;
+  }
+  .home .entry .link {
+    font-size: 13px;
+  }
+  .home header .duo {
+    font-size: 0;
+    gap: 0;
+    width: 41px;
+    margin-right: 0;
+  }
+  .home header .duo .icon {
+    display: block;
+  }
+}
+@media (max-height: 385px), (max-height: 520px) and (max-width: 650px) {
+  .home .field {
+    padding-inline: 6px;
+  }
+  .home .field input {
+    font-size: 14px;
+  }
+  .home .field span {
+    font-size: 14px;
+  }
+  .home .race {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .home .entry .link {
+    min-height: 30px;
+  }
+  .home .hero h1 {
+    font-size: min(4.54vw, 6.2vh);
+  }
+  .home .spread {
+    grid-template-columns: 49% 51%;
+  }
+  .home .marque {
+    left: 78%;
+    width: min(63%, 170cqh);
+  }
+}
+@media (max-width: 650px) and (max-height: 520px) {
+  .home footer {
+    left: calc(var(--edge) + 115px);
+  }
+  .home .race .icon,
+  .home .field span {
+    display: none;
+  }
+}
+/* Phones and taller tablets use a single axis, leaving both actions
+   within thumb reach even with the browser's address bar expanded. */
+@media (max-aspect-ratio: 11/10) and (min-height: 521px), (max-width: 655px) and (min-height: 521px) {
+  .home {
+    --head: clamp(86px, 24vw, 138px);
+    --top: max(1.7vh, env(safe-area-inset-top));
+    --field-height: clamp(43px, 6.4vh, 56px);
+    --action-size: 16px;
+  }
+  .home header {
+    top: var(--top);
+  }
+  .home header .duo {
+    margin-right: 0;
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  .home header .actions {
+    gap: 0;
+  }
+  .home .spread {
+    top: calc(var(--top) + 42px + 2vh);
+    bottom: calc(100% - var(--grid-label-top) + 2vh);
+    grid-template-rows: max-content minmax(0, 1fr) max-content;
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .home .spread .hero {
+    grid-row: 1;
+    text-align: center;
+    max-width: none;
+  }
+  .home .hero h1 {
+    font-size: min(9.48vw, 8.3cqh, 6.5vh);
+    letter-spacing: -0.039em;
+    line-height: 1.036;
+    margin-top: 0.09em;
+  }
+  .home .marque {
+    position: relative;
+    grid-row: 2;
+    width: min(118%, 128cqh);
+    left: 1.8%;
+    top: auto;
+    align-self: center;
+    translate: 0 -1%;
+    height: auto;
+    max-height: 123%;
+    aspect-ratio: 1960/1058;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    min-height: 0;
+  }
+  .marque img {
+    height: 100%;
+    object-fit: contain;
+    min-height: 0;
+  }
+  .marque::before {
+    background-size: min(9cqw, 6cqh) min(9cqw, 6cqh);
+    top: 15%;
+    left: 34%;
+  }
+  .home .spread .entry {
+    grid-row: 3;
+    text-align: center;
+    align-items: center;
+    gap: min(1vh, 12px);
+    padding: 0;
+    width: min(100%, 535px);
+    max-width: none;
+  }
+  .home #solo {
+    gap: 8px;
+  }
+  .home .race {
+    padding-inline: 20px;
+    gap: 12px;
+  }
+  .home .field {
+    padding-inline: 15px;
+    gap: 8px;
+    font-size: 16px;
+  }
+  .home .race .icon {
+    display: block;
+  }
+  .home .entry .link {
+    min-height: 38px;
+    font-size: 15px;
+  }
+  .home footer {
+    justify-content: center;
+  }
+}
+@media (max-width: 540px) and (min-height: 521px) {
+  .home .spread .entry {
+    width: 94%;
+  }
+  .home .marque {
+    max-height: 121%;
+  }
+  .home header .duo {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+  .home .marque {
+    width: min(122%, 88cqh);
+  }
+}
+@media (max-width: 541px) and (max-height: 720px) and (min-height: 521px) {
+  .home .spread {
+    top: calc(var(--top) + 43px);
+    bottom: calc(100% - var(--grid-label-top) + 1.3vh);
+  }
+  .home .spread .entry {
+    gap: 2px;
+  }
+  .home .entry .link {
+    min-height: 35px;
+    font-size: 14px;
+  }
+  .home .hero h1 {
+    font-size: min(9.39vw, 7.64cqh);
+  }
+  .home .marque {
+    width: min(120%, 84cqh);
+  }
+  .home .marque::before {
+    height: 38%;
+  }
+  .home .field,
+  .home .race {
+    min-height: var(--field-height);
+    height: var(--field-height);
+  }
+}
+@media (max-width: 370px) {
+  .home header .duo .icon {
+    display: none;
+  }
+  .home header .duo {
+    padding-inline: 5px;
+  }
+}
+
+@media (min-width: 471px) and (max-width: 540px) and (min-height: 521px) and (max-height: 730px) {
+  .home #solo {
+    flex-direction: row;
+  }
+  .home #solo .race {
+    width: auto;
+  }
+}
+@media (max-height: 550px) and (min-height: 521px) {
+  .home .spread {
+    top: calc(var(--top) + 44px);
+  }
+  .home .hero h1 {
+    font-size: min(8.5vw, 7.4cqh);
+  }
+}
+@media (max-width: 420px) and (min-height: 721px) {
+  .home .spread {
+    top: calc(var(--top) + 42px + 4vh);
+  }
+  .home .hero h1 {
+    font-size: min(9.8vw, 8.5cqh);
+  }
+}
+.marque .sculpture {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.marque.loaded img {
+  visibility: hidden;
+}
+.inspect {
+  pointer-events: auto;
+  position: absolute;
+  inset: 16% 8% 13%;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.inspect:active {
+  cursor: grabbing;
+}
+.inspect:focus-visible {
+  outline: 2px solid #178962;
+  border-radius: 10px;
+  outline-offset: 4px;
+}
+.sprint {
+  position: absolute;
+  width: var(--measure);
+  height: auto;
+  left: var(--edge);
+  top: calc(50% + var(--calendar-shift));
+  translate: 0 -50%;
+  overflow: visible;
+  pointer-events: none;
+}
+.home.still .sprint,
+.home.reading .sprint,
+[inert] .sprint {
+  display: none;
+}
+@media (max-width: 940px) {
+  .sprint .racer {
+    transform: scale(1.52);
+  }
+  .sprint #wake {
+    stroke-width: 29px;
+  }
+  .sprint path[stroke='#f33919'] {
+    stroke-width: 14px;
+  }
+}
+@media (max-width: 540px) {
+  .sprint .racer {
+    transform: scale(1.89);
+  }
+  .sprint #wake {
+    stroke-width: 37px;
+  }
+  .sprint path[stroke='#f33919'] {
+    stroke-width: 19px;
+  }
+}

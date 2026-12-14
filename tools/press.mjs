@@ -79,28 +79,18 @@ try {
           g.closePath()
           g.fill()
         }
-        g.save()
-        if (design !== 3) {
-          g.translate(left + 6, 41)
-          g.transform(1, 0, -0.29, 1, 0, 0)
-          for (let x = 0; x < 13; x++)
-            for (let y = 0; y < 3; y++) {
-              if ((x + y) % 2 === 0) {
-                g.fillStyle = dark ? '#d3ff49' : ink
-                g.fillRect(x * 11, y * 11, 11.05, 11.05)
-              }
-            }
-        }
-        g.restore()
-        wordmark(g, left, design === 3 ? 179 : 211, design === 3 ? 138 : 119, dark ? paper : ink, red)
-        g.textBaseline = 'middle'
+        wordmark(g, left - 5, 101, 94, dark ? paper : ink, red)
+        g.textBaseline = 'alphabetic'
         g.fillStyle = dark ? paper : ink
-        g.font = '735 33px "Inter Variable"'
-        g.letterSpacing = '-1.5px'
-        g.fillText('Race your GitHub year.', left, design === 3 ? 303 : 318, 363)
+        g.font = '610 46px "Rethink Sans"'
+        g.letterSpacing = '-2px'
+        g.fillText('Race through a', left, 234)
+        g.fillText('track built from', left, 282)
+        g.fillText('your GitHub', left, 330)
+        g.fillText('commits.', left, 378)
         g.letterSpacing = '0px'
-        const q = design === 3 ? 6.92 : 6.22,
-          ty = design === 3 ? 381 : 399
+        const q = 5.9,
+          ty = 473
         for (const d of t.cal.days) {
           g.fillStyle = dark
             ? ['#ffffff23', '#078652', '#1aaf67', '#58d67d', '#aff997'][d.level]
@@ -119,19 +109,6 @@ try {
         g.strokeStyle = red
         g.lineWidth = 2.33
         g.stroke()
-        if (design !== 3) {
-          g.save()
-          g.translate(left + 12, 544)
-          g.transform(1, 0, -0.23, 1, 0, 0)
-          g.fillStyle = red
-          g.fillRect(0, 0, 4, 38)
-          g.fillRect(8, 0, 8, 38)
-          g.fillRect(20, 0, 52, 38)
-          g.fillStyle = paper
-          g.font = '400 26px Anton'
-          g.fillText('07', 34, 21)
-          g.restore()
-        }
       }
       const preview = document.createElement('canvas')
       preview.width = W
