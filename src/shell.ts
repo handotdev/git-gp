@@ -59,7 +59,7 @@ export function homePage(sound: boolean) {
   return `<div class="page home">
     ${head(sound, true)}
     <div class="spread">
-    <div class="hero"><h1><span>Race through a track</span> <span>built from your</span> <span>GitHub commits<b>.</b></span></h1></div>
+    <div class="hero"><h1><span>Race your</span> <span>commits<b>.</b></span></h1></div>
     <div class="marque"><img src="/mare.webp" fetchpriority="high" width="1960" height="1058" draggable="false" alt="Red git.gp open-wheel racing car"><div class="inspect" role="slider" aria-label="Rotate car in degrees" aria-valuemin="0" aria-valuemax="359" aria-valuenow="54" tabindex="0"></div></div>
     <section class="entry">
       <form id="solo">${field('user')}<button class="btn race" type="submit">Race my year ${icon('arrow')}</button></form>

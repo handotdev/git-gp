@@ -1,6 +1,6 @@
 # git.gp
 
-**Race your GitHub year.** Each active day becomes a tower. Empty days become water. Take a month off and you might come back to a suspension bridge.
+**Race your commits.** Each active day becomes a tower. Empty days become water. Take a month off and you might come back to a suspension bridge.
 
 ![The original vermilion Mare 07 on the Sundaze circuit](public/og.jpg)
 

@@ -82,12 +82,13 @@ try {
         wordmark(g, left - 5, 101, 94, dark ? paper : ink, red)
         g.textBaseline = 'alphabetic'
         g.fillStyle = dark ? paper : ink
-        g.font = '610 46px "Rethink Sans"'
-        g.letterSpacing = '-2px'
-        g.fillText('Race through a', left, 234)
-        g.fillText('track built from', left, 282)
-        g.fillText('your GitHub', left, 330)
-        g.fillText('commits.', left, 378)
+        g.font = '595 82px "Rethink Sans"'
+        g.letterSpacing = '-3.8px'
+        g.fillText('Race your', left - 4, 281)
+        g.letterSpacing = '-3.4px'
+        g.fillText('commits', left - 2, 362)
+        g.fillStyle = red
+        g.fillText('.', left - 2 + g.measureText('commits').width, 362)
         g.letterSpacing = '0px'
         const q = 5.9,
           ty = 473
@@ -137,9 +138,9 @@ try {
     [809, 4.77, -5.74, 1.53, 38, 0.08],
     [2349, 3.88, -5.74, 1.43, 35, -0.067],
   ]
-  const layouts = [4258, 4264, 4267, 4270, 4272, 4276].flatMap((s) =>
-    [1, 2].map((n) => [s, -2.95, 6.11, 1.14, 31.8, 0.082, false, n]),
-  )
+  const layouts = [
+    203, 678, 1231, 1580, 2210, 2450, 2624, 3230, 3476, 3649, 3824, 4147, 4267, 4650, 4984, 5175,
+  ].flatMap((s) => [1, 2].map((n) => [s, -2.95, 6.11, 1.14, 31.8, 0.082, false, n]))
   for (const [i, params] of (process.argv.includes('shots') ? frames : layouts).entries()) {
     const data = await p.evaluate((v) => window.picture(v), params)
     await writeFile(out + '/' + i + '.jpg', Buffer.from(data.split(',')[1], 'base64'))

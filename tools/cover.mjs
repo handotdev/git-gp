@@ -38,7 +38,7 @@ try {
         .locator('.home h1')
         .innerText()
         .then((s) => s.replace(/\s+/g, ' ')),
-      'Race through a track built from your GitHub commits.',
+      'Race your commits.',
     )
     assert.deepEqual(await p.locator('.entry .actions button').allInnerTexts(), ['Race the demo'])
     assert.equal(

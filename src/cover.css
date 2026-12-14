@@ -8,7 +8,7 @@ body:has(#ui .home) :is(#hud, #screen) {
   --field-height: clamp(48px, 6.5vh, 68px);
   --action-size: clamp(15px, 1.19vw, 20px);
   --head: clamp(100px, 9.82vw, 196px);
-  --heading: min(calc(var(--measure) * 0.05), 6.93vh);
+  --heading: min(calc(var(--measure) * 0.0925), 12.7vh);
 }
 .home header {
   top: var(--top);
@@ -63,13 +63,13 @@ body:has(#ui .home) :is(#hud, #screen) {
 }
 .home .hero h1 {
   font:
-    610 var(--heading)/1.035 'Rethink Sans',
+    595 var(--heading)/0.987 'Rethink Sans',
     Arial,
     sans-serif;
-  letter-spacing: -0.044em;
+  letter-spacing: -0.048em;
   word-spacing: 0.024em;
   white-space: nowrap;
-  margin: 0.025em 0 0 -0.034em;
+  margin: 0.02em 0 0 -0.055em;
 }
 .home .hero h1 b {
   font-weight: inherit;
@@ -77,6 +77,10 @@ body:has(#ui .home) :is(#hud, #screen) {
 }
 .home .hero h1 span {
   display: block;
+}
+.home .hero h1 span + span {
+  letter-spacing: -0.042em;
+  margin-left: 0.024em;
 }
 .home .spread .entry {
   grid-row: 3;
@@ -224,7 +228,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     left: 77.2%;
   }
   .home .hero h1 {
-    font-size: min(4.52vw, 6.9vh);
+    font-size: min(8.95vw, 11.74vh);
   }
   .home .race {
     padding-inline: 12px;
@@ -283,7 +287,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     padding-top: 2vh;
   }
   .home .hero h1 {
-    font-size: min(4.4vw, 6.44vh);
+    font-size: min(8.6vw, 10.84vh);
   }
   .home footer {
     top: max(4px, env(safe-area-inset-top));
@@ -327,7 +331,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     min-height: 30px;
   }
   .home .hero h1 {
-    font-size: min(4.54vw, 6.2vh);
+    font-size: min(8.73vw, 9.84vh);
   }
   .home .spread {
     grid-template-columns: 49% 51%;
@@ -380,9 +384,9 @@ body:has(#ui .home) :is(#hud, #screen) {
     max-width: none;
   }
   .home .hero h1 {
-    font-size: min(9.48vw, 8.3cqh, 6.5vh);
-    letter-spacing: -0.039em;
-    line-height: 1.036;
+    font-size: min(16.25vw, 12.83cqh, 9.2vh);
+    letter-spacing: -0.047em;
+    line-height: 0.998;
     margin-top: 0.09em;
   }
   .home .marque {
@@ -471,7 +475,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     font-size: 14px;
   }
   .home .hero h1 {
-    font-size: min(9.39vw, 7.64cqh);
+    font-size: min(15.82vw, 12.08cqh);
   }
   .home .marque {
     width: min(120%, 84cqh);
@@ -507,7 +511,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     top: calc(var(--top) + 44px);
   }
   .home .hero h1 {
-    font-size: min(8.5vw, 7.4cqh);
+    font-size: min(14.4vw, 11.65cqh);
   }
 }
 @media (max-width: 420px) and (min-height: 721px) {
@@ -515,7 +519,7 @@ body:has(#ui .home) :is(#hud, #screen) {
     top: calc(var(--top) + 42px + 4vh);
   }
   .home .hero h1 {
-    font-size: min(9.8vw, 8.5cqh);
+    font-size: min(16.6vw, 12.8cqh);
   }
 }
 .marque .sculpture {
