@@ -392,11 +392,16 @@ article > .only {
   top: 12px;
 }
 article > .only + h2 {
-  margin-right: 36px;
+  margin-right: 44px;
+}
+@media (max-height: 500px) {
+  article > .only ~ h2 {
+    margin-right: 44px;
+  }
 }
 article .overline {
   color: #476155;
-  margin-right: 34px;
+  margin-right: 44px;
   min-width: 0;
 }
 h2 {

@@ -1553,7 +1553,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         break
       case 'import':
         popup(
-          '<div class="overline">Offline circuit</div><h2>Import a year</h2><p>Choose a JSON file with a handle, start date and 365 daily counts. The file stays in this browser.</p><p class="fine"><a href="/sundaze.json" download="git-gp-calendar.json">Download an example calendar</a></p>' +
+          '<h2>Import a year</h2><p>Choose a JSON file with a handle, start date and 365 daily counts. The file stays in this browser.</p><p class="fine"><a href="/sundaze.json" download="git-gp-calendar.json">Download an example calendar</a></p>' +
             btn('select', 'Choose JSON', 'up'),
           'import',
         )
