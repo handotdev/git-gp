@@ -110,7 +110,7 @@ try {
           a.right > b.left + 1
         const controls = [
           ...document.querySelectorAll(
-            'button,.field,.hero p,h1,article h2,.overline,.word,.entry .fine,.signature,#user',
+            'button,.field,.hero p,.lap p,h1,article h2,.overline,.word,.entry .fine,.signature,#user',
           ),
         ].filter((n) => !n.closest('[inert]') && bound(n).width)
         for (const [i, el] of controls.entries()) {
@@ -130,12 +130,13 @@ try {
           const w = window.gp.world.gridSize(),
             height = (w / 53) * 7,
             center = H / 2 + bound(q('#hud')).top
-          // Challenge and finish calendars include a name and contribution total.
-          const above = H < 520 ? 45 : W < 640 ? 57 : 64
+          const finish = !!q('.finish')
+          // The results grid starts at mid-screen and has no axes.
+          const above = finish ? 0 : H < 520 ? 45 : W < 640 ? 57 : 64
           const grid = {
             width: w,
-            top: center - height / 2 - above,
-            bottom: center + height / 2 + (H < 520 ? 0 : W < 640 ? 29 : 34),
+            top: finish ? center : center - height / 2 - above,
+            bottom: finish ? center + height : center + height / 2 + (H < 520 ? 0 : W < 640 ? 29 : 34),
             left: (W - w) / 2,
             right: (W + w) / 2,
           }
@@ -144,7 +145,8 @@ try {
             const r = bound(e)
             if (collision(r, grid)) {
               if (r.left >= W * 0.32 && r.right <= W * 0.68 && r.bottom < center - height / 2 - 21) continue
-              if (r.left >= W * 0.35 && r.right <= W * 0.75 && r.top > center + height / 2 + 8) continue
+              if (!finish && r.left >= W * 0.35 && r.right <= W * 0.75 && r.top > center + height / 2 + 8)
+                continue
               ret.add('grid ' + (e.dataset.do || e.className || e.tagName))
             }
           }
@@ -180,12 +182,19 @@ try {
       }
       await click('pause')
       await shot('9')
+      await click('options')
+      await shot('9-settings')
+      await click('close')
+      await click('raceMenu')
+      await shot('9-tools')
+      await click('close')
       await click('resume')
     }
     await play(12540)
     await shot('10')
     if (full) {
       await click('share')
+      await p.waitForSelector('.share-print img:visible')
       await shot('11')
       await click('close')
     }
@@ -198,6 +207,8 @@ try {
     await load('gp=' + pack(pair))
     await play(0)
     await shot('14')
+    await click('scores')
+    await shot('14-splits')
     await click('close')
     await play(0)
     await shot('15')

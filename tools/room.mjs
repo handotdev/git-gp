@@ -131,6 +131,13 @@ try {
       await pair[0].play(4400, -1.85)
       await pair[1].play(4400, 1.85)
     }
+    if (leg === 1) {
+      for (const r of pair) {
+        await r.p.waitForSelector('[data-do=scores]', { timeout: real ? 135000 : 8000 })
+        await r.shot('combined')
+        await r.click('scores')
+      }
+    }
     const step = leg === 0 ? 'intermission' : 'result'
     await Promise.all(
       pair.map((r) =>

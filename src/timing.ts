@@ -70,7 +70,7 @@ export function raceData(
             <div class="slip-key">
               <strong>Speed <small>KM/H</small></strong>
               <span class="mine">You</span>
-              ${rival ? '<span class="peer">' + peer + '</span>' : ''}
+              ${rival ? '<span class="peer" title="' + peer + '"><b>' + peer + '</b></span>' : ''}
               ${boosts.length ? '<span class="burst">Boost</span>' : ''}
               ${contacts.length ? '<span class="rail">Hit</span>' : ''}
             </div>
@@ -91,7 +91,7 @@ export function raceData(
         <div class="slip-months">
           <div class="slip-title">Sector times <span>SECONDS</span></div>
           <div class="slip-table">
-            <div class="slip-line"><span>Month</span><span>You</span>${rival ? '<span>' + peer + '</span><span>Gap</span>' : '<span>KM/H</span><span>Boosts</span>'}<span></span></div>
+            <div class="slip-line"><span>Month</span><span>You</span>${rival ? '<span class="comparison" title="' + peer + '">' + peer + '</span><span aria-label="Time difference">± s</span>' : '<span>KM/H</span><span>Boosts</span>'}<span></span></div>
             ${parts
               .map(
                 (p) => `<button class="slip-line" aria-label="Replay ${p.label}, ${seconds(p.own)} seconds">

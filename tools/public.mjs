@@ -72,6 +72,9 @@ try {
       assert((await icon.arrayBuffer()).byteLength > 200)
     }
     const found = html.match(/property="og:image" content="([^"]+)"/)?.[1]
+    assert(found)
+    assert.equal(html.match(/name="twitter:image" content="([^"]+)"/)?.[1], found)
+    assert(html.includes('git.gp — Your commits build the track.'))
     console.log('Share art', found)
     const art = await fetch(new URL(found, base))
     assert.equal(art.status, 200)
@@ -84,6 +87,15 @@ try {
     const saved = unpack(await (await fetch(base + '/sundaze.gp')).text())
     assert.equal(saved.a[0].ms, feature.rival)
     const { p, snap } = await visit()
+    assert.deepEqual(
+      await p.evaluate(async (url) => {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        return [image.naturalWidth, image.naturalHeight]
+      }, found),
+      [1200, 630],
+    )
     await snap('home')
     assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo'])
     assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)
@@ -197,7 +209,8 @@ try {
           await trigger('liveNext')
         }),
       )
-      await Promise.all(both.map(({ p }) => p.waitForSelector('.scores', { timeout: 135000 })))
+      await Promise.all(both.map(({ p }) => p.waitForSelector('[data-do=scores]', { timeout: 135000 })))
+      await Promise.all(both.map(({ trigger }) => trigger('scores')))
       const boards = await Promise.all(both.map(({ p }) => p.innerText('.scores')))
       console.log(boards)
       await first.snap('score')

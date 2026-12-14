@@ -2,18 +2,20 @@ import { circuitName, fileStem } from './labels.ts'
 import { steeringStep } from './steering.ts'
 import { gridPhase, GO } from './grid.ts'
 import { pace } from './pace.ts'
-import { championship, type Championship } from './records.ts'
+import { championship, Championship } from './records.ts'
+import { resumeClaim, signIn } from './claim.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
 import { Practice } from './practice.ts'
 import { caption } from './invite.ts'
-import { racePath } from './conditions.ts'
+import { racePath, userName } from './conditions.ts'
 import { Pad } from './gamepad.ts'
 import { viewfinder } from './cameras.ts'
 import { createMirror } from './mirror.ts'
 import { Review, type Lead } from './review.ts'
 import { startAudio, soundFrame, clickSound } from './sound.ts'
 import { graphic } from './poster.ts'
+import { mountShare, shareSheet } from './share.ts'
 import { Room } from './live.ts'
 import { demo, handleOK, importYear, year, sameYear, clamp, smooth, type Year } from './calendar.ts'
 import { course, check } from './course.ts'
@@ -33,6 +35,7 @@ import {
   type Race,
 } from './replay.ts'
 import { World } from './world.ts'
+import { finishWidth } from './director.ts'
 import { Hud, type Status } from './hud.ts'
 import {
   button,
@@ -46,9 +49,10 @@ import {
   config,
   guide,
   pause,
-  scores,
-  results,
+  raceMenu,
 } from './shell.ts'
+import { results, liveResults, scores } from './results.ts'
+import { mountNavigation } from './navigation.ts'
 
 const $ = (s: string) => document.getElementById(s)!
 const screen = $('screen') as HTMLCanvasElement,
@@ -104,8 +108,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
   let room: Room | undefined,
     roomCode = '',
-    liveLeg = 0,
-    liveFinish = false
+    liveLeg = 0
   let example = 0,
     cup = event([demo()]),
     leg = 0,
@@ -116,13 +119,14 @@ export function startGame(landing: () => void, physical: Set<string>) {
     historyRun: Replay | undefined
   let watching: Race | undefined, atlas: AtlasView | undefined
   let trialTarget: string | undefined
-  let league: Championship | undefined, rankedGhost: 'Fastest lap time' | undefined
+  let league: Championship | undefined, rankedGhost: string | undefined
   const series = () => (league?.cup === cup ? league : undefined)
   let review: Review | undefined,
     onboard = false,
     returnLeg = 0
   let releaseChart: (() => void) | undefined,
     chartStation = 0,
+    chartLabel = '',
     chartGhost: Replay | undefined
   let practice: Practice | undefined
   let studio: ReturnType<(typeof import('./studio.ts'))['openStudio']> | undefined
@@ -202,6 +206,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       H = innerHeight
     dpr = Math.min(devicePixelRatio, 2.4)
     hud.resize(W, H, dpr)
+    document.documentElement.style.setProperty('--grid-height', (finishWidth(W, H) * 7) / 53 + 'px')
     const max =
       pref.quality === 'Low' ? 950000 : pref.quality === 'High' ? 4800000 : touch ? 1380000 : 3270000
     const desired = Math.min(dpr, Math.sqrt(max / (W * H)))
@@ -231,11 +236,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
   }
   function popup(body: string, name: string, locked = false) {
     clearAtlas()
-    overlay.innerHTML = modal(body, locked)
+    overlay.innerHTML = modal(body, locked || name === 'pause')
+    overlay.firstElementChild!.setAttribute('data-dialog', name)
     dialog = name
     ui.inert = true
     const article = overlay.querySelector('article')!
-    const title = article.querySelector('h2')
+    const title = article.querySelector('h2,h1')
     if (title) {
       title.id ||= 'dialog-title'
       article.setAttribute('aria-labelledby', title.id)
@@ -262,10 +268,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       return
     }
     if (paused && dialog !== 'pause') {
-      popup(
-        pause(view === 'watch', !!practice, intro < GO, !!series()?.latest && !practice && !watching),
-        'pause',
-      )
+      popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
       return
     }
     hide()
@@ -287,10 +290,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (document.fonts.status === 'loaded') world.circuit.refresh()
     dirty = true
   }
-  const urlFor = (hash = '') => location.origin + racePath(location.pathname, hash, pref.night)
+  const urlFor = (hash = '') => location.origin + racePath(hash, pref.night)
   function route(hash = '') {
     // Safari can temporarily rate-limit history updates on fast restarts.
-    const next = racePath(location.pathname, hash, pref.night)
+    const next = racePath(hash, pref.night)
     if (next === location.pathname + location.search + location.hash) return
     try {
       history.replaceState(null, '', next)
@@ -298,7 +301,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   }
   function sync() {
     if (room) return
-    if (series() && view === 'race' && !practice) return route('#world=' + cup.tracks[0].handle)
+    if (series() && view === 'race' && !practice) return route('/' + cup.tracks[0].handle.toLowerCase())
     const state = view === 'ready' ? 'grid' : view === 'podium' ? 'finish' : 'run'
     try {
       const data = pack(cup)
@@ -405,7 +408,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
     practice = undefined
     document.body.style.cursor = ''
     watching = watch
-    if (!watch) liveFinish = false
     toast.replaceChildren()
     if (watch && view !== 'watch') {
       returnTo = lead ? 'scores' : view === 'ready' ? 'ready' : 'podium'
@@ -440,10 +442,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
     driver = new Recorder(track)
     const ranked = !watch && !room ? series() : undefined
     const ghost = ranked ? ranked.best : cup[slot === 'a' ? 'b' : 'a'][leg] || (!watch ? best() : undefined)
-    rankedGhost = ranked && ghost ? 'Fastest lap time' : undefined
+    rankedGhost = ranked && ghost ? ranked.leader : undefined
     trialTarget = ranked
       ? ghost
-        ? 'FASTEST LAP TIME  ' + time(ghost.ms)
+        ? (ranked.driver ? ranked.leader : 'FASTEST LAP TIME') + '  ' + time(ghost.ms)
         : undefined
       : !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
         ? pace(track, ghost?.ms).target
@@ -477,12 +479,16 @@ export function startGame(landing: () => void, physical: Set<string>) {
   }
   function showStanding() {
     const ranked = series()
-    const label = ui.querySelector('.finish .hero .overline')
-    const note = ui.querySelector('.finish .hero .fine')
-    if (!ranked?.result || !label || !note) return
-    if (ranked.detail) label.textContent = ranked.result
-    note.setAttribute('role', 'status')
-    note.textContent = ranked.detail || ranked.result
+    const label = ui.querySelector<HTMLElement>('.finish .lap-status')
+    const note = ui.querySelector('.finish .lap-note')
+    if (!ranked || !label || !note) return
+    label.textContent = ranked.result || label.dataset.label!
+    const canClaim = ranked.eligible && !!ranked.clientId
+    const offer = canClaim && !ranked.dismissed
+    note.textContent = ranked.detail || (canClaim && !offer ? 'Saved locally' : '')
+    ui.querySelector<HTMLElement>('.finish-controls')!.hidden = offer
+    ui.querySelector<HTMLElement>('.claim')!.hidden = !offer
+    ui.querySelector<HTMLButtonElement>('[data-do=claim]')!.hidden = !canClaim || offer
   }
   function podium(showScores = false) {
     hide()
@@ -494,14 +500,15 @@ export function startGame(landing: () => void, physical: Set<string>) {
     setTrack(cup.tracks[leg])
     historyRun = new Replay(track, cup[slot][leg])
     driver.car = historyRun.result
-    display(
-      results(cup, pref.sound, leg, slot, isBest, track, liveFinish, historyRun.result, !!series()?.latest),
-    )
+    display(results(cup, leg, slot, isBest, !!series()?.latest, !!series()))
+    mountNavigation(ui.firstElementChild as HTMLElement, () => {
+      hover = -1
+      dirty = true
+    })
     showStanding()
-    markNight()
     dirty = true
     sync()
-    if (showScores) popup(scores(cup, slot, false), 'result')
+    if (showScores) popup(scores(cup, slot), 'result')
   }
   function endwatch() {
     leg = returnLeg
@@ -513,14 +520,23 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (view !== 'podium' || !historyRun) return
     const peer = cup[slot === 'a' ? 'b' : 'a'][leg]
     if (station === undefined) {
-      const pb = best()
-      chartGhost = peer
-        ? new Replay(track, peer)
-        : target && id(target.track.cal.data) === id(track.cal.data)
-          ? target
-          : pb && pb.keys !== cup[slot][leg].keys
-            ? new Replay(track, pb)
-            : undefined
+      const leader = series()
+      const current = leader?.best
+      const own = cup[slot][leg]
+      chartLabel = 'Best'
+      if (peer) {
+        chartGhost = new Replay(track, peer)
+        chartLabel = peer.demo ? 'CPU' : 'Rival'
+      } else if (target && id(target.track.cal.data) === id(track.cal.data)) {
+        chartGhost = target
+        if (rankedGhost?.startsWith('@')) chartLabel = rankedGhost
+      } else if (current && current.keys !== own.keys) {
+        chartGhost = new Replay(track, current)
+        if (leader.driver) chartLabel = leader.leader
+      } else {
+        const pb = best()
+        chartGhost = pb && pb.keys !== own.keys ? new Replay(track, pb) : undefined
+      }
     }
     ui.inert = true
     dialog = 'timing'
@@ -528,7 +544,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       overlay,
       historyRun,
       chartGhost,
-      peer ? (peer.demo ? 'CPU' : 'Rival') : 'Best',
+      chartLabel,
       (s) => {
         chartStation = s
         const from = historyRun!.timeAt(s)
@@ -661,12 +677,18 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     paused = true
     remap()
-    popup(
-      pause(view === 'watch', !!practice, intro < GO, !!series()?.latest && !practice && !watching),
-      'pause',
-    )
+    popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
   }
   const has = (code: string) => inputs.has(code) || [...touches.values()].includes(code)
+  function pressed(key: string) {
+    if (pad.connected)
+      return key === 'A' ? pad.controls.drift : key === 'RT' ? pad.controls.gas : pad.controls.brake
+    if (key === 'Shift') return has('ShiftLeft') || has('ShiftRight')
+    return (
+      has('Key' + key) ||
+      has(key === 'W' ? 'ArrowUp' : key === 'A' ? 'ArrowLeft' : key === 'D' ? 'ArrowRight' : 'ArrowDown')
+    )
+  }
   function pedals() {
     const brake = has('ArrowDown') || has('KeyS') || pad.controls.brake
     const gas = ((touch || pref.gas) && !brake) || has('ArrowUp') || has('KeyW') || pad.controls.gas
@@ -725,7 +747,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         outro = 3.4
         if (view === 'watch') endwatch()
         else if (room) liveResult()
-        else podium(leg === 1 && cup.b.length === 2)
+        else podium()
       }
       return
     }
@@ -792,7 +814,17 @@ export function startGame(landing: () => void, physical: Set<string>) {
           ? { ...ghost, chaseVisibility: smooth(-4.5, -0.18, ghost.s - car.s) }
           : ghost
       const ambient = racing() && intro < GO && gridDuration ? gridTime + GO - gridDuration : undefined
-      world.frame(car, intro, outro, pref.motion, chase, historyRun?.trace ?? driver.trace, ambient)
+      const finishing = !!outro && !capture && (view !== 'watch' || returnTo !== 'ready')
+      world.frame(
+        car,
+        intro,
+        outro,
+        pref.motion,
+        chase,
+        historyRun?.trace ?? driver.trace,
+        ambient,
+        finishing,
+      )
     }
     review?.update(watchTime)
     const rival = cup[slot === 'a' ? 'b' : 'a'][leg]
@@ -819,12 +851,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
             ? 'CPU'
             : rival
               ? 'Rival'
-              : rankedGhost
-                ? 'Gap'
+              : rankedGhost?.startsWith('@')
+                ? rankedGhost
                 : 'Best',
-      standings:
+      recordTime:
         rankedGhost && view === 'race' && target && !practice && !watching && !capture
-          ? trialTarget
+          ? target.result.finish
           : undefined,
       badge: cup.tracks.length === 2 ? (leg ? 'AWAY  /  2' : 'HOME  /  1') : trialTarget,
       history: historyRun,
@@ -834,6 +866,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       autogas: pref.gas,
       capture,
       gamepad: pad.connected,
+      pressed,
       seekable:
         (view === 'podium' || view === 'ready') && !!(cup[slot][leg] || cup[slot === 'a' ? 'b' : 'a'][leg]),
     }
@@ -913,9 +946,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
     else requestAnimationFrame(animate)
   }
   function calendarName(input: string) {
-    const h = input.trim().replace(/^@/, '')
+    const h = userName(input)
     if (!handleOK(h)) throw Error('Check the GitHub username and try again.')
-    return h
+    return h.toLowerCase()
   }
   async function lookup(name: string): Promise<Year> {
     const handle = calendarName(name)
@@ -973,93 +1006,51 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const name = run.tracks.length === 2 ? 'home-and-away' : fileStem(run.tracks[0])
     download(new Blob([pack(run)], { type: 'application/octet-stream' }), name + '.gp')
   }
-  function inviteText(world: boolean) {
-    return world
-      ? 'Beat the fastest lap time on @' + track.cal.data.handle + '’s GitHub circuit.'
-      : caption(challenge(), track)
+  function share() {
+    if (!historyRun) return
+    const run = challenge()
+    const data = pack(run)
+    const url = urlFor('#gp=' + data)
+    const link = url.length <= MAX_LINK ? url : ''
+    const trackUrl =
+      track.cal.data.origin === 'github' && cup.tracks.length === 1
+        ? urlFor('/' + track.cal.data.handle.toLowerCase())
+        : ''
+    const post = caption(run, track)
+    // Social composers truncate long, compressed replays. Use the public
+    // circuit there and keep the precise frozen challenge on Copy race link.
+    const socialURL = trackUrl || (link && link.length <= 1500 ? link : urlFor())
+    popup(shareSheet(!!trackUrl, !!link), 'share')
+    const sheet = overlay.querySelector('article')!
+    const replay = historyRun
+    void mountShare(sheet, {
+      link,
+      track: trackUrl,
+      post,
+      socialURL,
+      poster: async () => {
+        await assets()
+        if (!sheet.isConnected || replay !== historyRun) throw Error('Closed.')
+        const ranked = series()
+        const driver = ranked?.best?.keys === cup[slot][leg].keys ? ranked?.driver : undefined
+        const canvas = graphic(world, replay, cup, slot, leg, driver)
+        dirty = true
+        const name = cup.tracks.length === 2 && leg === 1 ? 'home-and-away' : fileStem(track.cal.data)
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+        if (!blob) throw Error('Could not create the poster.')
+        return new File([blob], 'git-gp-' + name + '.png', { type: 'image/png' })
+      },
+      save: (file) => download(file, file.name),
+    })
   }
-  function share(world = false) {
-    const run = challenge(),
-      data = pack(run)
-    const ranked = series()
-    world = world && !!ranked?.best
-    const link = urlFor(world ? '#world=' + track.cal.data.handle : '#gp=' + data)
-    if (link.length > MAX_LINK) {
-      file()
-      message('This long run needs a .gp file. Send the downloaded replay to your friend.')
-      return
-    }
-    const text = world
-      ? 'Fastest lap time'
-      : cup.tracks.length === 1
-        ? 'Beat my time'
-        : cup.b.length === 2
-          ? 'Share results'
-          : 'Home & Away'
-    const note = inviteText(world)
-    const mode = ranked?.best
-      ? world
-        ? button('share', 'Share my run', 'repeat')
-        : button('worldLink', 'Fastest lap link', 'trophy')
-      : ''
-    const info = world
-      ? 'This link always opens the fastest verified lap on this track.'
-      : 'This link includes the calendar' +
-        (cup.tracks.length === 2 ? 's' : '') +
-        ' and recorded inputs. Send the .gp file if a message cuts the link short.'
-    const native = typeof navigator.share === 'function' ? button('sendInvite', 'Share…', 'up') : ''
-    const body =
-      '<div class="overline" role="status" id="copyStatus">Challenge link</div><h2>' +
-      text +
-      '</h2><p class="invite">' +
-      note.replace(/(\d) m /g, '$1&nbsp;m ') +
-      '</p>' +
-      '<label class="field"><input readonly aria-label="Challenge link" id="link"></label>' +
-      actions(btn('copy', 'Copy link', 'copy') + button('copyNote', 'With caption', 'copy', 'outline')) +
-      actions(native + mode + (world || (native && mode) ? '' : button('file', 'Save .gp file', 'down'))) +
-      '<p class="fine">' +
-      info +
-      '</p>'
-    popup(body, 'share')
-    const field = $('link') as HTMLInputElement
-    field.value = link
-    if (world) field.dataset.world = 'true'
-    field.select()
-  }
-  function clipboardNote(text: string) {
-    const target = $('copyStatus')
-    if (target) {
-      target.classList.add('copied')
-      target.textContent = text
-    } else message(text)
-  }
-  async function copy(withNote = false) {
+  async function copy() {
     const input = $('link') as HTMLInputElement
     input.select()
-    const note = withNote ? inviteText(input.dataset.world === 'true') + '\n\n' : ''
     try {
-      await navigator.clipboard.writeText(note + input.value)
-      clipboardNote(withNote ? 'Caption and link copied' : 'Link copied')
+      await navigator.clipboard.writeText(input.value)
+      message('Link copied')
     } catch {
-      if (withNote) {
-        const a = document.createElement('textarea')
-        a.setAttribute('aria-label', 'Caption and link')
-        a.value = note + input.value
-        a.readOnly = true
-        overlay.querySelector('.invite')!.replaceChildren(a)
-        a.focus()
-        a.select()
-      }
-      clipboardNote('Use your device’s Copy command')
-    }
-  }
-  async function sendInvite() {
-    const url = ($('link') as HTMLInputElement).value
-    try {
-      await navigator.share({ title: 'git.gp', text: inviteText($('link').dataset.world === 'true'), url })
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError')
-        message('Sharing is unavailable. Copy the link or save the .gp file.')
+      message('Use your device’s Copy command')
     }
   }
   function loadCup(c: Cup) {
@@ -1067,7 +1058,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       cup = c
       slot = 'a'
       leg = c.tracks.length - 1
-      podium(leg === 1)
+      podium()
       return
     }
     const who = c.a.length === c.tracks.length ? 'b' : 'a'
@@ -1119,11 +1110,17 @@ export function startGame(landing: () => void, physical: Set<string>) {
     dirty = true
     save('gp.night', night ? '1' : '0')
     markNight()
-    route(location.hash)
+    route(location.hash || location.pathname)
     if (!racing() && !dialog) message(night ? 'Night race on · same track, same grip' : 'Afternoon race')
   }
   function options() {
     popup(config(pref, view === 'home'), 'options')
+    if (touch) {
+      const gas = $('gas') as HTMLInputElement
+      gas.checked = true
+      gas.disabled = true
+      gas.closest('label')!.title = 'Touch controls always accelerate automatically.'
+    }
     for (const k of ['motion', 'gas', 'quality', 'sound', 'music', 'night'] as const) {
       const field = $(k) as HTMLInputElement
       field.onchange = () => {
@@ -1173,7 +1170,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
     room?.close()
     room = undefined
     roomCode = ''
-    liveFinish = false
   }
   function lobbyStatus() {
     if (!room) return
@@ -1289,51 +1285,25 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (!room) return
     if (!cup[slot === 'a' ? 'b' : 'a'][leg]) {
       if (dialog !== 'waiting') {
-        popup(
-          '<div class="overline">Live room</div><h2>' +
-            time(driver.car.finish) +
-            '</h2><p>Waiting for your rival to cross the line…</p>' +
-            button('offline', 'Finish asynchronously', 'swap'),
-          'waiting',
-          true,
-        )
+        popup(liveResults(track.cal.data, driver.car.finish), 'waiting', true)
       }
       return
     }
-    liveFinish = true
     if (leg === 1) {
       room.close()
       room = undefined
       roomCode = ''
-      podium(true)
+      podium()
     } else {
       podium()
       popup(
-        '<div class="overline">Home · results</div><h2>' +
-          time(driver.car.finish) +
-          '</h2><p>Rival ' +
-          time(cup[slot === 'a' ? 'b' : 'a'][leg].ms) +
-          '</p>' +
-          actions(
-            btn('liveNext', 'Away circuit', 'arrow') +
-              button('offline', 'Leave live room', 'back', 'outline'),
-          ),
+        liveResults(track.cal.data, driver.car.finish, cup[slot === 'a' ? 'b' : 'a'][leg].ms),
         'intermission',
         true,
       )
     }
   }
 
-  async function poster() {
-    if (!historyRun) return
-    const canvas = graphic(world, historyRun, 0, cup[slot][leg]?.demo)
-    dirty = true
-    const name = fileStem(track.cal.data)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw Error('Could not generate the race poster.')
-    download(blob, 'git-gp-' + name + '.png')
-    message('Race poster saved · 1800 × 2250')
-  }
   function highlights() {
     const rival = cup[slot === 'a' ? 'b' : 'a'][leg]
     const mine = cup[slot][leg]
@@ -1385,7 +1355,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
     'start',
     'watch',
     'watchOther',
-    'poster',
     'rematch',
     'again',
     'next',
@@ -1419,6 +1388,26 @@ export function startGame(landing: () => void, physical: Set<string>) {
         if (latest) await solo(latest)
         break
       }
+      case 'claim':
+      case 'decline': {
+        const ranked = series()
+        if (ranked) {
+          ranked.dismissed = a === 'decline'
+          showStanding()
+          ui.querySelector<HTMLButtonElement>('.finish-controls:not([hidden]) button')?.focus({
+            preventScroll: true,
+          })
+        }
+        break
+      }
+      case 'signIn': {
+        const ranked = series()
+        if (!ranked?.eligible || !ranked.clientId || view !== 'podium') break
+        const page = ui.firstElementChild
+        const href = await signIn(ranked.clientId, cup, pref.night, isBest)
+        if (ui.firstElementChild === page && !ranked.dismissed) location.assign(href)
+        break
+      }
       case 'cup':
         popup(cupPage(), 'cup')
         break
@@ -1427,6 +1416,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
         break
       case 'guide':
         popup(guide(touch), 'guide')
+        break
+      case 'raceMenu':
+        popup(
+          raceMenu(view === 'watch', !!practice, !!series()?.latest && !practice && !watching, onboard),
+          'tools',
+        )
         break
       case 'options':
         options()
@@ -1499,7 +1494,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         play()
         break
       case 'scores':
-        popup(scores(cup, slot, false), 'result')
+        popup(scores(cup, slot), 'result')
         break
       case 'rematch':
         if (practice) retryPractice()
@@ -1533,15 +1528,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
       case 'copy':
         await copy()
         break
-      case 'copyNote':
-        await copy(true)
-        break
-      case 'sendInvite':
-        await sendInvite()
-        break
-      case 'worldLink':
-        share(true)
-        break
       case 'share':
         share()
         break
@@ -1563,9 +1549,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
         break
       case 'pairImport':
         openFile('pair')
-        break
-      case 'poster':
-        await poster()
         break
       case 'timing':
         timing()
@@ -1641,7 +1624,14 @@ export function startGame(landing: () => void, physical: Set<string>) {
       }
       return
     }
-    if (view !== 'home' && hud && !racing() && !dialog && e.pointerType === 'mouse') {
+    if (
+      view !== 'home' &&
+      hud &&
+      !racing() &&
+      !dialog &&
+      e.pointerType === 'mouse' &&
+      !(e.target as Element).closest('.navigation')
+    ) {
       const n = hud.hit(e.clientX, e.clientY)
       document.body.style.cursor = n >= 0 && n < 365 ? 'pointer' : ''
       if (n !== hover) {
@@ -1721,8 +1711,11 @@ export function startGame(landing: () => void, physical: Set<string>) {
       return
     }
     if (!racing()) {
+      if (ui.querySelector('.claim:not([hidden]), [aria-expanded=true]')) return
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
-        action(view === 'ready' ? 'start' : 'rematch').catch(safe)
+        action(
+          view === 'ready' ? 'start' : ui.querySelector('[data-do=again]') ? 'again' : 'rematch',
+        ).catch(safe)
       return
     }
     if (e.repeat) return
@@ -1755,7 +1748,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     resize()
     dirty = true
   })
-  async function boot() {
+  async function boot(login?: URLSearchParams) {
     practice = undefined
     const hash = location.hash,
       example = new URLSearchParams(location.search).has('example')
@@ -1763,7 +1756,26 @@ export function startGame(landing: () => void, physical: Set<string>) {
     toast.replaceChildren()
     if (studio) hide()
     try {
-      if (hash.startsWith('#world=')) {
+      if (login) {
+        const saved = resumeClaim(login)
+        cup = saved.cup
+        isBest = saved.personal
+        pref.night = saved.night
+        if (world) world.night = pref.night
+        slot = 'a'
+        leg = 0
+        const ranked = new Championship(cup.tracks[0], { clientId: saved.clientId })
+        ranked.restore(cup)
+        league = ranked
+        const submitting = ranked.finish(cup.a[0], saved.proof)
+        if (!saved.proof) ranked.dismissed = true
+        podium()
+        await submitting
+        if (series() === ranked && view === 'podium') {
+          showStanding()
+          if (!saved.proof) message('Your time was not published.')
+        }
+      } else if (hash.startsWith('#world=')) {
         const result = await championship(calendarName(hash.slice(7)), lookup)
         if (location.hash === hash) await solo(result.cup.tracks[0], result)
       } else if (hash.startsWith('#gp=')) loadCup(unpack(hash.slice(4)))
@@ -1805,7 +1817,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
           cup = c
           leg = n
           slot = who
-          podium(n === 1 && c.b.length === 2)
+          podium()
         } else prep(c, who, n)
       } else if (new URLSearchParams(location.search).has('reel'))
         await showReel(unpack((await (await fetch('/sundaze-race.gp')).text()).trim()), true, true)
@@ -1828,9 +1840,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
         get standing() {
           return {
             record: series()?.best?.ms,
+            driver: series()?.driver,
             ghost: rankedGhost,
             time: target?.result.finish,
-            status: series()?.result,
+            status: series()?.result || series()?.detail,
             latest: series()?.latest?.start,
           }
         },

@@ -2,6 +2,8 @@
 // championship. No test drives are ever sent to a public leaderboard.
 import { browser, base } from './browser.mjs'
 import { createServer } from 'node:http'
+import { githubOAuth } from '../server/github.mjs'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,16 +18,29 @@ if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname))
   throw Error('Run against local npm run dev only.')
 const dir = await mkdtemp(join(tmpdir(), 'gp-world-'))
 let current = { ...demo(), origin: 'github', handle: 'pilot' }
-const api = makeRecordAPI(localStore(dir), async (handle) => ({ ...current, handle }))
-const server = createServer(api).listen(0, '127.0.0.1')
+const codes = new Map()
+let authorizing = 'FirstRacer'
+const server = createServer((req, res) => api(req, res)).listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
+const oauth = githubOAuth({ origin, clientId: 'gitgp-test', secret: 'test-only' }, async (url, options) => {
+  if (url.endsWith('/access_token')) {
+    const { code, code_verifier } = JSON.parse(options.body)
+    assert(codes.has(code))
+    assert.equal(createHash('sha256').update(code_verifier).digest('base64url'), codes.get(code))
+    codes.delete(code)
+    return Response.json({ access_token: 'fixture', scope: '' })
+  }
+  assert.equal(url, 'https://api.github.com/user')
+  return Response.json({ login: authorizing, id: 12 })
+})
+const api = makeRecordAPI(localStore(dir), async (handle) => ({ ...current, handle }), oauth)
 const b = await browser(),
   errors = []
 const root = process.env.OUT || '.work/records-check'
 await mkdir(root, { recursive: true })
 let posts = 0
-async function open(user, phone = false, offline = false) {
+async function open(user, phone = false, offline = false, direct = false) {
   const p = await b.newPage({
     viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     hasTouch: phone,
@@ -49,15 +64,41 @@ async function open(user, phone = false, offline = false) {
     })
     await r.fulfill({ status: response.status, json: await response.json() })
   })
-  await p.goto(base)
-  await p.waitForFunction(() => window.gp?.view === 'home')
-  await p.evaluate(async () => {
-    await gp.assets
-    gp.freeze()
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        async writeText(s) {
+          window.copy = s
+        },
+      },
+    })
   })
-  await p.fill('#user', user)
-  await p.click('#solo button')
-  await p.waitForFunction(() => gp.view === 'race')
+  await p.route('https://github.com/login/oauth/authorize*', async (r) => {
+    const q = new URL(r.request().url()).searchParams
+    assert.equal(q.get('client_id'), 'gitgp-test')
+    assert.equal(q.get('redirect_uri'), base + '/')
+    assert.equal(q.has('scope'), false)
+    assert.equal(q.get('code_challenge_method'), 'S256')
+    const code = 'test-code-' + posts
+    codes.set(code, q.get('code_challenge'))
+    const params = new URLSearchParams({ state: q.get('state') })
+    if (authorizing === 'cancel') params.set('error', 'access_denied')
+    else params.set('code', code)
+    await r.fulfill({ status: 302, headers: { location: base + '/?' + params } })
+  })
+  await p.goto(direct ? base + '/' + user : base)
+  if (!direct) {
+    await p.waitForFunction(() => window.gp?.view === 'home')
+    await p.evaluate(async () => {
+      await gp.assets
+      gp.freeze()
+    })
+    await p.fill('#user', user)
+    await p.click('#solo button')
+  }
+  await p.waitForFunction(() => window.gp?.view === 'race')
+  assert.equal(p.url(), base + '/' + user.toLowerCase())
+  await p.evaluate(() => gp.freeze())
   const state = () => p.evaluate(() => gp.standing)
   const snap = async (name) =>
     p.screenshot({ path: root + '/' + name + '.jpg', quality: 94, animations: 'disabled' })
@@ -73,13 +114,31 @@ async function open(user, phone = false, offline = false) {
     const result = await p.evaluate(() => ({
       finish: gp.car.finish,
       ...gp.standing,
-      copy: document.querySelector('.hero').innerText,
+      copy: document.querySelector('.lap').innerText,
     }))
     assert(!result.copy.includes('Verifying'))
     console.log(result)
     return result
   }
-  return { p, state, snap, drive }
+  const publish = async (login) => {
+    authorizing = login
+    await p.click('[data-do=signIn]')
+    await p.waitForFunction(
+      (login) =>
+        window.gp?.view === 'podium' &&
+        (login === 'cancel'
+          ? document.querySelector('#toast')?.innerText.includes('not published')
+          : gp.standing.driver === login),
+      login,
+    )
+    assert.equal(new URL(p.url()).search, '')
+    await p.evaluate(async () => {
+      await gp.assets
+      gp.freeze()
+      gp.advance(0)
+    })
+  }
+  return { p, state, snap, drive, publish }
 }
 try {
   const first = await open('Pilot')
@@ -88,13 +147,32 @@ try {
   await first.p.evaluate(() => gp.advance(104))
   await first.snap('opening')
   const one = await first.drive(120)
-  assert.equal(one.status, 'Fastest lap time')
+  assert.equal(one.status, 'New fastest lap')
+  assert.equal(posts, 0)
+  await first.snap('offer')
+  assert.match(one.copy, /@pilot/)
+  await first.p.keyboard.press('Enter')
+  assert(await first.p.locator('[data-do=signIn]').isVisible())
+  await first.p.click('[data-do=decline]')
+  assert.match(await first.p.innerText('.lap'), /Saved locally/)
+  assert(await first.p.locator('[data-do=share]').isVisible())
+  assert.equal((await first.state()).record, undefined)
+  await first.p.click('.finish .toggle')
+  await first.p.click('[data-do=claim]')
+  await first.publish('cancel')
+  assert.equal(posts, 0)
+  assert.equal(await first.p.innerText('.lap h1'), time(one.finish))
+  await first.p.click('.finish .toggle')
+  await first.p.click('[data-do=claim]')
+  await first.publish('FirstRacer')
+  assert.equal((await first.state()).status, 'Fastest lap time')
+  assert.match(await first.p.innerText('.lap'), /@FirstRacer/)
   await first.snap('first')
   await first.p.click('[data-do=rematch]')
-  assert.equal((await first.state()).ghost, 'Fastest lap time')
+  assert.equal((await first.state()).ghost, '@FirstRacer')
   assert.equal((await first.state()).time, one.finish)
   await first.p.close()
-  const second = await open('PILOT')
+  const second = await open('PILOT', false, false, true)
   assert.equal((await second.state()).time, one.finish)
   await second.p.evaluate(() => gp.advance(100))
   await second.snap('world')
@@ -102,7 +180,10 @@ try {
   await second.snap('chase')
   const two = await second.drive(0)
   assert(two.finish < one.finish)
-  assert.match(two.copy, /fastest lap time/i)
+  assert.match(two.copy, /new fastest lap/i)
+  assert.equal(posts, 1)
+  await second.publish('FastPilot')
+  assert.match(await second.p.innerText('.lap'), /@FastPilot/)
   await second.snap('improved')
   assert.match(second.p.url(), /#record=a0[.]/)
   await second.p.reload()
@@ -112,11 +193,12 @@ try {
   await second.p.click('[data-do=share]')
   const frozen = await second.p.inputValue('#link')
   assert.match(frozen, /#gp=/)
-  await second.p.click('[data-do=worldLink]')
+  await second.p.click('[data-share=track]')
   const world = await second.p.inputValue('#link')
-  assert.equal(world, base + '/#world=pilot')
+  assert.equal(world, base + '/pilot')
+  await second.p.waitForSelector('.share-print img:visible')
   await second.snap('share')
-  await second.p.click('article [data-do=share]')
+  await second.p.click('[data-share=link]')
   assert.equal(await second.p.inputValue('#link'), frozen)
   await second.p.close()
   current = { ...current, start: '2026-01-01' }
@@ -132,12 +214,16 @@ try {
   assert(slower.copy.includes('+0.175 s'))
   assert.equal(slower.record, two.finish)
   await fourth.snap('behind')
+  await fourth.p.click('.finish .toggle')
+  await fourth.p.click('[data-do=timing]')
+  assert.equal(await fourth.p.innerText('.slip-key .peer'), '@FastPilot')
+  await fourth.snap('named-timing')
   await fourth.p.close()
   const third = await open('pilot', true)
   const info = await third.state()
   assert.equal(info.latest, current.start)
   assert.equal(info.time, two.finish)
-  assert.equal(info.ghost, 'Fastest lap time')
+  assert.equal(info.ghost, '@FastPilot')
   await third.p.evaluate(() => gp.advance(105))
   await third.snap('portrait')
   await third.p.reload()
@@ -150,14 +236,16 @@ try {
   await third.snap('portrait-race')
   const three = await third.drive(0)
   assert(three.finish >= two.finish)
-  assert(three.copy.toLowerCase().includes('fastest lap time'))
+  assert.match(three.copy, /@FastPilot/)
   assert.equal(posts, 2)
   await third.snap('slower')
   await third.p.click('[data-do=share]')
-  await third.p.click('[data-do=worldLink]')
+  await third.p.click('[data-share=track]')
   assert.equal(await third.p.inputValue('#link'), world)
+  await third.p.waitForSelector('.share-print img:visible')
   await third.snap('portrait-share')
   await third.p.click('article [data-do=close]')
+  await third.p.click('.finish .toggle')
   await third.p.click('[data-do=latest]')
   await third.p.waitForFunction(() => gp.track.cal.data.start === '2026-01-01')
   assert.equal((await third.state()).record, undefined)

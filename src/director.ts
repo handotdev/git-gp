@@ -5,6 +5,12 @@ import type { Car } from './drive.ts'
 export function paperWidth(w: number, h: number) {
   return Math.min(w * (w < 600 ? 0.923 : 0.858), h * 2.32)
 }
+// The finish is a small, unlabelled calendar under the lap time.
+// Give each week an integral pitch where there's room for that precision.
+export function finishWidth(w: number, h: number) {
+  const available = Math.min(w * 0.88, h * 0.9, clamp(w * 0.42, 530, 636))
+  return available < 424 ? available : Math.floor(available / 53) * 53
+}
 type Pose = [number, number, number, number, number, number, number]
 /** Shape-preserving cubic Hermite interpolation. End tangents are zero. */
 function hermite(keys: Pose[], t: number) {
@@ -40,6 +46,7 @@ export function direct(
   intro: number,
   outro: number,
   reduced: boolean,
+  compact = false,
 ) {
   const p = t.at(c.s),
     speed = clamp(c.v / 78)
@@ -52,7 +59,8 @@ export function direct(
     a = t.at(c.s + 12 + c.v * 0.13)
   const pos = offset(q, c.u * 0.945, alt)
   const look = offset(a, c.u * 0.78 + 1.22 * c.slip, 1.25 + v * 0.3)
-  const d0 = (53 * 88 * width) / paperWidth(width, height) / (2 * Math.tan((54 * Math.PI) / 360) * asp)
+  const grid = compact ? finishWidth(width, height) : paperWidth(width, height)
+  const d0 = (53 * 88 * width) / grid / (2 * Math.tan((54 * Math.PI) / 360) * asp)
   const roll = reduced ? 0 : -p.bank * 0.46
   if (outro > 0 || (intro < 5.8 && !(reduced && intro >= 5.5))) {
     const bx = t.at(0).x,
@@ -76,13 +84,16 @@ export function direct(
       [5.32, bx - 13, by + 2.04, bz - 2.75, bx + 15, by + 1.2, bz],
       chase,
     ]
+    // In the results layout the grid starts at mid-screen. Move both the
+    // camera and its target so the final projection stays square.
+    const z = compact ? -3.5 * 88 : 0
     const closing: Pose[] = [
       [0, ...chase.slice(1)] as Pose,
       [0.46, ex - 16, ey + 12, ez + 1, ex + 5, ey + 1, ez],
       [1, ex - 48, ey + 194, ez + 27, ex - 36, ey, ez],
       [1.58, ex - 262, 623 * f, 265 * f, ex - 421, 0, 0],
       [2.32, 1202, 1360 * f, 596 * f, 1021, 0, 0],
-      [3.28, 0, d0, 0, 0, 0, 0],
+      [3.28, 0, d0, z, 0, 0, z],
     ]
     const [eye, target] = hermite(outro ? closing : opening, outro || intro)
     camera.position.copy(eye)

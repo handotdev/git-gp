@@ -4,8 +4,9 @@ import { course, GENERATOR } from '../src/course.ts'
 import { HANDLING, MAX_TICKS, HZ } from '../src/drive.ts'
 import { id, Replay } from '../src/replay.ts'
 import { blobStore, localStore } from './record-store.mjs'
+import { githubOAuth } from './github.mjs'
 
-const MAX_BODY = Math.ceil((MAX_TICKS * 4) / 3) + 512
+const MAX_BODY = Math.ceil((MAX_TICKS * 4) / 3) + 1024
 const namespace = 'gp-' + GENERATOR + '-h' + HANDLING + '-'
 const rates = new Map()
 const invalid = (status, message) => {
@@ -71,11 +72,12 @@ function validateShape(body) {
 // The first verified finish locks this username's championship course.
 // Future UTC rollovers cannot silently replace the road under an old ghost.
 // Two simultaneous finishes compare against the newly committed winner.
-export async function challenge(handle, body, store, calendar = lookup) {
+export async function challenge(handle, body, store, calendar = lookup, driver) {
   if (!handleOK(handle)) invalid(400, 'Invalid username.')
   handle = handle.toLowerCase()
   const key = namespace + handle + '.json'
   const run = body === undefined ? null : validateShape(body)
+  if (run && !handleOK(driver)) invalid(401, 'Sign in with GitHub to publish a record.')
   let checked
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await store.read(key)
@@ -96,7 +98,7 @@ export async function challenge(handle, body, store, calendar = lookup) {
       } catch {
         invalid(422, 'The recording does not match this finish.')
       }
-      checked = { track, run }
+      checked = { track, run, driver }
     }
     if (best && best.run.ms <= run.ms) return { record: best, won: false }
     if (await store.write(key, checked, current?.etag))
@@ -104,7 +106,7 @@ export async function challenge(handle, body, store, calendar = lookup) {
   }
   invalid(503, 'Busy finish line. Try again.')
 }
-export function makeRecordAPI(store, calendar = lookup) {
+export function makeRecordAPI(store, calendar = lookup, oauth = githubOAuth()) {
   return async function handler(req, res) {
     const reply = (code, data) => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -118,10 +120,16 @@ export function makeRecordAPI(store, calendar = lookup) {
       const name = params.get('user')
       if (params.size !== 1 || !handleOK(name)) return reply(400, { error: 'Enter one GitHub username.' })
       rateLimit(req)
-      const body = req.method === 'POST' ? await submission(req) : undefined
-      reply(200, await challenge(name, body, store, calendar))
+      if (req.method === 'GET') {
+        const result = await challenge(name, undefined, store, calendar)
+        return reply(200, { ...result, clientId: oauth.client(req) })
+      }
+      const body = await submission(req)
+      validateShape(body)
+      const driver = await oauth.driver(req, body.proof)
+      reply(200, await challenge(name, body, store, calendar, driver))
     } catch (e) {
-      if (e.status && [400, 403, 409, 413, 415, 422, 429].includes(e.status))
+      if (e.status && [400, 401, 403, 409, 413, 415, 422, 429].includes(e.status))
         return reply(e.status, { error: e.message })
       reply(503, { error: 'World records unavailable.' })
     }

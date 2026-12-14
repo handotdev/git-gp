@@ -8,7 +8,7 @@ export default defineConfig({
       name: 'git-gp-share-image',
       transformIndexHtml(html) {
         return host && /^[\w.-]+$/.test(host)
-          ? html.replace('content="/og.jpg"', 'content="https://' + host + '/og.jpg"')
+          ? html.replaceAll('content="/og.jpg', 'content="https://' + host + '/og.jpg')
           : html
       },
     },

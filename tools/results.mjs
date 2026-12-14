@@ -1,0 +1,202 @@
+// Exercise the public UI without writing to GitHub, clipboard or a record store.
+// Both calendar endpoints, the leader, the share picker and PNG clipboard are fixtures.
+import assert from 'node:assert/strict'
+import { mkdir, readFile } from 'node:fs/promises'
+import { browser, base } from './browser.mjs'
+import { event, pack } from '../src/replay.ts'
+import { demo } from '../src/calendar.ts'
+import { course } from '../src/course.ts'
+import { time } from '../src/drive.ts'
+import { drive } from './challenge.mjs'
+
+const out = process.env.OUT || '.work/finish-tests'
+await mkdir(out, { recursive: true })
+const b = await browser()
+const errors = []
+const requested = []
+const longest = 'w'.repeat(39)
+const track = { ...demo(), handle: 'orbit-22', origin: 'github' }
+const run = drive(course(track))
+const player = 'CircuitDriver'
+const urlFor = (y) => base + '/#record=a0.' + pack({ ...event([y]), a: [run] })
+async function open(y = track, driver = player) {
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 } })
+  p.setDefaultTimeout(17000)
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.route('**/api/calendar?*', (r) => {
+    requested.push(new URL(r.request().url()).search)
+    return r.fulfill({ json: y })
+  })
+  await p.route('**/api/record?*', (r) => {
+    if (r.request().method() !== 'GET') {
+      errors.push('Unexpected POST')
+      return r.abort()
+    }
+    return r.fulfill({ json: { record: { track: y, run, driver } } })
+  })
+  await p.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      clipboard: {
+        value: {
+          async writeText(text) {
+            window.lastLink = text
+          },
+          async write([item]) {
+            if (window.deny) throw new Error('clipboard blocked')
+            window.imageSize = (await item.getType('image/png')).size
+          },
+        },
+      },
+      canShare: { value: ({ files }) => !window.noPicker && files?.[0]?.type === 'image/png' },
+      share: {
+        value: async ({ files: [file], text }) => {
+          window.shared = { name: file.name, size: file.size, type: file.type, text }
+        },
+      },
+    })
+  })
+  return p
+}
+
+async function paste(p, field, value) {
+  await p.focus(field)
+  return p.locator(field).evaluate((input, value) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', value)
+    const evt = new ClipboardEvent('paste', { clipboardData: data, cancelable: true, bubbles: true })
+    input.dispatchEvent(evt)
+    return evt.defaultPrevented
+  }, value)
+}
+async function shot(p, what) {
+  await p.evaluate(() => document.fonts.ready)
+  return p.screenshot({ path: out + '/' + what + '.jpg', quality: 96, animations: 'disabled' })
+}
+try {
+  const p = await open()
+  await p.goto(base)
+  await p.fill('#user', '@Someone')
+  assert(!(await paste(p, '#user', 'https://github.com.example/Other')))
+  assert.equal(await p.inputValue('#user'), '@Someone')
+  assert(
+    await paste(p, '#user', '  https://github.com/Orbit-22/app/tree/main/readme.md?x=secret#content  '),
+  )
+  assert.equal(await p.inputValue('#user'), 'Orbit-22')
+  assert(!(await p.locator('label[for=user]').evaluate((e) => e.classList.contains('has-prefix'))))
+  await p.fill('#user', 'github.com/' + longest + '/repo')
+  assert.equal(await p.inputValue('#user'), longest)
+  await p.fill('#user', '')
+  await p.locator('#user').pressSequentially('github.com/Orbit-22/app')
+  assert.equal(await p.inputValue('#user'), 'github.com/Orbit-22/app')
+  await p.click('.toggle')
+  await p.click('[data-do=cup]')
+  assert(await paste(p, '#a', 'www.github.com/Orbit-22/'))
+  assert(await paste(p, '#b', 'https://github.com/Champion42?tab=repositories'))
+  assert.equal(await p.inputValue('#a'), 'Orbit-22')
+  assert.equal(await p.inputValue('#b'), 'Champion42')
+  await p.click('article [data-do=close]')
+  assert(await paste(p, '#user', 'https://github.com/Orbit-22/?tab=repositories'))
+  assert.deepEqual(requested, [])
+  await p.press('#user', 'Enter')
+  await p.waitForURL(base + '/orbit-22')
+  assert.deepEqual(requested, ['?user=orbit-22'])
+  await p.goto(base + '/Orbit-22/?night=1')
+  await p.waitForURL(base + '/orbit-22?night=1')
+  console.log('Paste, replace, keyboard submission and direct night link OK')
+  await p.goto(urlFor(track))
+  await p.waitForSelector('.finish')
+  const lap = await p.innerText('.lap')
+  assert(lap.includes('@' + track.handle) && lap.includes('@' + player) && lap.includes(time(run.ms)), lap)
+  await shot(p, 'verified')
+  await p.click('[data-do=share]')
+  await p.waitForSelector('.share-print img:visible')
+  await shot(p, 'share')
+  const click = (action) => p.click('[data-share=' + action + ']')
+  await click('native')
+  const shared = await p.evaluate(() => window.shared)
+  assert.equal(shared.name, 'git-gp-orbit-22.png')
+  assert.equal(shared.type, 'image/png')
+  assert(shared.size > 30000)
+  assert(shared.text.includes(time(run.ms)))
+  assert(shared.text.includes(base + '/orbit-22'))
+  await click('link')
+  assert((await p.evaluate(() => window.lastLink)).startsWith(base + '/#gp='))
+  await click('track')
+  assert.equal(await p.evaluate(() => window.lastLink), base + '/orbit-22')
+  await click('x')
+  await p.waitForSelector('.share-x a:visible')
+  assert.equal(await p.evaluate(() => window.imageSize), shared.size)
+  const target = new URL(await p.getAttribute('.share-x a', 'href'))
+  assert.equal(target.origin + target.pathname, 'https://x.com/intent/tweet')
+  assert(target.searchParams.get('text').includes(time(run.ms)))
+  assert(!target.searchParams.get('text').includes('@'))
+  assert.equal(target.searchParams.get('url'), base + '/orbit-22')
+  await shot(p, 'composer')
+  await click('back')
+  const download = async (name, action) => {
+    const pending = p.waitForEvent('download')
+    await click(action)
+    const file = await pending
+    assert.equal(file.suggestedFilename(), shared.name)
+    const path = out + '/' + name + '.png'
+    await file.saveAs(path)
+    const data = await readFile(path)
+    assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [1800, 2250])
+    assert.equal(data.length, shared.size)
+    return data
+  }
+  const poster = await download('named', 'save')
+  await p.evaluate(() => {
+    window.deny = true
+    window.noPicker = true
+  })
+  assert(poster.equals(await download('attachment', 'x')))
+  assert.match(await p.innerText('.share-x'), /Attach/)
+  await p.click('article [data-do=close]')
+  await p.click('[data-do=share]')
+  await p.waitForSelector('[data-share=image]:visible')
+  await p.evaluate(() => (window.deny = false))
+  await click('image')
+  await p.waitForFunction(() => document.querySelector('.share-status')?.textContent === 'Poster copied')
+  await p.click('article [data-do=close]')
+  await p.mouse.click(720, 484)
+  await p.waitForSelector('[data-do=pause]')
+  await p.close()
+  console.log(
+    'Native share, downloadable and copied poster, X intent, fallback attachment, both links and interactive grid OK',
+  )
+  const y = { ...track, handle: longest }
+  const small = await open(y, longest.toUpperCase())
+  await small.goto(urlFor(y))
+  await small.waitForSelector('.finish')
+  assert.match(await small.innerText('.lap'), new RegExp('@' + longest))
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [1280, 720],
+  ]) {
+    await small.setViewportSize({ width, height })
+    await small.waitForTimeout(160)
+    await shot(small, 'long-' + width)
+    const data = await small.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+      return {
+        top: box('.lap-label').top,
+        bottom: box('.finish-controls').bottom,
+        width: document.body.scrollWidth,
+      }
+    })
+    assert(data.top > 0 && data.bottom <= height && data.width <= width, JSON.stringify({ width, ...data }))
+  }
+  await small.click('[data-do=share]')
+  await small.waitForSelector('.share-print img:visible')
+  const pending = small.waitForEvent('download')
+  await small.click('[data-share=save]')
+  await (await pending).saveAs(out + '/long.png')
+  assert.deepEqual(errors, [])
+  console.log('39-character track and driver at 5 sizes OK')
+} finally {
+  await b.close()
+}

@@ -1,0 +1,189 @@
+.veil:is([data-dialog='pause'], [data-dialog='tools'], [data-dialog='options']) {
+  --ink: #101b17;
+  --paper: var(--sheet);
+  color: var(--ink);
+  background: #0d181640;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.veil:is([data-dialog='pause'], [data-dialog='tools'], [data-dialog='options']) article {
+  max-width: 372px;
+  border-radius: 20px;
+  padding: 28px;
+  gap: 20px;
+  box-shadow: 0 18px 70px -24px #02151261;
+}
+.veil:is([data-dialog='pause'], [data-dialog='tools'], [data-dialog='options']) h2 {
+  font: 560 30px/1.2 var(--body);
+  letter-spacing: -0.037em;
+}
+[data-dialog='pause'] article {
+  padding-bottom: 16px;
+}
+.pause-title,
+.pause-main,
+.pause-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pause-title {
+  margin: -5px -10px 0 0;
+}
+.pause-main {
+  gap: 10px;
+}
+.pause-main button {
+  flex: 1;
+  border-radius: 10px;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 550;
+}
+.pause-main .primary {
+  color: white;
+  background: #101b17;
+}
+.pause-main .secondary {
+  background: white;
+  border: 1px solid #d5d9d3;
+}
+.pause-links {
+  margin: -8px -10px -11px;
+}
+.pause-links button,
+.race-menu button {
+  font-size: 15px;
+  font-weight: 490;
+  padding: 0 10px;
+  min-height: 44px;
+  color: #414b46;
+  border-radius: 8px;
+}
+.race-menu {
+  display: grid;
+  margin-inline: -10px;
+}
+.race-menu button {
+  justify-content: flex-start;
+}
+[data-dialog='tools'] article > .only,
+[data-dialog='options'] article > .only {
+  top: 24px;
+  right: 18px;
+}
+[data-dialog='options'] .opts {
+  margin-bottom: -9px;
+}
+[data-dialog='options'] .opts label {
+  padding-block: 5px;
+  min-height: 49px;
+  font-size: 16px;
+  font-weight: 470;
+  letter-spacing: -0.018em;
+  border-color: #e5e7e2;
+  cursor: pointer;
+}
+[data-dialog='options'] .opts label:last-child {
+  border: 0;
+}
+.opts input[type='checkbox'] {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  width: 40px;
+  height: 24px;
+  background: #d5dad4;
+  cursor: pointer;
+  border-radius: 16px;
+  padding: 3px;
+}
+.opts input::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px #172f2333;
+}
+.opts input:checked {
+  background: #12291f;
+}
+.opts input:checked::before {
+  transform: translateX(16px);
+}
+.opts input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.opts select {
+  font-size: 15px;
+  letter-spacing: -0.014em;
+}
+[data-dialog='options'] .tiny {
+  justify-self: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opts input {
+    transition: background 0.15s;
+  }
+  .opts input::before {
+    transition: transform 0.15s;
+  }
+}
+@media (hover: hover) {
+  .pause-main .primary:hover {
+    background: #253d33;
+  }
+  .pause-main .secondary:hover,
+  .race-menu button:hover,
+  .pause-links button:hover {
+    background: #f0f2ed;
+    color: #101b17;
+  }
+}
+@media (max-width: 390px), (max-height: 450px) {
+  .veil:is([data-dialog='pause'], [data-dialog='tools'], [data-dialog='options']) article {
+    padding: 22px;
+    gap: 16px;
+  }
+  .veil:is([data-dialog='pause'], [data-dialog='tools'], [data-dialog='options']) h2 {
+    font-size: 26px;
+  }
+  [data-dialog='tools'] article > .only,
+  [data-dialog='options'] article > .only {
+    top: 16px;
+    right: 12px;
+  }
+  .pause-title {
+    margin-top: -6px;
+  }
+  .pause-links {
+    margin-top: -6px;
+  }
+}
+@media (max-height: 450px) and (min-width: 540px) {
+  .veil[data-dialog='options'] article {
+    max-width: 510px;
+  }
+  [data-dialog='options'] .opts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 26px;
+  }
+  [data-dialog='options'] .opts label {
+    min-height: 44px;
+  }
+  [data-dialog='options'] .opts label:nth-last-child(-n + 2) {
+    border: 0;
+  }
+}
+@media (forced-colors: active) {
+  .opts input[type='checkbox'] {
+    appearance: auto;
+  }
+  .opts input::before {
+    display: none;
+  }
+}

@@ -19,7 +19,8 @@ try {
     await el.click()
     await p.evaluate(() => window.gp.advance(16000))
     const downloaded = p.waitForEvent('download', { timeout: 14000 })
-    await p.locator('[data-do=poster]').click()
+    await p.click('[data-do=share]')
+    await p.click('[data-share=save]')
     const file = await downloaded
     const name = ['city-sprint', 'harbour-run', 'offshore'][i]
     assert.equal(file.suggestedFilename(), 'git-gp-' + name + '.png')
@@ -29,6 +30,8 @@ try {
     assert.equal(png.toString('ascii', 1, 4), 'PNG')
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1800, 2250])
     const pending = p.waitForEvent('download')
+    await p.click('article [data-do=close]')
+    await p.click('.finish .toggle')
     await p.locator('[data-do=file]').click()
     const tape = await pending
     assert.equal(tape.suggestedFilename(), name + '.gp')

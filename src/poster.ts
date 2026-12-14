@@ -3,175 +3,168 @@ import { wordmark } from './identity.ts'
 import { Vector2 } from 'three'
 import { time } from './drive.ts'
 import type { World } from './world.ts'
-import type { Replay } from './replay.ts'
-import { source, paper, ink, red, meter, acid } from './hud.ts'
+import { Replay, type Cup } from './replay.ts'
+import { red, meter } from './hud.ts'
 import { clamp, palette } from './calendar.ts'
-import { offset } from './course.ts'
-const mono = '"IBM Plex Mono"',
-  cond = 'Anton',
-  sans = '"Instrument Sans"'
-export function graphic(world: World, replay: Replay, variant = 0, automated = false) {
-  const el = document.createElement('canvas')
-  const width = 1800,
-    height = 2250
-  el.width = width
-  el.height = height
-  const g = el.getContext('2d')!,
-    W = 900,
-    H = 1125
-  g.scale(2, 2)
-  function text(
-    s: string,
-    x: number,
-    y: number,
-    size: number,
-    col = ink,
-    font = mono,
-    align: CanvasTextAlign = 'left',
-    weight = 500,
-    max = 810,
-  ) {
-    g.font = weight + ' ' + size + 'px ' + font
-    g.fillStyle = col
-    g.textAlign = align
-    g.textBaseline = 'middle'
-    g.fillText(s, x, y, max)
-  }
-  function rect(x: number, y: number, w: number, h: number, fill: string) {
-    g.fillStyle = fill
-    g.fillRect(x, y, w, h)
-  }
-  const t = world.track,
-    { cal } = t,
-    c = replay.result,
-    small = cal.data.handle.length > 18
-  const renderer = world.renderer,
-    oldSize = renderer.getSize(new Vector2())
-  const w = world.W,
-    h = world.H,
-    high = world.high
-  const bay = t.crossings[0],
-    anchor = bay
-      ? bay.s + (bay.end - bay.s) * 0.64
-      : cal.peak >= 0
-        ? clamp(t.dayS(cal.peak) - 140, 80, t.length - 85)
-        : t.length * 0.4
-  const p = replay.at(replay.timeAt(anchor))
-  const top = 116,
-    base = 772
-  rect(0, 0, W, H, paper)
-  try {
-    world.high = true
-    world.resize(width, (base - top) * 2)
-    world.frame(p)
-    const camera = world.camera
-    camera.up.set(0, 1, 0)
-    const aim = t.at(p.s)
-    const subject = offset(aim, p.u, 0.74)
-    camera.position.copy(offset(aim, clamp(p.u + (variant ? 2.74 : -2.44), -7, 7), 1.825, -7.84))
-    camera.fov = 44
-    camera.near = 0.1
-    camera.updateProjectionMatrix()
-    camera.lookAt(subject.x + 1.58, subject.y + 0.252, subject.z - (variant ? 0.92 : -0.88))
-    camera.rotateZ(variant ? -0.067 : 0.067)
-    world.expose(p, undefined, 0.66)
-    g.drawImage(renderer.domElement, 0, top, W, base - top)
-  } finally {
-    world.high = high
-    world.resize(w, h, oldSize.x / w)
-    world.frame(c, 7.5, 3.4)
-  }
-  // Timing ticket on warm stock. Keep type sharp at export resolution.
-  const edge = 40
-  wordmark(g, edge - 3, 58, 77)
-  text(automated ? 'CPU DRIVER' : 'YEAR SPRINT', W - edge, 51, 19, ink, mono, 'right')
-  text(source(t).toUpperCase() + '  /  365 DAYS', W - edge, 78, 13, ink, mono, 'right')
-  const grad = g.createLinearGradient(0, top, 0, top + 284)
-  grad.addColorStop(0, '#002723b9')
-  grad.addColorStop(1, '#05282100')
-  g.fillStyle = grad
-  g.fillRect(0, top, W, 285)
-  g.save()
-  g.translate(edge, top + 80)
-  g.transform(1, 0, -0.116, 1, 0, 0)
-  text(circuitName(cal.data), 0, 0, small ? 66 : 91, '#fffde8', cond, 'left', 400, 808)
-  g.restore()
-  const grad2 = g.createLinearGradient(0, base - 224, 0, base)
-  grad2.addColorStop(0, '#06191300')
-  grad2.addColorStop(0.47, '#092523dd')
-  grad2.addColorStop(1, '#011f1ef6')
-  g.fillStyle = grad2
-  g.fillRect(0, base - 224, W, 224)
-  text('FINISH', edge, base - 128, 17, acid)
-  text(time(c.finish), edge - 1, base - 64, 88, paper, cond, 'left', 400)
-  const splits = [
-    ['DISTANCE', meter(t.length).toUpperCase()],
-    ['TOP SPEED', Math.round(c.peak * 3.6) + ' KM/H'],
-    ['BOOSTS', String(c.boosts).padStart(2, '0')],
-  ]
-  for (const [i, [label, metric]] of splits.entries()) {
-    const x = [465, 629, 794][i]
-    text(label, x, base - 73, 14, acid)
-    text(metric, x, base - 39, 27, paper, cond, 'left', 400)
-  }
-  const q = 820 / 53,
-    ty = 866
-  text(
-    cal.total.toLocaleString('en-US') + (cal.total === 1 ? ' contribution' : ' contributions'),
-    edge,
-    base + 40,
-    23,
-    ink,
-    sans,
-    'left',
-    725,
-    516,
-  )
-  text(cal.range.toUpperCase(), W - edge, base + 40, 15, ink, mono, 'right')
-  let prev = -100
-  for (const d of cal.months) {
-    const x = edge + q * d.w
-    if (x - prev < 38 || (d.id === 0 && cal.months[1].w < 3)) continue
-    text(d.month.toUpperCase(), x, ty - 14, 11, '#354e44')
-    prev = x
-  }
-  for (const d of cal.days) {
+import { course, offset } from './course.ts'
+
+const ink = '#101b17'
+const size = 900
+function drawTrack(g: CanvasRenderingContext2D, replay: Replay, y: number, pitch: number, sheet: string) {
+  const track = replay.track
+  const x = (size - 53 * pitch) / 2
+  for (const d of track.cal.days) {
     g.fillStyle = palette[d.level]
     g.beginPath()
-    g.roundRect(edge + d.w * q + 0.79, ty + d.r * q + 0.79, q - 1.58, q - 1.58, 1.55)
+    g.roundRect(x + d.w * pitch + 0.9, y + d.r * pitch + 0.9, pitch - 1.8, pitch - 1.8, 1.65)
     g.fill()
   }
   g.beginPath()
   g.lineJoin = 'round'
   g.lineCap = 'round'
   for (let j = 0; j < replay.samples.length; j += 6) {
-    const frame = replay.samples[j],
-      p = offset(t.at(frame.s), frame.u)
-    g.lineTo(W / 2 + (p.x / 88) * q, ty + q * (3.5 + p.z / 88))
+    const frame = replay.samples[j]
+    const p = offset(track.at(frame.s), frame.u)
+    g.lineTo(size / 2 + (p.x / 88) * pitch, y + pitch * (3.5 + p.z / 88))
   }
-  g.strokeStyle = paper
-  g.lineWidth = 4.75
+  g.strokeStyle = sheet
+  g.lineWidth = 5.7
   g.stroke()
   g.strokeStyle = red
-  g.lineWidth = 2.6
+  g.lineWidth = 3.2
   g.stroke()
-  rect(edge, 1004, 820, 1, '#95aa99')
-  const days = (count: number) => count + (count === 1 ? ' DAY' : ' DAYS')
-  const facts = [
-    [cal.active + (cal.active === 1 ? ' TOWER' : ' TOWERS'), 'ACTIVE DAYS'],
-    [cal.streak ? days(cal.streak.length) : 'NO STREAK', 'LONGEST STREAK'],
-    [cal.gaps.length ? days(cal.gaps[0].length) : 'NO GAPS', 'LONGEST BREAK'],
-  ]
-  for (const [i, [val, label]] of facts.entries()) {
-    const x = edge + i * 213
-    text(label, x, 1042, 13, '#465955')
-    text(val, x, 1073, 24, ink, cond)
+}
+
+// Photograph the actual replay at a crossing or near the tallest tower.
+// Restore the finish camera in the same frame, including its hit targets.
+function photograph(g: CanvasRenderingContext2D, world: World, replay: Replay, height: number) {
+  const { track: t } = replay
+  const { cal } = t
+  const { renderer, W, H, high, compact } = world
+  const oldSize = renderer.getSize(new Vector2())
+  const bay = t.crossings[0]
+  const anchor = bay
+    ? bay.s + (bay.end - bay.s) * 0.64
+    : cal.peak >= 0
+      ? clamp(t.dayS(cal.peak) - 140, 80, t.length - 85)
+      : t.length * 0.4
+  const p = replay.at(replay.timeAt(anchor))
+  try {
+    world.high = true
+    world.resize(size * 2, height * 2)
+    world.frame(p)
+    const camera = world.camera
+    camera.up.set(0, 1, 0)
+    const aim = t.at(p.s)
+    const subject = offset(aim, p.u, 0.74)
+    camera.position.copy(offset(aim, clamp(p.u - 2.44, -7, 7), 1.825, -7.84))
+    camera.fov = 44
+    camera.near = 0.1
+    camera.updateProjectionMatrix()
+    camera.lookAt(subject.x + 1.58, subject.y + 0.252, subject.z + 0.88)
+    camera.rotateZ(0.067)
+    world.expose(p, undefined, 0.66)
+    g.drawImage(renderer.domElement, 0, 0, size, height)
+  } finally {
+    world.high = high
+    world.resize(W, H, oldSize.x / W)
+    world.frame(replay.result, 7.5, 3.4, false, undefined, replay.trace, undefined, compact)
   }
-  g.save()
-  g.translate(704, 1040)
-  g.transform(1, 0, -0.234, 1, 0, 0)
-  for (let i = 0; i < 15; i++)
-    for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) rect(i * 10.25, 10.25 * j, 10.25, 10.25, ink)
-  g.restore()
+  const grad = g.createLinearGradient(0, 0, 0, 220)
+  grad.addColorStop(0, '#031410b8')
+  grad.addColorStop(1, '#03141000')
+  g.fillStyle = grad
+  g.fillRect(0, 0, size, 220)
+  wordmark(g, 48, 65, 71, '#fff')
+}
+
+export function graphic(
+  world: World,
+  replay: Replay,
+  cup: Cup,
+  slot: 'a' | 'b',
+  leg: number,
+  driver?: string,
+) {
+  const el = document.createElement('canvas')
+  el.width = 1800
+  el.height = 2250
+  const g = el.getContext('2d')!
+  g.scale(2, 2)
+  g.fillStyle = world.sheet
+  g.fillRect(0, 0, size, 1125)
+  const both = leg === 1
+  const { cal, length } = replay.track
+  const player = cup[slot]
+  const automated = player.some((run) => run.demo)
+  const total = both ? player[0].ms + player[1].ms : replay.result.finish
+  const photo = both ? 566 : 693
+  photograph(g, world, replay, photo)
+  function text(
+    s: string,
+    x: number,
+    y: number,
+    px: number,
+    weight: number,
+    align: CanvasTextAlign = 'center',
+    max = 796,
+    col = ink,
+  ) {
+    const setFont = (size: number) => {
+      g.font = weight + ' ' + size + 'px "Instrument Sans", sans-serif'
+      g.letterSpacing = (size > 75 ? -0.034 : -0.017) * size + 'px'
+    }
+    setFont(px)
+    const width = g.measureText(s).width
+    if (width > max) setFont((px * max) / width)
+    g.fillStyle = col
+    g.textAlign = align
+    g.textBaseline = 'middle'
+    g.fillText(s, x, y, max)
+  }
+  const name = circuitName(cal.data)
+  const named = cal.data.origin === 'github'
+  const badge = driver
+    ? 'Driven by @' + driver
+    : automated
+      ? 'Computer replay'
+      : both
+        ? 'Home & Away'
+        : named
+          ? meter(length)
+          : name
+  if (driver && driver.length > 19) {
+    text('Driven by', size - 50, 48, 22, 460, 'right', 540, 'white')
+    text('@' + driver, size - 50, 82, 31, 560, 'right', 540, 'white')
+  } else text(badge, size - 50, 65, 32, 560, 'right', 540, 'white')
+  const stats =
+    meter(length) +
+    '  ·  ' +
+    cal.total.toLocaleString('en-US') +
+    (cal.total === 1 ? ' contribution' : ' contributions')
+  text(
+    both ? 'Combined time' : named ? name : stats,
+    size / 2,
+    photo + 68,
+    named ? 40 : 30,
+    named ? 545 : 475,
+    'center',
+    800,
+    named ? ink : '#46534d',
+  )
+  text(time(total), size / 2, photo + 185, 164, 565)
+  if (both) {
+    const first = new Replay(course(cup.tracks[0]), player[0])
+    ;[first, replay].forEach((r, i) => {
+      const y = 861 + i * 117
+      text(circuitName(cup.tracks[i]), 52, y, 23, 520, 'left', 625)
+      text(time(player[i].ms), size - 52, y, 23, 520, 'right', 144)
+      g.save()
+      g.translate(0, y + 23)
+      g.scale(1, 0.67)
+      drawTrack(g, r, 0, 15, world.sheet)
+      g.restore()
+    })
+  } else drawTrack(g, replay, 963, 15, world.sheet)
   return el
 }

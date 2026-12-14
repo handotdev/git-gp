@@ -5,7 +5,7 @@ import { effects, type Trace } from './effects.ts'
 import { lens, prepareOptics } from './lens.ts'
 import { ocean, lighting, fogColor, uniforms, sunVector } from './sea.ts'
 import { createCars, type Ghost } from './car.ts'
-import { direct, paperWidth } from './director.ts'
+import { direct, finishWidth, paperWidth } from './director.ts'
 import * as T from 'three'
 import { city } from './city.ts'
 import { road } from './road.ts'
@@ -111,10 +111,21 @@ export class World {
     prepareOptics(this.scene)
     this.visible = visibility([this.road, this.city.scene, this.coast.group])
   }
+  compact = false
   gridSize() {
-    return paperWidth(this.W, this.H)
+    return this.compact ? finishWidth(this.W, this.H) : paperWidth(this.W, this.H)
   }
-  stage(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace, ambient?: number) {
+  stage(
+    c: Car,
+    intro = 8,
+    outro = 0,
+    reduced = false,
+    ghost?: Ghost,
+    trace?: Trace,
+    ambient?: number,
+    compact = false,
+  ) {
+    this.compact = compact
     const camera = this.camera,
       t = this.track
     const k = 1 - smooth(0, 3.3, outro),
@@ -176,7 +187,7 @@ export class World {
     )
     this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
     this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace)
-    direct(camera, c, t, this.W, this.H, intro, outro, reduced)
+    direct(camera, c, t, this.W, this.H, intro, outro, reduced, compact)
     const span = smooth(55, 1560, camera.position.y)
     const radius = 165 + span * 2360
     const focus = this.sun.target.position
@@ -191,8 +202,17 @@ export class World {
       shadow.normalBias = 0.077 + span * 0.72
     }
   }
-  frame(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace, ambient?: number) {
-    this.stage(c, intro, outro, reduced, ghost, trace, ambient)
+  frame(
+    c: Car,
+    intro = 8,
+    outro = 0,
+    reduced = false,
+    ghost?: Ghost,
+    trace?: Trace,
+    ambient?: number,
+    compact = false,
+  ) {
+    this.stage(c, intro, outro, reduced, ghost, trace, ambient, compact)
     this.expose(c, ghost, reduced ? 0 : smooth(14, 55, c.v) * smooth(0.44, 0, outro))
   }
   expose(c: Car, ghost?: Ghost, blur = 0) {

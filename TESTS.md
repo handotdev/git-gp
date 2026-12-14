@@ -1,12 +1,16 @@
 # git.gp verification
 
-Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 51 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
+Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 59 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
 
 ## First visit
 
 - Opened the compiled [desktop](review/04-city/cover.jpg) and [phone](review/04-city/cover-mobile.png) pages in Chrome, WebKit and Firefox. On a fresh Chrome visit the page requested HTML, the small entry script, CSS, one font and an icon. It fetched no 3D engine, car, calendar or record.
 - In five Chrome layouts the menu, driving guide, friend setup and settings worked without WebGL. The first race created one context. Returning home stopped the frame loop. A second race reused the context.
 - Tested keyboard navigation, touch targets, a reduced viewport for the on-screen keyboard, handles pasted with an @ and invalid names. When a slow first lookup completed, it left a newer username or demo in place.
+
+- Tested profile, repository and organization URLs, long links, existing usernames, mixed case, query strings, fragments and invalid hosts. The solo form and both Home & Away fields extract the owner. The compiled game opened a direct night race with the same profile.
+- Inspected the [countdown keys](review/04-city/keys.jpg), [pause panel](review/04-city/pause.jpg), [results](review/04-city/results.jpg) and [share sheet](review/04-city/share.jpg). Confirmed that selecting a day on the finish calendar opens the replay. Stressed the layout with two distinct 39-character names.
+- The browser downloaded five posters from recorded runs. Checked the PNG dimensions, replay controls and times. A simulated share picker and clipboard received the PNG. With clipboard access denied, the X flow downloaded the identical file and prompted the driver to attach it. The test inspected the composer URL without sending a post.
 
 ## Driving and timing
 
@@ -28,7 +32,8 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 ## World records
 
 - Six independent Chrome sessions used a disposable local server. The first raced alone with no ghost or target and registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short fastest-lap link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
-- Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The anonymous service verifies reproducible inputs. Automated controls are possible.
+- Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The server verifies reproducible inputs. Automated controls are possible.
+- The local [record offer](review/04-city/offer.jpg) used a simulated GitHub OAuth provider with a real state check, PKCE challenge, one-use code and server-side profile lookup. Declining and cancelling produced zero writes. Two verified drivers set records. Tests reject fake identities, invalid state, expired or reused responses, wrong origins, extra scopes and a missing client secret. Pre-sign-in records stay playable without a name.
 
 - Production rejected a time changed by one millisecond. A private, isolated Blob test found a weak ETag on compressed reads. After normalizing it to the quoted object version, the fastest of four simultaneous and sequential drives survived. A stale overwrite failed. The temporary key was removed.
 
@@ -63,4 +68,4 @@ Each 18-second social cut decoded to 540 H.264 frames with stereo AAC at 48 kHz 
 
 ## Repeat
 
-Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/world.mjs`, `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start`, then `node tools/cover.mjs` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).
+Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/results.mjs`, `node tools/world.mjs`, `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start`, then `node tools/cover.mjs` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).

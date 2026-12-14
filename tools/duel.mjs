@@ -131,7 +131,7 @@ try {
     battle(finished),
   )
   assert(
-    (await d.p.locator('article').innerText()).includes(
+    (await d.p.locator('.lap').innerText()).includes(
       Math.abs(totals(finished).margin).toLocaleString('en-US') + ' ms',
     ),
   )
@@ -143,6 +143,8 @@ try {
   await a.photo('desktopResult')
   assert.deepEqual((await a.state()).cup, finished)
   assert.equal((await a.state()).slot, 'a')
+  await a.click('scores')
+  assert.equal(await a.p.locator('.scores td').count(), 6)
   await a.click('close')
   await a.click('home')
   await a.click('example')

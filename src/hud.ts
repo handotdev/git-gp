@@ -44,7 +44,7 @@ export type Status = {
   ghost?: Ghost
   gap?: number
   ghostName?: string
-  standings?: string
+  recordTime?: number
   live?: boolean
   badge?: string
   history?: Replay
@@ -56,6 +56,7 @@ export type Status = {
   loop?: boolean
   seekable?: boolean
   gamepad?: boolean
+  pressed?: (key: string) => boolean
 }
 function rounded(
   g: CanvasRenderingContext2D,
@@ -93,7 +94,7 @@ export class Hud {
   get geometry() {
     const w = this.world.gridSize(),
       u = w / 53
-    return { w, u, x: (this.W - w) / 2, y: (this.H - u * 7) / 2 }
+    return { w, u, x: (this.W - w) / 2, y: this.world.compact ? this.H / 2 : (this.H - u * 7) / 2 }
   }
   hit(x: number, y: number) {
     const rect = this.geometry
@@ -210,8 +211,6 @@ export class Hud {
       )
       const side = small ? 9 : clamp(u * 0.63, 10, 15)
       if (st.seekable && W > 854) this.text('PICK A DAY TO REPLAY', W * 0.5, bottom + 24, sm, ink, 'center')
-      if (st.view === 'podium' && W <= 854 && H > Math.max(550, W + 60))
-        this.text('TAP A DAY TO REPLAY', W * 0.5, bottom + 49, sm, ink, 'center')
       if (!small) this.text('Less', x + w - 5 * (side + 3) - 59, bottom + 24, sm, dim, 'right')
       if (!small) this.text('More', x + w, bottom + 24, sm, dim, 'right')
       palette.forEach((color, i) =>
@@ -226,8 +225,14 @@ export class Hud {
         ),
       )
     }
-    const d = cal.days[st.hover]
-    if (d && !playing) {
+    if (!playing) this.hoverDay(st)
+  }
+  hoverDay(st: Status) {
+    const t = this.world.track
+    const d = t.cal.days[st.hover]
+    if (d) {
+      const { x, y, u } = this.geometry,
+        { ctx: g, W } = this
       const ax = x + (d.w + 0.5) * u,
         ay = y + (d.r + 0.5) * u
       const stamp = st.seekable && st.history ? '  /  ' + time(st.history.timeAt(t.dayS(d.id))) : ''
@@ -255,7 +260,9 @@ export class Hud {
     g.lineCap = 'round'
     g.lineJoin = 'round'
     g.globalAlpha *= out ? smooth(1.34, 2.31, out) : smooth(2.89, 2.24, st.intro)
-    const width = clamp(W / 442, 1.75, 4)
+    const width = world.compact
+      ? mix(clamp(W / 442, 1.75, 4), clamp(world.gridSize() / 296, 1.5, 2.2), smooth(2.42, 3.28, out))
+      : clamp(W / 442, 1.75, 4)
     let tx = -10,
       ty = -10
     g.beginPath()
@@ -388,23 +395,37 @@ export class Hud {
     this.text(time(st.practice?.elapsed ?? msAt(c)), xx, yy, tsize, light, 'left', cond, 400)
     if (st.practice) rounded(g, m, m + tsize * 1.5 + 1, tsize * 3.96 * st.practice.progress, 3, 1, acid)
     g.shadowBlur = 0
-    const detail = st.capture ? fitLabel(trackLabel(t.cal.data).toUpperCase(), 22) : timeLabel
+    const named = st.ghostName?.startsWith('@')
+    const detail = st.capture
+      ? fitLabel(trackLabel(t.cal.data).toUpperCase(), 22)
+      : named && st.recordTime && st.gap !== undefined
+        ? 'RECORD  ' + time(st.recordTime)
+        : timeLabel
     this.text(detail, xx, yy + tsize * 0.75, small ? 10 : 12, light, 'left', mono, 500, tsize * 3.96 - 5)
     if (st.gap !== undefined) {
       const delta = st.gap,
         txt = gap(delta),
-        w = small ? 102 : 156
+        w = named
+          ? Math.min(
+              W * 0.49,
+              Math.max(tsize * 3.96 + 12, st.ghostName!.length * (small ? 6 : 7) + (small ? 77 : 103)),
+            )
+          : small
+            ? 102
+            : 156
       rounded(g, m, m + tsize * 1.5 + 9, w, small ? 24 : 31, 4, navy)
       this.text(
-        (st.ghostName || 'GHOST').toUpperCase(),
+        named
+          ? fitLabel(st.ghostName!, Math.floor((w - (small ? 72 : 98)) / (small ? 6 : 7)))
+          : (st.ghostName || 'GHOST').toUpperCase(),
         m + 9,
         m + tsize * 1.5 + (small ? 21 : 24.5),
-        small ? 9 : 11,
+        named && small ? 10 : small ? 9 : 11,
         blue,
         'left',
         mono,
         500,
-        w * 0.37,
+        named ? w - (small ? 72 : 98) : w * 0.37,
       )
       this.text(
         txt,
@@ -703,6 +724,56 @@ export class Hud {
     this.text(feature.info, x + 20, top + height * 0.755, sub, light, 'left', mono, 500, w - 30)
     g.restore()
   }
+  private bindings(st: Status) {
+    const { ctx: g, W, H } = this
+    const sets: [string[], string][] = st.gamepad
+      ? [
+          [['RT'], 'Throttle'],
+          [['LT'], 'Brake'],
+          [['A'], 'Drift'],
+        ]
+      : [
+          [st.autogas ? [] : ['W'], st.autogas ? 'Auto gas' : 'Throttle'],
+          [['A', 'D'], 'Steer'],
+          [['S'], 'Brake'],
+          [['Shift'], 'Drift'],
+        ]
+    const small = W < 560
+    const key = (s: string) => (s === 'Shift' ? 53 : s.length === 1 ? 29 : 34)
+    const size = small ? 14 : 15
+    const pad = small ? 11 : 18
+    const space = small ? 13 : 26
+    const gap = small ? 6 : 10
+    g.save()
+    g.font = '540 ' + size + 'px ' + sans
+    const widths = sets.map(
+      ([keys, action]) =>
+        Math.ceil(g.measureText(action).width) +
+        keys.reduce((s, k) => s + key(k) + 4, 0) +
+        (keys.length ? gap - 4 : 0),
+    )
+    const w = widths.reduce((a, b) => a + b) + (sets.length - 1) * space + 2 * pad
+    const scale = Math.min((W - 20) / w, clamp(H / 750, 0.81, 1.15))
+    g.translate(Math.round((W - w * scale) / 2), Math.round(clamp(H * 0.025, 9, 30)))
+    g.scale(scale, scale)
+    rounded(g, 0, 0, w, 53, 12, 'rgba(9,20,18,.91)')
+    let left = pad
+    for (const [i, [keys, action]] of sets.entries()) {
+      let x = left
+      for (const k of keys) {
+        const pressed = st.pressed?.(k)
+        const width = key(k)
+        const y = pressed ? 14 : 11
+        rounded(g, x, 14, width, 28, 6, pressed ? '#90b83d' : '#a6afa9')
+        rounded(g, x, y, width, 28, 6, pressed ? acid : '#fcfcf9')
+        this.text(k, x + width / 2, y + 14.5, k.length > 1 ? 14 : 16, '#101b17', 'center', sans, 665)
+        x += width + 4
+      }
+      this.text(action, left + widths[i], 26.5, size, '#fcfcf9', 'right', sans, 540)
+      left += widths[i] + space
+    }
+    g.restore()
+  }
   draw(st: Status) {
     const { ctx: g, world, W, H } = this,
       t = world.track,
@@ -724,8 +795,11 @@ export class Hud {
     const top = H * 0.223,
       sm = W < 650
     const sz = Math.min(sm ? W * 0.124 : W * 0.075, H * 0.116)
-    if (st.view === 'podium') this.line(st)
-    if (!race || intro < 1.73 || out > 2.88) {
+    if (st.view === 'podium') {
+      this.line(st)
+      if (world.compact) this.hoverDay(st)
+    }
+    if (!world.compact && (!race || intro < 1.73 || out > 2.88)) {
       g.save()
       if (out) g.globalAlpha *= smooth(2.88, 3.28, out)
       this.grid(st)
@@ -735,8 +809,8 @@ export class Hud {
         else if (!cover) wordmark(g, W * 0.5, top, sz * 1.14, ink, red, true)
         const km = meter(t.length).toUpperCase()
         const year = t.cal.data.origin === 'import' ? '365 DAYS' : '365 DAYS ON GITHUB'
-        if (st.standings && !yes) {
-          this.text(st.standings, W * 0.5, H * 0.807, sm ? 11 : 14, ink, 'center', mono, 600, W * 0.89)
+        if (st.recordTime && st.badge && !yes) {
+          this.text(st.badge, W * 0.5, H * 0.807, sm ? 11 : 14, ink, 'center', mono, 600, W * 0.89)
         }
         const note = yes
           ? 'FINISH   /   ' + km
@@ -821,23 +895,21 @@ export class Hud {
       }
     } else if (race && intro >= 5.2 && !out && !st.capture) {
       g.globalAlpha = smooth(5.2, 5.7, intro)
-      const line =
-        st.view === 'watch'
-          ? 'REPLAY'
-          : st.gamepad
-            ? 'RT  THROTTLE   LT  BRAKE   A  DRIFT'
-            : st.touch
-              ? W < 480
-                ? 'AUTO GAS  /  TAP TO STEER'
-                : 'AUTO THROTTLE   /   TAP TO STEER'
-              : (st.autogas ? 'AUTO THROTTLE' : 'W  THROTTLE') +
-                '    A D  STEER    S  BRAKE    SHIFT  DRIFT'
-      const short = W < 480
-      const w = Math.min(W - 24, line.length * (short ? 7.1 : 8.36) + 24)
-      const x = W * 0.5
-      const y = short ? Math.max(32, H * 0.032 + 21) : 31
-      rounded(g, x - w / 2, y - 18, w, 36, 5, navy)
-      this.text(line, x, y, short ? 11 : 13, light, 'center', mono, 500, w - 22)
+      if (st.view !== 'watch' && (!st.touch || st.gamepad)) this.bindings(st)
+      else {
+        const line =
+          st.view === 'watch'
+            ? 'REPLAY'
+            : W < 480
+              ? 'AUTO GAS  /  TAP TO STEER'
+              : 'AUTO THROTTLE   /   TAP TO STEER'
+        const short = W < 480
+        const w = Math.min(W - 24, line.length * (short ? 7.1 : 8.36) + 24)
+        const x = W * 0.5
+        const y = short ? Math.max(32, H * 0.032 + 21) : 31
+        rounded(g, x - w / 2, y - 18, w, 36, 5, navy)
+        this.text(line, x, y, short ? 11 : 13, light, 'center', mono, 500, w - 22)
+      }
     }
     if (st.capture && race && intro > 1.65 && intro < GO) {
       const w = W < 800 ? 155 : 192

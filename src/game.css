@@ -189,22 +189,11 @@ header button[data-do='night'][aria-pressed='true'] .icon {
     display: none;
   }
 }
-@media (max-height: 640px) and (max-width: 680px) {
-  .finish header button[data-do='night'] {
-    display: none;
-  }
-}
 @media (min-width: 364px) and (max-width: 390px) {
   header .only {
     width: 39px;
     height: 39px;
   }
-}
-header .duo {
-  margin-right: 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 0 15px;
 }
 .hero {
   position: absolute;
@@ -457,72 +446,6 @@ article a {
   color: #006b46;
   text-decoration: underline;
 }
-.invite {
-  padding: 15px 18px;
-  background: #e6ecdb;
-  border-left: 3px solid #198c54;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.invite textarea {
-  width: 100%;
-  font: 500 13px var(--mono);
-  border: 0;
-  background: transparent;
-  color: inherit;
-  resize: none;
-  height: 6em;
-}
-.copied#copyStatus {
-  color: #067342;
-}
-.copied#copyStatus:before {
-  content: '✓';
-}
-@media (max-height: 500px) and (min-width: 540px) {
-  article:has(.invite) {
-    padding: 18px 22px;
-    gap: 10px;
-    max-width: 600px;
-  }
-  article:has(.invite) h2 {
-    font-size: 31px;
-  }
-  article:has(.invite) .actions button {
-    min-height: 34px;
-    font-size: 13px;
-  }
-  article:has(.invite) .fine {
-    font-size: 12px;
-  }
-  .invite {
-    font-size: 13px;
-    padding: 8px 13px;
-  }
-}
-@media (max-width: 420px) {
-  article:has(.invite) {
-    gap: 14px;
-    padding: 34px 19px 21px;
-  }
-  article:has(.invite) .actions {
-    gap: 8px;
-  }
-  article:has(.invite) .actions button {
-    padding-inline: 8px;
-    font-size: 13px;
-    gap: 6px;
-  }
-  .invite {
-    padding: 10px 13px;
-    font-size: 14px;
-  }
-}
-@media (max-width: 350px) {
-  article:has(.invite) .actions .icon {
-    display: none;
-  }
-}
 .keys {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -531,8 +454,30 @@ article a {
   gap: 11px;
 }
 .keys b {
-  font: 500 14px var(--mono);
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.keys kbd {
+  display: grid;
+  place-items: center;
+  background: white;
+  padding: 0 6px;
+  min-width: 26px;
+  height: 26px;
+  font: 620 14px var(--body);
+  border: 1px solid #c6cfc7;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #bfc7bf;
+}
+@media (max-width: 370px) {
+  .keys kbd {
+    min-width: 21px;
+    padding-inline: 4px;
+  }
+  .keys {
+    font-size: 13px;
+  }
 }
 .instructions details {
   border-top: 1px solid var(--line);
@@ -574,31 +519,13 @@ input[type='checkbox'] {
   height: 18px;
   accent-color: var(--ink);
 }
-.opts label,
-.tableRow {
+.opts label {
   border-bottom: 1px solid var(--line);
   padding: 13px 0;
 }
 select {
   color: var(--ink);
   font-size: 16px;
-}
-.tableRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  font: 500 14px var(--mono);
-}
-.tableRow span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tableRow span + span {
-  text-align: right;
-}
-.winner {
-  font: 500 20px var(--mono);
-  color: #036336;
 }
 #toast {
   z-index: 20;
@@ -680,7 +607,6 @@ select {
 }
 @media (hover: hover) {
   .only:hover,
-  .duo:hover,
   .outline:hover {
     background: #0b573217;
   }
@@ -696,13 +622,6 @@ select {
   }
 }
 @media (max-width: 740px) {
-  header .duo {
-    margin-right: 2px;
-    padding: 0 10px;
-    min-height: 38px;
-    font-size: 13px;
-    gap: 7px;
-  }
   header .actions {
     gap: 0;
   }
@@ -767,19 +686,6 @@ select {
   .entry {
     top: 74%;
   }
-  .finish .actions {
-    gap: 7px;
-  }
-  .finish .actions .btn,
-  .finish .actions .outline {
-    padding: 0 13px;
-    font-size: 14px;
-    gap: 7px;
-  }
-  .finish .link {
-    font-size: 13px;
-    gap: 5px;
-  }
 }
 @media (max-width: 400px) {
   .race-buttons:has([data-do='endwatch']) {
@@ -818,24 +724,6 @@ select {
   }
 }
 @media (max-width: 370px) {
-  header .duo .icon {
-    display: none;
-  }
-  .finish .actions + .actions {
-    gap: 11px;
-  }
-  .finish .actions + .actions .icon {
-    display: none;
-  }
-  .finish .actions .btn,
-  .finish .actions .outline {
-    padding: 0 10px;
-    font-size: 13px;
-  }
-  .finish .actions .btn .icon,
-  .finish .actions .outline .icon {
-    width: 16px;
-  }
   .entry .opponents {
     font-size: 12px;
   }
@@ -968,13 +856,6 @@ select {
   }
   header {
     top: 9px;
-  }
-  header .duo {
-    font-size: 0;
-    border: none;
-    width: 36px;
-    gap: 0;
-    margin: 0;
   }
   footer .word {
     font-size: 20px;

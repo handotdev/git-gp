@@ -1,7 +1,7 @@
 .timing {
   position: fixed;
   inset: 0;
-  background: var(--paper);
+  background: var(--sheet);
   pointer-events: auto;
   touch-action: pan-y;
   overflow: auto;
@@ -73,6 +73,22 @@
   border-top: 1px solid var(--line);
   padding-top: 23px;
 }
+.slip-kpis div {
+  min-width: 0;
+}
+.slip-key .peer b {
+  font-weight: inherit;
+}
+.slip-kpis dt,
+.slip-key .peer b,
+.slip-table > div span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slip-kpis div:last-child {
+  max-width: 34%;
+}
 .slip-kpis dt,
 .slip-title span {
   color: #50665b;
@@ -130,6 +146,11 @@
 }
 .slip-key .peer:before {
   background: #82dbee;
+  flex-shrink: 0;
+}
+.slip-key .peer {
+  min-width: 0;
+  max-width: 33%;
 }
 .slip-key .burst:before,
 .slip-key .rail:before {
@@ -268,6 +289,10 @@
   color: #50665b;
   text-transform: uppercase;
   font-size: 12px;
+}
+.slip-line:first-child .comparison,
+.slip-kpis div:last-child dt {
+  text-transform: none;
 }
 .slip-line .icon {
   width: 12px;

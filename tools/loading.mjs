@@ -26,10 +26,12 @@ try {
     await p.goto(base + (action === 'start' ? '/?example=1' : '/#finish=b0.' + saved), {
       waitUntil: 'domcontentloaded',
     })
-    await p.waitForSelector('[data-do=' + action + ']')
+    if (action === 'watch') await p.click('.finish .toggle')
+    const trigger = '[data-do=' + (action === 'poster' ? 'share' : action) + ']'
+    await p.waitForSelector(trigger)
     await arrived.promise
     const complete = p.waitForResponse((r) => r.url().endsWith('/mare.glb'))
-    await p.click('[data-do=' + action + ']')
+    await p.click(trigger)
     if (action === 'start') await p.click('header [data-do=home]')
     await p.waitForTimeout(550)
     const early = files.length
@@ -37,7 +39,10 @@ try {
     pending.resolve()
     assert((await complete).ok())
     if (action === 'poster') {
-      const file = files[0] || (await p.waitForEvent('download'))
+      const ready = p.waitForEvent('download')
+      assert(await p.locator('.share-print').isVisible())
+      await p.click('[data-share=save]')
+      const file = await ready
       await file.saveAs(out + '/poster.png')
       assert.equal(early, 0, 'Poster download started without the car')
       assert.equal(file.suggestedFilename(), 'git-gp-city-sprint.png')

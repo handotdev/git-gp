@@ -64,6 +64,7 @@ try {
       errors.push(e.message)
     })
     await p.goto(base + '/#gp=' + pack(data))
+    await click('scores')
     await p.waitForFunction(() => window.gp?.dialog === 'result')
     await p.evaluate(async () => {
       await gp.assets
@@ -111,7 +112,7 @@ try {
     await click('close')
     await step(0)
     await shot(8)
-    await p.mouse.click(w * 0.5, h * 0.5)
+    await p.mouse.click(w * 0.5, h * 0.5 + ((await p.evaluate(() => gp.world.gridSize())) * 3.5) / 53)
     assert.equal((await state()).view, 'watch')
     const day = await p.evaluate(() => gp.track.dayAt(gp.car.s).id)
     assert.equal(day, 185)

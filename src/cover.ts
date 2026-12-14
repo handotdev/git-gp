@@ -1,4 +1,6 @@
+import { navigation, mountNavigation } from './navigation.ts'
 import { handleOK } from './calendar.ts'
+import { userName } from './conditions.ts'
 import { svgMark } from './identity.ts'
 
 // The landing screen is all type and vector paths. Keep the game behind
@@ -10,7 +12,7 @@ function homePage() {
       <h1>Your commits build the track.</h1>
       <form id="solo" novalidate>
         <label for="user"><span aria-hidden="true">@</span>
-          <input id="user" name="user" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="go" required placeholder="GitHub username" aria-label="GitHub username" aria-describedby="lookup-note">
+          <input id="user" name="user" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="2048" enterkeyhint="go" required placeholder="GitHub username" aria-label="GitHub username" aria-describedby="lookup-note">
         </label>
         <button type="submit">
           <span>Race</span>
@@ -23,18 +25,12 @@ function homePage() {
         <span class="pending" role="status"></span>
       </div>
     </div>
-    <div class="navigation">
-      <button type="button" class="toggle" aria-label="Menu" aria-expanded="false" aria-controls="game-links">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-          <path d="M2 9h20"/><path d="M2 15h20"/>
-        </svg>
-      </button>
-      <nav id="game-links" aria-label="Game" hidden>
-        <button type="button" data-do="cup">Race a friend</button>
+    ${navigation(
+      `        <button type="button" data-do="cup">Race a friend</button>
         <button type="button" data-do="guide">How to drive</button>
         <button type="button" data-do="options">Settings</button>
-      </nav>
-    </div>
+`,
+    )}
   </div>`
 }
 
@@ -43,10 +39,6 @@ type Run = (command: string, current: () => boolean, name?: string) => Promise<v
 export function mountCover(container: HTMLElement, run: Run, prepare: () => void) {
   container.innerHTML = homePage()
   const root = container.firstElementChild as HTMLElement
-  const control = root.querySelector<HTMLButtonElement>('.toggle')!
-  const panel = root.querySelector<HTMLElement>('#game-links')!
-  const nav = control.parentElement!
-  const start = root.querySelector<HTMLElement>('.start')!
   const input = root.querySelector<HTMLInputElement>('#user')!
   const form = root.querySelector<HTMLFormElement>('#solo')!
   const submit = form.querySelector('button')!
@@ -64,23 +56,17 @@ export function mountCover(container: HTMLElement, run: Run, prepare: () => void
     note.textContent = ''
     status.textContent = ''
   }
-  function open(show: boolean) {
-    panel.hidden = !show
-    control.setAttribute('aria-expanded', String(show))
-    start.inert = show
-    if (show) {
-      control.focus({ preventScroll: true })
-      reset()
-      prepare()
-    }
-  }
+  mountNavigation(root, () => {
+    reset()
+    prepare()
+  })
   async function activate(button: HTMLButtonElement) {
     if (button.disabled) return
     reset()
     const ticket = request
     const current = () => root.isConnected && ticket === request
     const personal = button === submit
-    const name = personal ? input.value.trim().replace(/^@/, '') : undefined
+    const name = personal ? userName(input.value) : undefined
     if (personal && !handleOK(name)) {
       input.setAttribute('aria-invalid', 'true')
       note.textContent = name ? 'Check the GitHub username and try again.' : 'Enter a GitHub username.'
@@ -115,30 +101,7 @@ export function mountCover(container: HTMLElement, run: Run, prepare: () => void
   root.onclick = (e) => {
     e.stopPropagation()
     const button = (e.target as Element).closest<HTMLButtonElement>('button')
-    if (button === control) {
-      open(panel.hidden)
-      return
-    }
-    if (!panel.hidden) {
-      open(false)
-      if (button && panel.contains(button)) control.focus({ preventScroll: true })
-    }
     if (button?.dataset.do) void activate(button)
-  }
-  nav.onkeydown = (e) => {
-    if (e.key === 'Escape' && !panel.hidden) {
-      e.stopPropagation()
-      open(false)
-      control.focus()
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      e.stopPropagation()
-      if (panel.hidden) open(true)
-      const items = Array.from(panel.querySelectorAll('button'))
-      const idx = items.indexOf(document.activeElement as HTMLButtonElement)
-      const next = e.key === 'ArrowDown' ? idx + 1 : idx < 0 ? items.length - 1 : idx - 1
-      items[(next + items.length) % items.length].focus()
-    }
   }
   input.oninput = reset
   input.onfocus = prepare

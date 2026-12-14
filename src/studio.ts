@@ -41,7 +41,7 @@ export function openStudio(
   let href = ''
   try {
     const code = pack(cup)
-    const link = location.origin + racePath(location.pathname, '#reel=' + code, world.night)
+    const link = location.origin + racePath('#reel=' + code, world.night)
     if (link.length < MAX_LINK) href = link
   } catch {}
   const root = document.createElement('section')

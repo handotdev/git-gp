@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { resolve, extname } from 'node:path'
+import { profileName } from '../src/conditions.ts'
 
 const mime = {
   '.js': 'text/javascript',
@@ -32,7 +33,7 @@ export function byteRange(header, size) {
 
 export async function assets(req, res, path) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405, { Allow: 'GET, HEAD' }).end()
-  const file = resolve('dist', '.' + (path === '/' ? '/index.html' : path))
+  const file = resolve('dist', '.' + (path === '/' || profileName(path) ? '/index.html' : path))
   if (!file.startsWith(resolve('dist') + '/')) return res.writeHead(404).end('Not found')
   let fd
   try {

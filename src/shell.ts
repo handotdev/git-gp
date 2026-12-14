@@ -1,11 +1,9 @@
+import './menus.css'
 import { circuitName } from './labels.ts'
-import { pace } from './pace.ts'
 import { svgMark } from './identity.ts'
 import { featuredRace } from './feature.ts'
-import { gap, time, type Car } from './drive.ts'
-import { meter } from './hud.ts'
-import type { Course } from './course.ts'
-import { totals, battle, type Cup } from './replay.ts'
+import { time } from './drive.ts'
+import type { Cup } from './replay.ts'
 export const paths = {
   speed: 'M3 4v16h18M6 14l4-6 4 5 6-8',
   film: 'M3 5h18v14H3zM3 9h18M8 5l2 4m4-4 2 4M10 12l4 2-4 2z',
@@ -41,17 +39,16 @@ export const button = (action: string, label: string, i?: Icon, cls = 'link', af
 export const btn = (a: string, title: string, i: Icon = 'arrow') => button(a, title, i, 'btn', true)
 export const close = button('close', 'Close', 'close', 'only')
 export const word = '<div class="word" role="img" aria-label="git.gp">' + svgMark() + '</div>'
-export function head(sound: boolean, timing = false) {
+function head(sound: boolean) {
   return `<header>${button('home', 'Home', 'back')}
     <div class="actions">
-      ${timing ? button('timing', 'Race data', 'speed', 'duo') : ''}
       <button class="only" type="button" data-do="night" aria-pressed="false" aria-label="Night race" title="Night race (N)">${icon('moon')}</button>
       ${button('sound', sound ? 'Mute' : 'Enable sound', sound ? 'sound' : 'mute', 'only')}
       ${button('options', 'Settings', 'settings', 'only')}
     </div></header>`
 }
 export function field(id: string, placeholder = 'GitHub username') {
-  return `<label class="field"><span aria-hidden="true">@</span><input id="${id}" name="${id}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="40" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>`
+  return `<label class="field"><span aria-hidden="true">@</span><input id="${id}" name="${id}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="2048" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>`
 }
 export const actions = (inner: string) => '<div class="actions">' + inner + '</div>'
 export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b', saved: boolean) {
@@ -89,92 +86,6 @@ export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b'
     <footer>${button('guide', 'How to drive', 'help')}${word}${button('file', 'Save challenge', 'down')}</footer>
   </div>`
 }
-export function results(
-  cup: Cup,
-  sound: boolean,
-  leg: number,
-  slot: 'a' | 'b',
-  isBest: boolean,
-  t: Course,
-  live: boolean,
-  c: Car,
-  latest = false,
-) {
-  const own = cup[slot][leg],
-    other = slot === 'a' ? cup.b[leg] : cup.a[leg]
-  const duo = cup.tracks.length === 2,
-    last = leg === cup.tracks.length - 1
-  const win = other && own.ms < other.ms,
-    diff = other ? own.ms - other.ms : 0
-  const solo = !duo && !other ? pace(t, own.ms) : undefined
-  const rank = solo?.earned?.name
-  const label = duo
-    ? (leg ? 'Away' : 'Home') + ' / ' + (leg + 1) + ' of 2'
-    : other
-      ? win
-        ? 'You win'
-        : diff
-          ? 'Target missed'
-          : 'Dead heat'
-      : rank
-        ? rank + (isBest ? '  ·  Personal best' : '  ·  Time trial')
-        : isBest
-          ? 'Personal best'
-          : 'Finish'
-  const note = other
-    ? gap(diff) + ' s  ·  ' + (live ? 'live rival' : 'vs ghost')
-    : solo?.next
-      ? ((own.ms - solo.next.ms) / 1000).toFixed(3) +
-        ' s to ' +
-        solo.next.name +
-        '  ·  ' +
-        c.hits +
-        (c.hits === 1 ? ' hit' : ' hits')
-      : meter(t.length) +
-        '  ·  ' +
-        Math.round(c.peak * 3.6) +
-        ' km/h  ·  ' +
-        c.boosts +
-        (c.boosts === 1 ? ' boost' : ' boosts')
-  return `<div class="page finish">
-    ${head(sound, true)}
-    <div class="hero">
-      <div class="overline">${label}</div>
-      <h1 class="chron">${time(own.ms)}</h1>
-      <p class="fine">${note}</p>
-    </div>
-    <section class="entry">
-      ${actions(
-        (!last
-          ? btn('next', 'Race away')
-          : duo && other
-            ? btn('scores', 'Combined results', 'trophy')
-            : btn('share', duo ? 'Challenge a friend' : 'Beat my time', 'link')) +
-          (live ? '' : button('rematch', 'Rematch', 'repeat', 'outline')),
-      )}
-      ${actions(button('poster', 'Race poster', 'down') + button('reel', 'Make clip', 'film') + button('watch', 'Watch replay', 'play'))}
-    </section>
-    <footer>${latest ? button('latest', 'Latest year', 'repeat') : button('home', 'New circuit', 'back')}${word}${button('file', 'Save replay', 'down')}</footer>
-  </div>`
-}
-export function scores(cup: Cup, slot: 'a' | 'b', live: boolean) {
-  const { a, b, margin } = totals(cup)
-  const won = slot === 'a' ? a < b : b < a
-  const change = battle(cup)
-  const row = (x: string, y: string, z: string) =>
-    '<div class="tableRow"><span>' + x + '</span><span>' + y + '</span><span>' + z + '</span></div>'
-  return `<div class="overline">Home & Away · Full time</div>
-    <h2>${!margin ? 'Dead heat' : won ? 'You win' : 'Rival wins'}</h2>
-    <p class="winner">${Math.abs(margin).toLocaleString('en-US')} ms ${margin ? 'ahead' : 'apart'}</p>
-    <div class="scores">
-    ${row('Circuit', slot === 'a' ? 'You' : 'Rival', slot === 'b' ? 'You' : 'Rival')}
-    ${cup.tracks.map((t, i) => row(circuitName(t), time(cup.a[i].ms), time(cup.b[i].ms))).join('')}
-    ${row('Total', time(a), time(b))}
-    </div>
-    <p class="fine">${change ? 'Last lead change · ' + (change.leg ? 'Away' : 'Home') + ' / ' + (change.corner ? 'Turn ' + change.corner : 'Straight') + ' · ' + change.day + ' · ' + Math.round(change.s) + ' m' : 'No change of leader across the two legs.'}</p>
-    ${change ? button('decisive', 'Watch lead change', 'play', 'outline') : ''}
-    ${actions(btn('share', 'Send result', 'link') + (live ? '' : button('again', 'Rematch', 'repeat', 'outline')))}`
-}
 export function cupPage() {
   return `<h2>Home & Away</h2>
     <p>Enter two GitHub usernames. You each race both tracks. Lowest total time wins.</p>
@@ -188,13 +99,14 @@ export function cupPage() {
     <p class="tiny">Usernames label circuits. They don’t verify player identity.</p>`
 }
 export function guide(touch: boolean) {
+  const caps = (...keys: string[]) => '<b>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</b>'
   const keyboard = `<div class="keys">
-      <span>Throttle / brake</span><b>W S &nbsp; ↑ ↓</b>
-      <span>Steer</span><b>A D &nbsp; ← →</b>
-      <span>Drift</span><b>Shift</b>
-      <span>Restart / recover</span><b>R &nbsp; C</b>
-      <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
-      <span>Camera / mirror / night</span><b>V &nbsp; B &nbsp; N</b>
+      <span>Throttle / brake</span>${caps('W', 'S', '↑', '↓')}
+      <span>Steer</span>${caps('A', 'D', '←', '→')}
+      <span>Drift</span>${caps('Shift')}
+      <span>Restart / recover</span>${caps('R', 'C')}
+      <span>Pause / map / photo</span>${caps('Esc', 'M', 'F')}
+      <span>Camera / mirror / night</span>${caps('V', 'B', 'N')}
     </div>`
   const phone = `<p>On touchscreens the car accelerates for you. Slide one thumb between the arrows to steer. Use the other for Brake and Drift. Hold the turn sign to look back.</p>`
   return `<h2>How to drive</h2>
@@ -208,22 +120,24 @@ export function guide(touch: boolean) {
       </details>
       <details><summary>Tracks and fastest laps</summary>
         <p>Active days become towers. Quiet days become water. Each arch marks one day of your longest streak.</p>
-        <p>On a new track you race alone. The fastest verified lap becomes the ghost. If your calendar changes, pause to race the latest year unranked.</p>
+        <p>On a new track you race alone. Sign in with GitHub after a record lap to publish your username and race time. The fastest verified lap becomes the ghost. If your calendar changes, pause to race the latest year unranked.</p>
         <p>Pick a day on the finish calendar to replay it. In Race data, choose Practice to try a corner again.</p>
       </details>
     </div>
     ${actions(btn('close', 'Done') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
-export const pause = (
-  watch: boolean,
-  practice = false,
-  grid = false,
-  latest = false,
-) => `<div class="overline">${practice ? 'Practice' : watch ? 'Replay' : 'Time trial'}</div><h2>Paused</h2>
-  ${actions(btn('resume', 'Resume', 'play') + (grid ? '' : button('rematch', 'Restart', 'repeat', 'outline')))}
-  ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'repeat'))) + button('options', 'Settings', 'settings'))}
-  ${latest ? actions(button('latest', 'Race latest year · unranked', 'repeat')) : ''}
-  ${practice ? button('endPractice', 'Back to race data', 'back') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave circuit', 'back')}`
+export const pause = (watch: boolean, practice: boolean, grid: boolean) =>
+  `<div class="pause-title"><h2>Paused</h2>${button('options', 'Settings', 'settings', 'only')}</div>
+    <div class="pause-main">${button('resume', 'Resume', undefined, 'primary')}${grid ? '' : button('rematch', 'Restart', undefined, 'secondary')}</div>
+    <div class="pause-links">${button('raceMenu', 'Race tools')}${practice ? button('endPractice', 'Race data') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave race')}</div>`
+
+export const raceMenu = (watch: boolean, practice: boolean, latest: boolean, onboard: boolean) =>
+  `<h2>Race tools</h2>
+    <div class="race-menu">
+      ${button('map', 'Year map')}
+      ${watch ? '' : button('view', onboard ? 'Chase camera' : 'Cockpit camera') + (practice ? '' : button('recover', 'Recover car'))}
+      ${latest ? button('latest', 'Race latest year · unranked') : ''}
+    </div>`
 export const config = (
   o: {
     sound: boolean
@@ -238,7 +152,7 @@ export const config = (
   <div class="opts">
   ${[
     ['sound', 'Sound'],
-    ['music', 'Calendar soundtrack'],
+    ['music', 'Music'],
     ['night', 'Night race'],
     ['motion', 'Reduced motion'],
     ['gas', 'Auto-throttle'],
@@ -256,10 +170,12 @@ export const config = (
     .join('')}
     <label>Graphics<select id="quality">${['Auto', 'High', 'Low'].map((q) => '<option ' + (o.quality === q ? 'selected' : '') + '>' + q + '</option>').join('')}</select></label>
   </div>
-  <p class="fine">Touch controls always use auto-throttle. Reduced motion skips the dive and fixes the camera’s field of view.</p>
-  ${files ? actions(button('import', 'Import JSON', 'up') + button('open', 'Open replay', 'play')) : ''}
-  <p class="tiny">git.gp is an independent game. <a href="/credits.txt" target="_blank" rel="noopener">Libraries and typefaces</a></p>
-  ${btn('close', 'Done')}`
+  ${
+    files
+      ? actions(button('import', 'Import JSON', 'up') + button('open', 'Open replay', 'play')) +
+        '<a class="tiny" href="/credits.txt" target="_blank" rel="noopener">Libraries and typefaces</a>'
+      : ''
+  }`
 export const modal = (body: string, noClose = false) =>
   `<section class="veil"><article role="dialog" aria-modal="true" aria-label="git.gp" tabindex="-1">${noClose ? '' : close}${body}</article></section>`
 export const raceTools = (touch: boolean, watching: boolean, live = false) => `<div class="race-tools">

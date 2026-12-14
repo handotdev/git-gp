@@ -204,6 +204,7 @@ try {
     await state('race')
     assert.equal((await info()).data.handle, 'sundaze')
     await advance(15300)
+    await p.click('.finish .toggle')
     await click('reel')
     await p.waitForSelector('.studio')
     await p.evaluate(() => {

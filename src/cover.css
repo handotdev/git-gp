@@ -286,7 +286,7 @@ body:has(.home[data-keyboard]) {
   letter-spacing: -0.016em;
   border-radius: 8px;
 }
-.home button:focus-visible {
+:is(.home, .finish) button:focus-visible {
   outline: 2px solid #23664b;
   outline-offset: 3px;
 }
@@ -373,8 +373,8 @@ body:has(.home[data-keyboard]) {
   }
 }
 
-/* The three menu panels share the paper and type of the start screen. */
-body:has(.home) .veil {
+/* Menu panels share the paper and type of the start and finish screens. */
+body:has(.home, .finish) .veil {
   --ink: #101b17;
   --paper: var(--sheet);
   color: var(--ink);
@@ -382,47 +382,47 @@ body:has(.home) .veil {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-body:has(.home) article {
+body:has(.home, .finish) article {
   border-radius: 20px;
   box-shadow: 0 20px 80px -24px #05181252;
   gap: 17px;
 }
-body:has(.home) article h2 {
+body:has(.home, .finish) article h2 {
   font: 570 32px/1.18 var(--body);
   letter-spacing: -0.036em;
 }
-body:has(.home) article .only {
+body:has(.home, .finish) article .only {
   top: 20px;
   right: 20px;
 }
-body:has(.home) article :is(.btn, .outline, .field) {
+body:has(.home, .finish) article :is(.btn, .outline, .field) {
   border-radius: 11px;
 }
-body:has(.home) article .field {
+body:has(.home, .finish) article .field {
   background: white;
 }
-body:has(.home) article .field:not(:focus-within) {
+body:has(.home, .finish) article .field:not(:focus-within) {
   border-color: #d4d9d5;
 }
-body:has(.home) article .field input::placeholder {
+body:has(.home, .finish) article .field input::placeholder {
   color: #686f69;
 }
-body:has(.home) article :is(button, label) {
+body:has(.home, .finish) article :is(button, label) {
   font-weight: 560;
 }
-body:has(.home) article .opts label {
+body:has(.home, .finish) article .opts label {
   font-size: 15px;
 }
 @media (max-width: 660px), (max-height: 530px) {
-  body:has(.home) article {
+  body:has(.home, .finish) article {
     gap: 14px;
     padding: 25px 21px;
   }
-  body:has(.home) article .only {
+  body:has(.home, .finish) article .only {
     top: 17px;
     right: 12px;
   }
-  body:has(.home) article h2 {
+  body:has(.home, .finish) article h2 {
     font-size: 26px;
   }
 }

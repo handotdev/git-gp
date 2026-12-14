@@ -1,0 +1,178 @@
+body .veil[data-dialog='share'] article {
+  width: min(100%, 604px);
+  max-width: none;
+  grid-template-columns: minmax(0, 1.1fr) minmax(205px, 1fr);
+  gap: 26px;
+  align-items: center;
+  padding: 22px;
+  border-radius: 21px;
+  background: var(--sheet);
+  color: #101b17;
+}
+[data-dialog='share'] [hidden] {
+  display: none !important;
+}
+.share-print {
+  aspect-ratio: 4/5;
+  background: #eef0ec;
+  border: 1px solid #e4e7e0;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: #535d57;
+}
+.share-print img {
+  width: 100%;
+  height: auto;
+  display: block;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+.share-actions h2 {
+  margin: 0 44px 18px 0;
+}
+.share-choices,
+.share-x,
+.share-actions {
+  display: grid;
+  min-width: 0;
+}
+.share-actions {
+  padding-block: 12px 20px;
+}
+[data-dialog='share'] article > .only {
+  z-index: 1;
+}
+.share-choices {
+  gap: 2px;
+}
+.share-choices button,
+.share-x :is(a, button) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-start;
+  padding-inline: 12px;
+  border-radius: 9px;
+  min-height: 44px;
+  font-size: 15px;
+  letter-spacing: -0.014em;
+  transition: background 0.18s;
+}
+.share-actions .icon {
+  width: 18px;
+  height: 18px;
+}
+.share-choices hr {
+  width: 100%;
+  height: 1px;
+  margin: 8px 0;
+  border: 0;
+  background: #dedfda;
+}
+.share-actions [data-share='x'],
+.share-actions a {
+  color: #fff;
+  background: #101b17;
+  margin-bottom: 6px;
+  text-decoration: none;
+}
+.share-x p {
+  margin: 4px 0 20px;
+}
+.share-x a .icon:last-child {
+  margin-left: auto;
+}
+.share-actions input {
+  background: white;
+  border: 1px solid #d5dad4;
+  border-radius: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  margin: 4px auto 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.share-status {
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 485;
+  color: #36634c;
+}
+.share-status:not(:empty) {
+  margin-top: 8px;
+}
+@media (hover: hover) {
+  .share-actions button:hover {
+    background: #eef1eb;
+  }
+  .share-actions [data-share='x']:hover,
+  .share-x a:hover {
+    background: #253d33;
+  }
+}
+@media (max-width: 555px) {
+  body .veil[data-dialog='share'] article {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 359px);
+    gap: 17px;
+    padding: 21px;
+  }
+  .share-print {
+    width: min(80%, 28vh);
+    margin-inline: auto;
+  }
+  .share-actions {
+    display: contents;
+  }
+  .share-actions h2 {
+    grid-row: 1;
+    margin: 0 38px 0 0;
+  }
+  .share-choices,
+  .share-x {
+    grid-row: 3;
+  }
+  .share-choices button,
+  .share-x a {
+    justify-content: center;
+  }
+  .share-x a .icon:last-child {
+    margin-left: 0;
+  }
+  .share-status {
+    text-align: center;
+  }
+  .share-status:empty {
+    display: none;
+  }
+  .share-status:not(:empty) {
+    margin: 0;
+  }
+}
+@media (max-height: 520px) and (min-width: 556px) {
+  body .veil[data-dialog='share'] article {
+    width: min(100%, 525px);
+    padding: 15px;
+    gap: 18px;
+  }
+  .share-print {
+    width: min(100%, 64vh);
+    margin: auto;
+  }
+  .share-actions {
+    padding: 0;
+  }
+  .share-actions h2 {
+    margin-bottom: 9px;
+  }
+  .share-choices button {
+    min-height: 38px;
+  }
+  .share-choices hr {
+    margin-block: 2px;
+  }
+}

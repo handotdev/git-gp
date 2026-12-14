@@ -44,6 +44,7 @@ try {
       gp.freeze()
     })
     const original = await p.evaluate(() => [location.hash, gp.cup, JSON.stringify(localStorage)])
+    await p.click('.finish .toggle')
     await click('timing')
     await input.evaluate((e) => {
       e.value = '1766'

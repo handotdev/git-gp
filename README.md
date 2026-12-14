@@ -4,7 +4,7 @@
 
 [Play git.gp](https://git-gp.vercel.app) · [Watch the 18-second race](https://git-gp.vercel.app/?reel=1) · [Race the ghost](https://git-gp.vercel.app/?example=1)
 
-![The vermilion git.gp car on the demo track](public/og.jpg)
+![git.gp — Your commits build the track.](public/og.jpg)
 
 ## Start the game
 
@@ -16,7 +16,7 @@ npm start
 
 Open [localhost:4267](http://127.0.0.1:4267). The first start installs locked dependencies, builds the game and starts one HTTP and WebSocket server. Later starts can run offline. For development use `npm ci` and `npm run dev`.
 
-Enter a GitHub username and choose **Race**. Your contribution calendar appears as the racing line starts to draw. The menu in the top right opens **Race a friend**, **How to drive** and **Settings**.
+Enter a GitHub username or paste a profile or repository link, then choose **Race**. You can also open a track directly at `/username`. Your contribution calendar appears as the racing line starts to draw. The menu in the top right opens **Race a friend**, **How to drive** and **Settings**.
 
 Choose **Race demo** for a 5.31 km sprint with 23 turns. A 40-day streak lights up the first sector. The 37-day break becomes a 445 m bridge. Watch for the right-left combination after the crossing. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
 
@@ -39,15 +39,19 @@ Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes
 
 On touchscreens the car accelerates automatically. Slide one thumb between the arrows while the other moves from Brake to Drift. On a standard gamepad steer with the left stick, use RT and LT for throttle and brake, and A to drift. Sound starts muted. Settings include reduced motion, auto-throttle and graphics quality.
 
-Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. **Race poster** saves a PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
+Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. Choose **Share** to download a PNG or share the poster through a compatible app. **Post on X** prepares the caption and copies the image for you to paste. If clipboard access is blocked, attach the downloaded PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
 
 ## Race a friend
 
-Enter a GitHub name to race its **world record**. The first driver races alone. The server replays each new contender and shares the fastest anonymous ghost. The first record freezes the track, so the same race works tomorrow. If the year has changed, choose **Pause → Race latest year** for a fresh unranked drive.
+The first driver on a GitHub track races alone. A first or faster lap offers **Sign in with GitHub**. Publishing adds your GitHub name, time and verified ghost to the track. Choose **Not now** to keep the run local. You can still choose **Publish record** from the results menu. [OAuth setup](docs/hosting.md#world-records) is required to publish from a self-hosted installation.
 
-Choose **Beat my time → Fastest lap link** to send a short URL that follows the current leader. The default **Beat my time** link includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
+The first published record freezes the track, so tomorrow’s drivers race the same road. For an unranked run on a newer calendar, choose **Pause → Race tools → Race latest year**.
 
-Course labels are unverified. Anyone with a link or replay file can read its calendars and inputs. Runs are checked by simulating the inputs again. The checksum catches copying mistakes. These are friendly races with no identity or competitive integrity guarantees.
+- **Share → Copy track link** sends a short URL that follows the current leader.
+- **Share → Copy race link** gives a friend your frozen calendar and recorded controls. No account is needed. Save a `.gp` file if the link is too long for a messenger.
+- **Home & Away** scores both years by combined time. Exchange links after each player completes both legs. **Live room** starts both cars together and switches to challenge links on disconnect.
+
+The calendar owner and the record holder can be different people. Anyone with a link or replay file can read its calendars and inputs. GitHub verifies the account publishing a record. The server replays the inputs to check the finish time. Automated inputs are possible.
 
 ## Course generation
 

@@ -60,7 +60,10 @@ try {
       const race = { ...event([y]), a: [drive(course(y))], b: [] }
       if (fixture === 1) race.b.push(drive(course(y), 0.72))
       await p.goto(base + (finished ? '#finish=a0.' : '#reel=') + pack(race))
-      if (finished) await p.click('[data-do=reel]')
+      if (finished) {
+        await p.click('.finish .toggle')
+        await p.click('[data-do=reel]')
+      }
     }
     await sel('play').waitFor({ state: 'visible' })
     await set(3.21)

@@ -2,6 +2,7 @@ import './game.css'
 import './cover.css'
 import { mountCover } from './cover.ts'
 import { svgMark } from './identity.ts'
+import { githubOwner, profileName } from './conditions.ts'
 
 // No graphics code on a cold visit. The first sign of intent can fetch the
 // game in parallel with typing, without creating a WebGL context.
@@ -68,24 +69,53 @@ function failed() {
   if (target) target.textContent = connectionError
 }
 
-function openLink() {
+function openLink(login?: URLSearchParams) {
   const boot = document.getElementById('boot')
   if (boot) boot.innerHTML = '<span role="status" aria-label="Loading git.gp">' + svgMark() + '</span>'
   game()
-    .then((app) => app.boot())
+    .then((app) => app.boot(login))
     .catch(failed)
 }
 const query = new URLSearchParams(location.search)
-if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
+if (query.has('state') && (query.has('code') || query.has('error'))) {
+  // Remove the single-use OAuth response before fetching game assets.
+  history.replaceState(null, '', location.pathname)
+  openLink(query)
+} else if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
 else {
   landing()
+  // Use the real form so errors, cancellation, and loading are identical
+  // whether a player entered a handle here or opened a friend's link.
+  const name = profileName(location.pathname)
+  if (name) {
+    ui.querySelector<HTMLInputElement>('#user')!.value = name
+    ui.querySelector<HTMLFormElement>('#solo')!.requestSubmit()
+  }
   if (import.meta.env.DEV) void game().catch(failed)
 }
-window.addEventListener('hashchange', openLink)
+window.addEventListener('hashchange', () => openLink())
 
-// Handles can be pasted with or without the leading @ in either race mode.
-document.addEventListener('input', ({ target }) => {
-  if (target instanceof HTMLInputElement && target.matches('#user, #duel .field input')) {
+// A link should replace the handle even if the field already contains one.
+const fields = '#user, #duel .field input'
+document.addEventListener('paste', (e) => {
+  const input = e.target
+  if (!(input instanceof HTMLInputElement) || !input.matches(fields)) return
+  const name = githubOwner(e.clipboardData?.getData('text/plain') ?? '')
+  if (!name) return
+  e.preventDefault()
+  input.value = name
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})
+
+document.addEventListener('input', (event) => {
+  const target = event.target
+  if (target instanceof HTMLInputElement && target.matches(fields)) {
+    // Drop, browser autofill and mobile keyboards may skip the paste event.
+    // Leave a URL that someone is typing one letter at a time alone.
+    const typing =
+      event instanceof InputEvent && event.inputType === 'insertText' && event.data?.length === 1
+    const name = !typing && githubOwner(target.value)
+    if (name) target.value = name
     target.closest('label')?.classList.toggle('has-prefix', target.value.trimStart().startsWith('@'))
   }
 })

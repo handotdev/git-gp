@@ -1,12 +1,18 @@
-import { type Year, sameYear, year } from './calendar.ts'
+import { handleOK, type Year, sameYear, year } from './calendar.ts'
 import { type Cup, type Race, id, Replay, event } from './replay.ts'
 import { course } from './course.ts'
 import { HANDLING, time } from './drive.ts'
+import type { Proof } from './claim.ts'
 
-// A public record belongs to a circuit. The GitHub name identifies the
-// course, not the player. Only the winning controls and course are shared.
-type Entry = { track: Year; run: Race }
-async function request(handle: string, submit?: { course: string; run: Race }) {
+// The track belongs to the calendar owner. The driver is the GitHub
+// identity returned by the server, absent on pre-sign-in records.
+type Entry = { track: Year; run: Race; driver?: string }
+type Standings = { record?: Entry; clientId?: string; won?: boolean; previous?: number }
+
+async function request(
+  handle: string,
+  submit?: { course: string; run: Race; proof: Proof },
+): Promise<Standings> {
   const body = submit && JSON.stringify(submit)
   const res = await fetch('/api/record?user=' + encodeURIComponent(handle.toLowerCase()), {
     cache: 'no-store',
@@ -22,76 +28,101 @@ async function request(handle: string, submit?: { course: string; run: Race }) {
   })
   if (!res.ok) throw Error('Record unavailable.')
   const response = await res.json()
-  if (response.record === null && !submit) return
+  const clientId = typeof response.clientId === 'string' ? response.clientId : undefined
+  if (response.record === null && !submit) return { clientId }
   const track = year(response.record.track)
   const run: Race = response.record.run
+  const driver = response.record.driver
   if (
     track.origin !== 'github' ||
     track.handle !== handle.toLowerCase() ||
     run.handling !== HANDLING ||
-    run.demo
+    run.demo ||
+    (driver !== undefined && !handleOK(driver))
   )
     throw Error('Record mismatch.')
-  // Reconstruct the run here too. An unreadable record must never prevent
-  // a driver from starting a race on a valid public calendar.
+  // An unreadable record must never prevent a driver from starting a race.
   new Replay(course(track), run)
-  return { track, run, won: response.won === true, previous: response.previous as number | null }
+  return {
+    record: { track, run, driver },
+    clientId,
+    won: response.won === true,
+    previous: response.previous,
+  }
 }
+
 export class Championship {
   cup: Cup
   latest?: Year
   best?: Race
+  driver?: string
+  clientId?: string
+  eligible = false
+  dismissed = false
   result = ''
   detail = ''
   private serial = 0
-  constructor(latest: Year, entry?: Entry) {
-    this.cup = event([entry?.track ?? latest])
-    if (entry && !sameYear(entry.track, latest)) this.latest = latest
-    this.best = entry?.run
+  constructor(latest: Year, standings: Standings = {}) {
+    const { record } = standings
+    this.cup = event([record?.track ?? latest])
+    if (record && !sameYear(record.track, latest)) this.latest = latest
+    this.best = record?.run
+    this.driver = record?.driver
+    this.clientId = standings.clientId
+  }
+  get leader() {
+    return this.driver ? '@' + this.driver : 'Fastest lap time'
   }
   restore(cup: Cup) {
     this.cup = cup
-    if (!this.best) return
-    const run = cup.a[0]
-    if (this.best.ms === run.ms) {
-      this.result = this.best.keys === run.keys ? 'Fastest lap time' : 'Fastest lap time tied'
-      this.detail = 'Verified finish'
-    } else if (this.best.ms < run.ms) this.result = this.gap(run, this.best)
+    this.compare(cup.a[0])
+    this.dismissed = true
   }
-  private gap(run: Race, best: Race) {
-    return 'Fastest lap time ' + time(best.ms) + '  ·  +' + ((run.ms - best.ms) / 1000).toFixed(3) + ' s'
+  private compare(run: Race, won = false, previous?: number) {
+    this.result = this.detail = ''
+    const best = this.best
+    this.eligible = !best || run.ms < best.ms
+    if (!best || this.eligible) {
+      if (this.clientId) this.result = 'New fastest lap'
+      else this.detail = 'Lap saved locally'
+    } else if (best.ms === run.ms) {
+      const tied = !won && run.keys !== best.keys
+      this.result = tied ? 'Fastest lap tied' : 'Fastest lap time'
+      const by = this.driver ? (tied ? 'Held by @' : 'Set by @') + this.driver : ''
+      const faster = previous ? ((previous - run.ms) / 1000).toFixed(3) + ' s faster' : ''
+      this.detail = [by, faster].filter(Boolean).join(' · ')
+    } else {
+      this.detail =
+        this.leader + ' ' + time(best.ms) + ' · +' + ((run.ms - best.ms) / 1000).toFixed(3) + ' s'
+    }
   }
-  async finish(r: Race) {
+  async finish(run: Race, proof?: Proof) {
     const version = ++this.serial
     const y = this.cup.tracks[0]
-    this.result = 'Verifying finish…'
-    this.detail = ''
+    this.eligible = this.dismissed = false
+    this.result = ''
+    this.detail = proof ? 'Publishing your lap…' : 'Verifying finish…'
     try {
-      // Someone else may have beaten the ghost since this race started.
-      const posted = !this.best || this.best.ms > r.ms
-      const response = await request(y.handle, posted ? { course: id(y), run: r } : undefined)
-      if (!response || !sameYear(y, response.track)) throw Error('Course changed.')
-      if (!this.best || this.best.ms > response.run.ms) this.best = response.run
+      // An ordinary finish reads current standings. Only the return from
+      // GitHub can submit a lap, and the server rechecks the winner then.
+      const response = await request(y.handle, proof ? { course: id(y), run, proof } : undefined)
       if (version !== this.serial) return
-      if (this.best.ms === r.ms) {
-        this.detail = response.won
-          ? response.previous === null
-            ? 'First verified lap'
-            : ((response.previous - r.ms) / 1000).toFixed(3) + ' s faster'
-          : 'Equal to the millisecond'
+      const entry = response.record
+      if (entry && !sameYear(y, entry.track)) throw Error('Course changed.')
+      if (entry && (!this.best || this.best.ms >= entry.run.ms)) {
+        this.best = entry.run
+        this.driver = entry.driver
       }
-      this.result =
-        response.won && this.best.ms === r.ms
-          ? 'Fastest lap time'
-          : this.best.ms === r.ms
-            ? 'Fastest lap time tied'
-            : this.gap(r, this.best)
+      if (!proof) this.clientId = response.clientId
+      this.compare(run, response.won, response.previous)
     } catch {
       if (version !== this.serial) return
-      this.result = 'Lap saved locally'
+      this.eligible = !!proof
+      this.detail = proof ? 'Couldn’t publish this lap. Try again.' : 'Lap saved locally'
     }
   }
 }
+
 export async function championship(handle: string, lookup: (name: string) => Promise<Year>) {
   const [calendar, leader] = await Promise.allSettled([lookup(handle), request(handle)])
   if (calendar.status === 'rejected') throw calendar.reason

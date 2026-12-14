@@ -12,11 +12,22 @@ The adapter coalesces duplicate lookups and caches complete calendars for up to 
 
 ## World records
 
-A username entered on the home page opens an anonymous time trial. The first accepted drive fixes the public year for that username and generation of the game. This keeps the same course playable after midnight. Drivers can choose **Pause → Race latest year** when the current calendar differs. That run is unranked. A shared `#world=octocat` link always asks for the current leader. A friend's challenge always uses its embedded opponent.
+Enter a username, paste a GitHub profile or repository URL, or visit `/octocat` to race. Pasted URLs are parsed in the browser. Only the owner is sent to the service. A single-segment rewrite to `/index.html` serves direct links on Vercel and the included Node server. Older `#world=octocat` links also work.
 
-`GET /api/record?user=octocat` reads the fastest verified controls and frozen public contribution counts. `POST` accepts a course digest and at most ten minutes of controls. For a new track the server obtains its own calendar from GitHub. It rebuilds the course and simulates every tick, checking the exact time and rejecting extra inputs, old physics and marked demo runs. Earlier finishes win ties. This verifies the physics, not the human behind the wheel. A script can also generate valid controls. The player supplies no identity. No room, demo, imported file, replay or practice run is submitted.
+You can race without signing in. The first published record freezes that username’s public year for this generation of the game. Choose **Pause → Race tools → Race latest year** when the current calendar differs. That run is unranked. A friend’s challenge always uses its embedded opponent.
 
-Vercel production uses a linked private Blob store with server credentials from the integration. Connect a private store to the production environment and redeploy before testing a new installation. The function bypasses the read cache, creates each key once, then uses conditional writes with the current ETag. The public API only returns the record. Storage keys are separated by generator, handling revision and lowercase profile. There is no paid fallback. Local development and single-process Node hosting use `.work/records` on disk. Keep that directory on persistent storage. Run `node tools/world.mjs` with the development server running to test a disposable local leaderboard in independent browsers.
+### Enable named records
+
+1. Register a [GitHub OAuth App](https://github.com/settings/developers) with the homepage and callback set to the production origin with a trailing slash. Here both are `https://git-gp.vercel.app/`. Leave the device flow disabled. A separate app is appropriate for a different origin.
+2. Set `GITHUB_OAUTH_CLIENT_ID` and the sensitive `GITHUB_OAUTH_CLIENT_SECRET` only in the server’s production environment. For another host, also set `GITHUB_OAUTH_ORIGIN` to that origin, including its scheme and port. Never prefix secrets with `VITE_`. The credentials are separate from any calendar token.
+3. Connect a private Vercel Blob store to production and redeploy. The integration supplies the server token. Local development and single-process Node hosting use `.work/records` instead. Keep that directory on persistent storage.
+4. Check `GET /api/record?user=octocat` on the configured host. It returns a record or `null`, plus the public OAuth client ID when sign-in is enabled. Missing credentials or an unrelated preview host disable publishing. Previously anonymous records stay playable without a driver label until someone beats them.
+
+A first or faster finish offers GitHub sign-in. Choosing **Not now** keeps the recording local. After approval, a [one-use code and PKCE verifier](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) accompany the course digest and controls in a same-origin `POST` to the record endpoint. The OAuth flow requests [public profile access with no extra scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps). The server reads the driver’s login from GitHub, discards the access token and ignores client-supplied names. The public record contains the frozen calendar, replay, time and driver’s login. Do not log request bodies or OAuth query parameters.
+
+The server obtains its own calendar for a new course. It simulates up to ten minutes of controls, checks the exact finish time and rejects extra inputs, old physics and marked demo runs. Storage keys use the generator, handling revision and lowercase profile. Conditional writes compare the latest ETag and preserve the first finish in a tie. Automated inputs can still produce valid times. The game submits no live room, friend challenge, demo, import or practice run.
+
+With the development server running, use `node tools/world.mjs` to exercise a disposable leaderboard and simulated GitHub authorization in independent browsers. `node tools/results.mjs` checks profile links, posters, sharing and the finish grid without publishing anything.
 
 ## Import
 
