@@ -4,6 +4,8 @@ import { browser, base } from './browser.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { unpack } from '../src/replay.ts'
+import { feature } from '../src/feature.ts'
+import { time } from '../src/drive.ts'
 
 const root = process.env.OUT || '.work/public'
 const tests = process.argv.slice(2)
@@ -55,7 +57,7 @@ try {
     const glb = await fetch(base + '/mare.glb')
     assert.equal(new TextDecoder().decode((await glb.arrayBuffer()).slice(0, 4)), 'glTF')
     const saved = unpack(await (await fetch(base + '/sundaze.gp')).text())
-    assert.equal(saved.a[0].ms, 68091)
+    assert.equal(saved.a[0].ms, feature.rival)
     const { p, snap } = await visit()
     await snap('home')
     assert.deepEqual(await p.locator('.home .entry .actions button').allTextContents(), ['Race demo'])
@@ -67,7 +69,7 @@ try {
   }
   if (selected('challenge')) {
     const { p, snap, trigger } = await visit('/?example=1&night=1')
-    assert.match(await p.innerText('body'), /1:08\.091/)
+    assert.equal(await p.locator('.hero h1').innerText(), time(feature.rival))
     await snap('target')
     await p.keyboard.down('w')
     await trigger('start')
@@ -79,7 +81,7 @@ try {
     await p.waitForSelector('[data-do=resume]')
     await p.reload()
     await p.waitForSelector('[data-do=start]')
-    assert.match(await p.innerText('body'), /1:08\.091/)
+    assert.equal(await p.locator('.hero h1').innerText(), time(feature.rival))
     await p.close()
     const mobile = await visit('/?reel=1', true)
     await mobile.p.locator('[data-studio=race]').waitFor()
@@ -142,7 +144,7 @@ try {
     await first.snap('room')
     console.log('Two fresh browsers joined a room and reached lights out')
     if (tests.includes('full')) {
-      await Promise.all(both.map(({ p }) => p.waitForSelector('[data-do=liveNext]', { timeout: 105000 })))
+      await Promise.all(both.map(({ p }) => p.waitForSelector('[data-do=liveNext]', { timeout: 135000 })))
       await first.snap('home-leg')
       await Promise.all(
         both.map(async ({ p, trigger }) => {
@@ -151,7 +153,7 @@ try {
           await trigger('liveNext')
         }),
       )
-      await Promise.all(both.map(({ p }) => p.waitForSelector('.scores', { timeout: 115000 })))
+      await Promise.all(both.map(({ p }) => p.waitForSelector('.scores', { timeout: 135000 })))
       const boards = await Promise.all(both.map(({ p }) => p.innerText('.scores')))
       console.log(boards)
       await first.snap('score')

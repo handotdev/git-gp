@@ -94,7 +94,7 @@ try {
     await p.waitForFunction(() => gp.view === 'race')
     await step(12500)
     assert.equal(await p.evaluate(() => !!gp.practice), false)
-    assert.equal(await p.evaluate(() => gp.cup.b[0].ms), 67498)
+    assert.equal(await p.evaluate(() => gp.cup.b[0].ms), 74843)
     console.log(width, 'section delta', delta, 'ms · retry, reset, boundaries, return, rematch OK')
     await p.close()
   }

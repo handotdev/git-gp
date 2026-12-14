@@ -2,7 +2,9 @@
 
 **Race your commits.** Each active day becomes a tower. Empty days become water. Take a month off and you might come back to a suspension bridge.
 
-![The original vermilion Mare 07 on the demo track](public/og.jpg)
+[Play git.gp](https://git-gp.vercel.app) · [Watch the 18-second race](https://git-gp.vercel.app/?reel=1) · [Race the ghost](https://git-gp.vercel.app/?example=1)
+
+![The vermilion git.gp car on the demo track](public/og.jpg)
 
 ## Start the game
 
@@ -16,7 +18,7 @@ Open [localhost:4267](http://127.0.0.1:4267). The first start installs locked de
 
 You can drag the car to turn and tilt it, or tap for the next angle. With the car focused, arrow keys rotate and Home resets the view. Hover over a day to see its date and contributions. The racing line appears at the start of the race.
 
-Try **Race demo** for the 4.85 km built-in sprint. A 40-day streak lights up the first sector. The 37-day break becomes a 400 m bridge. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
+Choose **Race demo** for a 5.31 km sprint with 23 turns. A 40-day streak lights up the first sector. The 37-day break becomes a 445 m bridge. Watch for the right-left combination after the crossing. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
 
 ## Drive
 
@@ -28,7 +30,9 @@ Try **Race demo** for the 4.85 km built-in sprint. A 40-day streak lights up the
 | Pause, year map, photo mode | Esc or P, M, F |
 | Change camera, switch light | V, N |
 
-On touchscreens the car accelerates automatically. On a standard gamepad steer with the left stick, use RT and LT for throttle and brake, and A to drift. Sound starts muted. Settings include reduced motion, auto-throttle and graphics quality.
+Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes red, brake toward the speed shown. The car loses grip if you enter too fast. Time trials set a bronze, silver and gold time for each calendar. On the demo aim for 1:30.000, 1:21.500 and 1:16.000.
+
+On touchscreens the car accelerates automatically. Slide one thumb between the arrows while the other moves from Brake to Drift. On a standard gamepad steer with the left stick, use RT and LT for throttle and brake, and A to drift. Sound starts muted. Settings include reduced motion, auto-throttle and graphics quality.
 
 Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. **Race poster** saves a PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
 
@@ -37,6 +41,12 @@ Tap a day on the finish calendar to watch that section. **Race data** compares m
 **Beat my time** includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
 
 Course labels are unverified. Anyone with a link or replay file can read its calendars and inputs. Runs are checked by simulating the inputs again. The checksum catches copying mistakes. These are friendly races with no identity or competitive integrity guarantees.
+
+## Course generation
+
+Each week offers several possible streets. A dynamic program scores the smooth path through ten weeks at a time, accounting for the position of active days, corner radius, direction and the shores of open bays. It commits five weeks of the route before planning again. Local changes can reshape a sector while the other parts of the city stay familiar.
+
+New replays use version 2. A version 1 link keeps its original road and vehicle handling. Both versions have separate personal bests.
 
 ## Build and verify
 

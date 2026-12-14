@@ -1,4 +1,5 @@
 import { circuitName } from './labels.ts'
+import { pace } from './pace.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
 import { Practice } from './practice.ts'
@@ -125,6 +126,7 @@ function startGame() {
     target: Replay | undefined,
     historyRun: Replay | undefined
   let watching: Race | undefined, atlas: AtlasView | undefined
+  let trialTarget: string | undefined
   let review: Review | undefined,
     onboard = false,
     returnLeg = 0
@@ -415,6 +417,10 @@ function startGame() {
     setTrack(cup.tracks[leg])
     driver = new Recorder(track)
     const ghost = cup[slot === 'a' ? 'b' : 'a'][leg] || (!watch ? best() : undefined)
+    trialTarget =
+      !watch && !room && cup.tracks.length === 1 && !cup.b.length && slot === 'a'
+        ? pace(track, ghost?.ms).target
+        : undefined
     target = !room && ghost && ghost !== watch ? new Replay(track, ghost) : undefined
     historyRun = watch ? new Replay(track, watch) : undefined
     display(raceTools(touch, !!watch, !!room))
@@ -756,7 +762,7 @@ function startGame() {
             : rival
               ? 'Rival'
               : 'Best',
-      badge: cup.tracks.length === 2 ? (leg ? 'AWAY  /  2' : 'HOME  /  1') : undefined,
+      badge: cup.tracks.length === 2 ? (leg ? 'AWAY  /  2' : 'HOME  /  1') : trialTarget,
       history: historyRun,
       reduced: pref.motion,
       touch,
@@ -1097,7 +1103,7 @@ function startGame() {
           : '') +
         '<p id="presence" class="fine" role="status">Connecting…</p>' +
         actions(
-          btn('ready', 'Ready', 'flag') +
+          btn('ready', 'Ready', 'play') +
             (waiting && !liveLeg && code ? button('copy', 'Copy invite', 'copy', 'outline') : ''),
         ) +
         actions(button('offline', 'Switch to challenge link', 'swap') + button('home', 'Leave', 'back')),
@@ -1220,7 +1226,7 @@ function startGame() {
           time(cup[slot === 'a' ? 'b' : 'a'][leg].ms) +
           '</p>' +
           actions(
-            btn('liveNext', 'Away circuit', 'flag') +
+            btn('liveNext', 'Away circuit', 'arrow') +
               button('offline', 'Leave live room', 'back', 'outline'),
           ),
         'intermission',
@@ -1503,7 +1509,25 @@ function startGame() {
         ? 'Invite a second browser and start both races together.'
         : 'Drive both legs, then send your replays to a friend.'
   })
+  function markPads() {
+    const held = new Set(touches.values())
+    ui.querySelectorAll<HTMLElement>('.pads [data-key]').forEach((b) =>
+      b.classList.toggle('held', held.has(b.dataset.key!)),
+    )
+  }
   addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) {
+      // Keep pointer capture when a thumb slides across the small gap. A
+      // left thumb can steer either way while the right rolls off the brake
+      // onto drift, with no accidental hand-off between the two pairs.
+      const pair = (e.target as Element).closest('[data-key]')?.parentElement
+      const next = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-key]')
+      if (next && next.parentElement === pair && next.dataset.key !== touches.get(e.pointerId)) {
+        touches.set(e.pointerId, next.dataset.key!)
+        markPads()
+      }
+      return
+    }
     if (!racing() && !dialog && e.pointerType === 'mouse') {
       const n = hud.hit(e.clientX, e.clientY)
       document.body.style.cursor = n >= 0 && n < 365 ? (view === 'home' ? 'crosshair' : 'pointer') : ''
@@ -1518,16 +1542,16 @@ function startGame() {
     if (node) {
       node.setPointerCapture(e.pointerId)
       touches.set(e.pointerId, node.dataset.key!)
-      node.classList.add('held')
+      markPads()
       e.preventDefault()
     }
   })
   function release(e: PointerEvent) {
-    touches.delete(e.pointerId)
-    ;(e.target as Element)?.closest?.('[data-key]')?.classList.remove('held')
+    if (touches.delete(e.pointerId)) markPads()
   }
   addEventListener('pointerup', release)
   addEventListener('pointercancel', release)
+  addEventListener('lostpointercapture', release)
   addEventListener('keydown', (e) => {
     if (studio) {
       if (!e.metaKey && !e.altKey && !e.ctrlKey) studio.key(e.code)

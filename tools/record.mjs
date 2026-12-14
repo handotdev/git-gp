@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { WebSocketServer } from 'ws'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { feature, runLength } from '../src/feature.ts'
 const mode = process.env.CUT || 'pilot'
 const path = process.env.MOVIE || '.work/first'
 await mkdir(dirname(path), { recursive: true })
@@ -14,7 +15,7 @@ const W = +(process.env.W || 960),
   H = +(process.env.H || 540),
   FPS = +(process.env.FPS || 12)
 const start = +process.env.FROM || 0,
-  end = +process.env.TO || (mode === 'cut' ? 18 : mode === 'run' ? 79.5 : 79)
+  end = +process.env.TO || (mode === 'cut' ? feature.short : runLength(feature.winner))
 const browserInstance = await browser()
 const server = new WebSocketServer({
   host: '127.0.0.1',

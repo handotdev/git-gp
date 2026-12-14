@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
+import { feature, runLength } from '../src/feature.ts'
 const ffmpeg = process.env.FFMPEG || 'ffmpeg'
 const titles = {
   wide: 'Landscape',
@@ -19,7 +20,7 @@ const metadata = (title) => [
   '-map_metadata',
   '-1',
   '-metadata',
-  'title=git.gp / Sundaze / ' + title,
+  'title=git.gp / City sprint / ' + title,
   '-metadata',
   'comment=Demo calendar. Recorded in the WebGL game.',
   '-movflags',
@@ -108,8 +109,8 @@ for (const id of tasks.length ? tasks : Object.keys(titles)) {
   }
   const base = '.work/final-' + id
   const trace = JSON.parse(readFileSync(base + '.json', 'utf8'))
-  assert.equal(trace.length, (short ? 18 : 79.5) * 60)
-  assert.ok(trace.some((row) => row.at(-1) === 68084))
+  assert.equal(trace.length, (short ? feature.short : runLength(feature.winner)) * 60)
+  assert.ok(trace.some((row) => row.at(-1) === feature.winner))
   if (id === 'tall' || id === 'night')
     assert.deepEqual(trace, JSON.parse(readFileSync('.work/final-wide.json', 'utf8')))
   const master = short ? 'media/masters/' + id + '-60fps.mp4' : dest

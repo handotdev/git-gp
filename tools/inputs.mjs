@@ -108,12 +108,14 @@ async function keyboard() {
   assert(c.ticks === 60 && c.v > 3 && c.hits === 0)
   await kb.up('w')
   await kb.down('ArrowUp')
-  await step(13000)
+  await step(18000)
   const straight = await report('throttle')
   await kb.up('ArrowUp')
   await click('rematch')
   await kb.down('w')
   let turn = 0,
+    braking = false,
+    brakes = 0,
     changes = 0
   c = await car()
   const key = (t) => (t === 1 ? 'd' : 'a')
@@ -121,6 +123,13 @@ async function keyboard() {
   while (!c.finish && c.ticks < 13000) {
     const k = pilot(c, t)
     const next = Math.abs(k.turn) > 0.42 ? Math.sign(k.turn) : 0
+    if (k.brake !== braking) {
+      if (k.brake) {
+        await kb.down('s')
+        brakes++
+      } else await kb.up('s')
+      braking = k.brake
+    }
     if (next !== turn) {
       if (turn) await kb.up(key(turn))
       if (!next) await kb.up('Space')
@@ -135,14 +144,22 @@ async function keyboard() {
     if (c.s > snapshots[0]) await shot('control-' + snapshots.shift())
   }
   assert(c.finish)
+  if (braking) await kb.up('s')
   await kb.up('w')
   await kb.up('Space')
   if (turn) await kb.up(key(turn))
   await step(488)
   await shot('keyboard')
   const clean = await report('keys')
-  assert(clean.hits === 0 && clean.finish < straight.finish - 4000 && clean.boosts > 4)
-  console.log('Steering transitions', changes, 'improvement', straight.finish - clean.finish)
+  assert(clean.hits === 0 && clean.finish < straight.finish - 20000 && clean.boosts > 4 && brakes > 5)
+  console.log(
+    'Steering transitions',
+    changes,
+    'brakes',
+    brakes,
+    'improvement',
+    straight.finish - clean.finish,
+  )
   await p.close()
 }
 async function phone() {
@@ -156,25 +173,52 @@ async function phone() {
   const positions = {}
   for (const [id, k] of ids.entries()) {
     const rect = await p.locator('[data-key="' + k + '"]').boundingBox()
-    positions[k] = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, id: id + 1, force: 0.9 }
+    positions[k] = {
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+      id: id < 2 ? 1 : 2,
+      force: 0.9,
+    }
   }
   let down = []
-  async function hold(...keys) {
-    for (const k of down.filter((k) => !keys.includes(k))) {
-      down = down.filter((key) => key !== k)
-      await connection.send('Input.dispatchTouchEvent', {
-        type: 'touchEnd',
-        touchPoints: down.map((key) => positions[key]),
+  const send = (type, buttons) =>
+    connection.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: buttons.map((k) => positions[k]),
+    })
+  const verify = async (keys) => {
+    // Browsers may coalesce touch moves until the next display frame.
+    await p
+      .waitForFunction(
+        (want) =>
+          Array.from(document.querySelectorAll('.pads .held'), (b) => b.dataset.key)
+            .sort()
+            .join() === want,
+        keys.slice().sort().join(),
+        { timeout: 1200 },
+      )
+      .catch(async (err) => {
+        console.error(
+          'Expected',
+          keys,
+          'got',
+          await p.locator('.pads .held').evaluateAll((bs) => bs.map((b) => b.dataset.key)),
+        )
+        throw err
       })
-    }
-    for (const k of keys.filter((k) => !down.includes(k))) {
-      down.push(k)
-      await connection.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: down.map((key) => positions[key]),
-      })
-    }
   }
+  async function hold(...keys) {
+    const isDown = (k, list) => list.some((key) => positions[key].id === positions[k].id)
+    const released = down.filter((k) => !isDown(k, keys))
+    const remaining = keys.filter((k) => isDown(k, down))
+    if (released.length) await send('touchEnd', released)
+    if (remaining.some((k) => !down.includes(k))) await send('touchMove', remaining)
+    if (keys.length > remaining.length) await send('touchStart', keys)
+    down = keys
+    await verify(keys)
+  }
+  await hold('ArrowLeft', 'Space')
+  await hold('ArrowRight', 'ArrowDown')
   await hold('ArrowDown')
   const slowed = await step(80)
   assert(slowed.v < c.v - 6)
@@ -182,14 +226,20 @@ async function phone() {
   await click('pause')
   await click('rematch')
   c = await car()
-  let turn = 0
+  let turn = 0,
+    braking = false
   const shots = [580, 740, 802, 1123, 2500, 3000]
   while (!c.finish && c.ticks < 13000) {
     const k = pilot(c, t)
     const next = Math.abs(k.turn) > 0.42 ? Math.sign(k.turn) : 0
-    if (next !== turn) {
-      if (next) await hold(next === 1 ? 'ArrowRight' : 'ArrowLeft', 'Space')
-      else await hold()
+    if (next !== turn || k.brake !== braking) {
+      // Two thumbs. A driver can't depend on pressing drift and brake
+      // simultaneously while also steering.
+      const buttons = next ? [next === 1 ? 'ArrowRight' : 'ArrowLeft'] : []
+      if (k.brake) buttons.push('ArrowDown')
+      else if (next) buttons.push('Space')
+      await hold(...buttons)
+      braking = k.brake
       turn = next
     }
     c = await step(12)
@@ -199,7 +249,7 @@ async function phone() {
   assert(c.finish)
   await step(55)
   const run = await report('touch')
-  assert(run.boosts > 0 && run.finish < 75000)
+  assert(run.boosts > 5 && run.finish < 81000 && run.hits < 2)
   await shot('touch-result')
   await p.close()
 }

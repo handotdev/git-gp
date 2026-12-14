@@ -5,6 +5,7 @@ import { clamp } from './calendar.ts'
 import { racePath } from './conditions.ts'
 import { icon, word } from './shell.ts'
 import { createFilm } from './shoot.ts'
+import { featuredRace } from './feature.ts'
 import { soundtrack } from './reelScore.ts'
 import { Replay, pack, MAX_LINK, type Cup } from './replay.ts'
 import type { Format } from './clipEncoder.ts'
@@ -28,7 +29,7 @@ export function openStudio(
     opponent = cup.b[0] && cup.a[0]
   const t = world.track,
     handle = t.cal.data.handle
-  const featured = !!cup.demo && hero.ms === 68084 && opponent?.ms === 68091
+  const featured = featuredRace(cup, opponent, hero)
   const film = createFilm(
     new Replay(t, hero),
     opponent ? new Replay(t, opponent) : undefined,

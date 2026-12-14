@@ -1,5 +1,5 @@
 import { clamp, mix, smooth } from './calendar.ts'
-import { LIMIT, type Course } from './course.ts'
+import { LIMIT, type Course, type Turn } from './course.ts'
 export const HZ = 120,
   DT = 1 / HZ,
   MAX_TICKS = HZ * 600
@@ -62,6 +62,7 @@ export function tick(c: Car, t: Course, input: Input) {
   }
   const dt = DT,
     p = t.at(c.s),
+    classic = t.cal.data.generator === 1,
     v = c.v
   c.ticks++
   c.boost = Math.max(0, c.boost - dt)
@@ -76,31 +77,51 @@ export function tick(c: Car, t: Course, input: Input) {
   const demand = p.k * v * v
   // Lane-relative dynamics. Steering assist carries part of the load.
   // At high speed tyre saturation leaves an outward pull on tight exits.
-  const pull = demand * (0.46 + 0.244 * f) + p.bank * 14
+  const saturation = smooth(47, 78, Math.abs(demand))
+  const pull = demand * (classic ? 0.46 + 0.244 * f : (0.79 + 0.25 * f) * (1 + saturation)) + p.bank * 14
   const lateral = (29 + f * 20) * clamp(v / 18) * c.turn
-  const damping = 3.37 - 0.79 * drift
-  const grip = 1 - 0.24 * smooth(30, 65, Math.abs(demand)) + 0.17 * drift
+  const damping = classic ? 3.37 - 0.79 * drift : 3.2 - 0.67 * drift
+  const grip = classic
+    ? 1 - 0.24 * smooth(30, 65, Math.abs(demand)) + 0.17 * drift
+    : 1 - 0.29 * smooth(30, 75, Math.abs(demand)) + 0.1 * drift
   const edge = smooth(5.1, LIMIT, Math.abs(c.u))
-  const force = lateral * grip - pull - c.side * damping - edge * Math.sign(c.u) * 6
+  let force = lateral * grip - pull - c.side * damping - edge * Math.sign(c.u) * 6
+  // On a clean run the outer kerb helps catch a slide. Take the energy
+  // out of outward motion only, so lifting or countersteering still works.
+  // No help when coasting hands-off or scraping a rail. A frozen v1 ghost
+  // and its challenger both retain the original dynamics.
+  if (edge && !classic) {
+    const side = Math.sign(c.u)
+    const catchSlide = smooth(0.42, 0.95, c.clean) * smooth(0.02, 0.45, Math.abs(c.turn) + drift)
+    force -=
+      side *
+      edge *
+      catchSlide *
+      (1 - 0.95 * smooth(49, 78, Math.abs(demand))) *
+      (22 + 4.2 * Math.max(0, c.side * side))
+  }
   c.side += force * dt
   c.u += c.side * dt
   const old = c.s
-  let speed =
-    (input.gas ? 16.4 * (1 - 0.55 * f) : 0) -
-    (input.brake ? (sliding ? 8 : 23) : 0) -
-    1.95 -
-    0.00098 * v * v -
-    9 * p.grade
+  const pedal = classic
+    ? (input.gas ? 16.4 * (1 - 0.55 * f) : 0) - (input.brake ? (sliding ? 8 : 23) : 0)
+    : input.brake
+      ? -28
+      : input.gas
+        ? 19.5 * (1 - 0.52 * f)
+        : 0
+  let speed = pedal - 1.95 - 0.00098 * v * v - 9 * p.grade
   const outside = clamp(-p.k * c.u * 28)
   const scrub = smooth(18, 58, Math.abs(demand)) * (2.9 + outside * 6.45) * (1 - 0.73 * drift)
   speed -= 1.01 * drift + 0.22 * Math.abs(c.turn) + 0.013 * Math.abs(c.side) ** 2 + scrub + edge * 1.67
-  if (c.boost > 0 && input.gas) speed += 14
+  if (c.boost > 0 && input.gas && (classic || !input.brake)) speed += 14
+  if (!classic) speed -= saturation * 7
   if (v > 76) speed -= (v - 76) * (c.boost ? 1.6 : 3.4)
   c.v = clamp(v + speed * dt, 0, 87)
   c.accel = mix(c.accel, speed, 0.08)
   if (Math.abs(c.u) > LIMIT) {
     if (!c.hit) {
-      c.v *= 0.79
+      c.v *= classic ? 0.79 : 0.65
       c.hits++
     }
     c.hit = 0.46
@@ -134,7 +155,23 @@ export function tick(c: Car, t: Course, input: Input) {
     c.s = t.length
   }
 }
+// Positive when the approach speed exceeds the available braking distance.
+// A driver following the HUD needs time to react before the braking point.
+export function brakeMargin(c: Car, corner: Turn, reaction = 0) {
+  const distance = Math.max(0, corner.s - c.s - 16 - reaction * c.v)
+  return c.v - Math.sqrt(corner.speed ** 2 + 2 * 38 * distance)
+}
 export function pilot(c: Car, t: Course, style = 0): Input {
+  if (t.cal.data.generator !== 1) {
+    const aim = t.at(c.s + c.v * 0.34),
+      p = t.at(c.s + c.v * 0.14)
+    const line = clamp(aim.k * 340, -4, 4) + style
+    const turn = clamp(((line - c.u) * 5.2 - 0.4 * c.side + p.k * c.v * c.v + p.bank * 14) / 44, -1, 1)
+    const drift = Math.abs(turn) > 0.45 && c.v > 43 && p.k * turn > 0.0015
+    const next = t.turns.find((a) => a.s > c.s + 12)
+    const brake = !!next && brakeMargin(c, next) > (c.accel < -18 ? -1.3 : 0)
+    return { gas: !brake, turn, drift, brake, reset: false }
+  }
   const aim = t.at(c.s + c.v * 0.34),
     p = t.at(c.s + c.v * 0.11)
   const line = clamp(aim.k * 460, -4.6, 4.6) + style

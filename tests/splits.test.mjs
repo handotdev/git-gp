@@ -14,8 +14,8 @@ test('monthly sectors preserve the seven millisecond finish, event counts and pa
   const run = new Replay(t, data.b[0]),
     peer = new Replay(t, data.a[0])
   const { parts, at, swing } = sectors(run, peer)
-  assert.equal(sum(parts, 'own'), 68084)
-  assert.equal(sum(parts, 'peer'), 68091)
+  assert.equal(sum(parts, 'own'), 75322)
+  assert.equal(sum(parts, 'peer'), 75329)
   assert.equal(sum(parts, 'delta'), -7)
   assert.equal(sum(parts, 'total'), t.cal.total)
   assert.equal(sum(parts, 'hits'), run.result.hits)
@@ -23,8 +23,8 @@ test('monthly sectors preserve the seven millisecond finish, event counts and pa
   assert.equal(parts[0].label, 'Dec 2025')
   assert.equal(parts.at(-1).label, 'Dec 2026')
   assert(swing.delta > 0)
-  assert.equal(at(t.length).ms, 68084)
-  assert.equal(at(t.length).other, 68091)
+  assert.equal(at(t.length).ms, 75322)
+  assert.equal(at(t.length).other, 75329)
   for (const p of parts) {
     assert.equal(t.dayAt(p.a).month, p.label.slice(0, 3))
     assert.equal(at(p.a).day.month, p.label.slice(0, 3))

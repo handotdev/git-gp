@@ -30,7 +30,7 @@ With `npm run dev` on port 4267, use another terminal in this folder. The tools 
 ```sh
 node tools/challenge.mjs
 MOVIE=.work/score-final CUT=cut TO=18 node tools/audio.mjs
-MOVIE=.work/proof CUT=run TO=79.5 node tools/audio.mjs
+MOVIE=.work/proof CUT=run node tools/audio.mjs
 MOVIE=.work/final-wide CUT=cut RAW=1 FPS=60 W=1920 H=1080 CRF=17 node tools/record.mjs
 MOVIE=.work/final-tall CUT=cut RAW=1 FPS=60 W=1080 H=1920 CRF=17 node tools/record.mjs
 GP_URL='http://127.0.0.1:4267/?night=1' MOVIE=.work/final-night CUT=cut RAW=1 FPS=60 W=1920 H=1080 CRF=17 node tools/record.mjs
@@ -40,9 +40,9 @@ node tools/masters.mjs
 node tools/check-media.mjs
 ```
 
-The deterministic replay advances in 120 Hz physics steps. Camera cuts sample complete input traces. The red car crosses the beam in 1:08.084, 7 ms ahead of the blue ghost. The separate real-time test uses keyboard events at about 20 Hz with a normal running clock and a canvas recorder. Its exact performance varies. All music and effects come from the game's Web Audio synthesizer.
+The deterministic replay advances in 120 Hz physics steps. Camera cuts sample complete input traces. The red car crosses the beam in 1:15.322, 7 ms ahead of the blue ghost. The last lead change is 34.37 m from the timing beam. The separate real-time test uses keyboard events at about 20 Hz with a normal running clock and a canvas recorder. Its exact performance varies. All music and effects come from the game's Web Audio synthesizer.
 
-The two social copies are 18 s, 30 fps H.264 High with stereo AAC. Landscape is 1920 × 1080. Vertical is composed at 1080 × 1920 and encoded at 1008 × 1792 to fit [X web uploads](https://help.x.com/en/using-x/x-videos). Both have a 60 fps master. Use `tools/watch.py FILE.mp4 0.75 260 4` with Python, Pillow and imageio-ffmpeg to make a frame sheet.
+The landscape and portrait social copies are 18 s, 30 fps H.264 High with stereo AAC. Landscape is 1920 × 1080. Vertical is composed at 1080 × 1920 and encoded at 1008 × 1792 to fit [X web uploads](https://help.x.com/en/using-x/x-videos). Both have a 60 fps master. Use `tools/watch.py FILE.mp4 0.75 260 4` with Python, Pillow and imageio-ffmpeg to make a frame sheet.
 
 ## Your own footage
 

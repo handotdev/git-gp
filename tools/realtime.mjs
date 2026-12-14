@@ -104,6 +104,7 @@ try {
   await p.click('[data-do=start]')
   await p.waitForFunction(() => gp.view === 'race')
   let turn = 0,
+    braking = false,
     onboard = false,
     changes = 0
   const key = (i) => (i > 0 ? 'd' : 'a')
@@ -113,6 +114,11 @@ try {
     if (car.finish) break
     const cmd = pilot(car, t)
     const next = Math.abs(cmd.turn) > 0.431 ? Math.sign(cmd.turn) : 0
+    if (cmd.brake !== braking) {
+      if (cmd.brake) await kb.down('s')
+      else await kb.up('s')
+      braking = cmd.brake
+    }
     if (turn !== next) {
       if (turn) await kb.up(key(turn))
       if (!next) await kb.up('Space')
@@ -123,7 +129,8 @@ try {
       turn = next
       changes++
     }
-    const cockpit = car.s > 1980 && car.s < 2890
+    const bay = t.crossings[0]
+    const cockpit = car.s > bay.s - 175 && car.s < bay.end + 243
     if (cockpit !== onboard) {
       await kb.press('v')
       onboard = cockpit
@@ -136,6 +143,7 @@ try {
       car.hits,
       car.boosts,
       car.v,
+      braking,
     ])
     if (readings.length % 370 === 0)
       console.log(
@@ -147,6 +155,7 @@ try {
     await delay(48)
   }
   await kb.up('w')
+  if (braking) await kb.up('s')
   await p.waitForFunction(() => gp.view === 'podium')
   const { recording, cup } = await p.evaluate(async () => ({
     recording: await window.shootDone,

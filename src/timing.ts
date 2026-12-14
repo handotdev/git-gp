@@ -55,7 +55,7 @@ export function raceData(
       </div>
       <div class="slip-main">
         <div class="slip-race">
-          <div class="overline">${icon('flag')} ${meter(t.length)} &nbsp; / &nbsp; ${cal.range}</div>
+          <div class="overline">${icon('speed')} ${meter(t.length)} &nbsp; / &nbsp; ${cal.range}</div>
           <div class="slip-hero">
             <h2>Race data</h2>
             <b>${time(c.finish)}</b>
@@ -82,11 +82,11 @@ export function raceData(
               <div class="slip-position"></div>
               <div class="slip-choices">
                 <button class="slip-watch">${icon('play')}Watch here</button>
-                <button class="slip-practice" title="Drive 420 metres against your old line">${icon('flag')}Practice</button>
+                <button class="slip-practice" title="Drive 420 metres against your old line">${icon('repeat')}Practice</button>
               </div>
             </div>
           </div>
-          <button class="insight">${icon('flag')} ${sub} ${icon('arrow')}</button>
+          <button class="insight">${icon('pin')} ${sub} ${icon('arrow')}</button>
         </div>
         <div class="slip-months">
           <div class="slip-title">Sector times <span>SECONDS</span></div>

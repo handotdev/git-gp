@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { statSync } from 'node:fs'
+import { feature, runLength } from '../src/feature.ts'
 
 const ffmpeg = process.env.FFMPEG || 'ffmpeg'
 const targets = {
@@ -10,7 +11,7 @@ const targets = {
   'media/git-gp-vertical.mp4': [1008, 1792, 30, 540],
   'media/git-gp-night.mp4': [1920, 1080, 30, 540],
   'public/sundaze.mp4': [960, 540, 30, 540],
-  'media/git-gp-uncut.mp4': [1920, 1080, 60, 4770],
+  'media/git-gp-uncut.mp4': [1920, 1080, 60, runLength(feature.winner) * 60],
   'media/git-gp-keyboard.mp4': [1280, 720, 30, 0],
 }
 const only = process.argv.slice(2)

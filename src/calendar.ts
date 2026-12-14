@@ -20,6 +20,9 @@ export const rnd = (n: number) => {
 }
 export const palette = ['#e2e5dc', '#a1e598', '#4dcd74', '#14a65d', '#006c45']
 export type Year = {
+  // Set only when decoding a frozen legacy challenge. A JSON import
+  // always gets the current generator, even if its author set this field.
+  generator?: 1
   handle: string
   start: string
   counts: number[]

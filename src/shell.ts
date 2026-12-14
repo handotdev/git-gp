@@ -1,9 +1,9 @@
 import { circuitName } from './labels.ts'
+import { pace } from './pace.ts'
 import { svgMark } from './identity.ts'
-import { demo } from './calendar.ts'
+import { featuredRace } from './feature.ts'
 import { gap, time, type Car } from './drive.ts'
 import { meter } from './hud.ts'
-import { id } from './replay.ts'
 import type { Course } from './course.ts'
 import { totals, battle, type Cup } from './replay.ts'
 export const paths = {
@@ -13,7 +13,6 @@ export const paths = {
   plus: 'M12 4v16M4 12h16',
   minus: 'M4 12h16',
   pin: 'M4 12a8 8 0 1 1 16 0 8 8 0 0 1-16 0ZM12 1v4m0 14v4M1 12h4m14 0h4',
-  flag: 'M4 21V4M5 4c5-5 8 4 15 0v10c-7 4-10-5-15 0',
   arrow: 'M3 12h17M14 5l7 7-7 7',
   back: 'M20 12H3m7 7-7-7 7-7',
   down: 'M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4',
@@ -73,8 +72,7 @@ export function homePage(sound: boolean) {
 export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b', saved: boolean) {
   const title = cup.tracks.length === 2 ? 'Home & Away' : cup.a.length ? 'Beat my time' : 'Time trial'
   const opponent = slot === 'a' ? cup.b[leg] : cup.a[leg]
-  const feature =
-    cup.demo && opponent?.ms === 68091 && cup.tracks.length === 1 && id(cup.tracks[0]) === id(demo())
+  const feature = featuredRace(cup, opponent)
   const name = circuitName(cup.tracks[leg])
   return `<div class="page">
     ${head(sound)}
@@ -122,6 +120,8 @@ export function results(
     last = leg === cup.tracks.length - 1
   const win = other && own.ms < other.ms,
     diff = other ? own.ms - other.ms : 0
+  const solo = !duo && !other ? pace(t, own.ms) : undefined
+  const rank = solo?.earned?.name
   const label = duo
     ? (leg ? 'Away' : 'Home') + ' / ' + (leg + 1) + ' of 2'
     : other
@@ -130,21 +130,30 @@ export function results(
         : diff
           ? 'Target missed'
           : 'Dead heat'
-      : isBest
-        ? 'Personal best'
-        : 'Finish'
+      : rank
+        ? rank + (isBest ? '  ·  Personal best' : '  ·  Time trial')
+        : isBest
+          ? 'Personal best'
+          : 'Finish'
   const note = other
     ? gap(diff) + ' s  ·  ' + (live ? 'live rival' : 'vs ghost')
-    : meter(t.length) +
-      '  ·  ' +
-      Math.round(c.peak * 3.6) +
-      ' km/h  ·  ' +
-      c.boosts +
-      (c.boosts === 1 ? ' boost' : ' boosts')
+    : solo?.next
+      ? ((own.ms - solo.next.ms) / 1000).toFixed(3) +
+        ' s to ' +
+        solo.next.name +
+        '  ·  ' +
+        c.hits +
+        (c.hits === 1 ? ' hit' : ' hits')
+      : meter(t.length) +
+        '  ·  ' +
+        Math.round(c.peak * 3.6) +
+        ' km/h  ·  ' +
+        c.boosts +
+        (c.boosts === 1 ? ' boost' : ' boosts')
   return `<div class="page finish">
     ${head(sound, false, true)}
     <div class="hero">
-      <div class="overline">${icon('flag')} ${label}</div>
+      <div class="overline">${label}</div>
       <h1 class="chron">${time(own.ms)}</h1>
       <p class="fine">${note}</p>
     </div>
@@ -204,8 +213,8 @@ export function guide() {
       <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
       <span>Camera / night race</span><b>V &nbsp; N</b>
     </div>
-    <p>Hold drift while steering into a corner. When the meter turns lime, release for a burst of speed. Stay off the rails.</p>
-    <p class="fine">Touch uses auto-throttle. Tap or hold the arrows to steer. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
+    <p>Beat the time below the clock for bronze, silver or gold. When the turn sign goes red, brake down to the speed shown. Hold drift as you turn, then release when the meter turns lime for a burst of speed.</p>
+    <p class="fine">Touch uses auto-throttle. Slide between the arrows to steer and from Brake to Drift to corner. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
     ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
@@ -214,7 +223,7 @@ export const pause = (
   practice = false,
 ) => `<div class="overline">${practice ? 'Practice' : watch ? 'Replay' : 'Time trial'}</div><h2>Paused</h2>
   ${actions(btn('resume', 'Resume', 'play') + button('rematch', 'Restart', 'repeat', 'outline'))}
-  ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'flag'))) + button('options', 'Settings', 'settings'))}
+  ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'repeat'))) + button('options', 'Settings', 'settings'))}
   ${practice ? button('endPractice', 'Back to race data', 'back') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave circuit', 'back')}`
 export const config = (
   o: {

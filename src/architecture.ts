@@ -357,10 +357,46 @@ export function architecture(t: Course) {
     atlas.front('title', p, side * x, y - 0.33, 0.188, -6.82, 1.92, logoInk)
     lit.material(coral).box(pt(p, z, y + 0.215), 0.38, 0.29, 0.38, p.yaw)
   })
+  // Distance boards belong to the outside rail, before the driver turns
+  // in. Keep them clear of the streak portals and bridge anchorages.
+  const distances: number[] = []
+  if (t.cal.data.generator !== 1)
+    for (const turn of t.turns) {
+      if (turn.speed > 69) continue
+      const side = turn.k > 0 ? -1 : 1
+      for (const metres of [100, 50]) {
+        const s = turn.s - metres
+        if (s < 35 || [...panels, ...signs, ...distances].some((a) => Math.abs(a - s) < 6)) continue
+        if (
+          streak &&
+          streak.length >= 3 &&
+          s >= t.dayS(streak.start) - 4 &&
+          s <= t.dayS(streak.start + streak.length - 1) + 4
+        )
+          continue
+        distances.push(s)
+        const p = t.at(s)
+        const height = 2.53 + p.bank * 9.4 * side
+        const z = side * 10.13
+        m.material(metal).beam(offset(p, side * 9.26, 1), pt(p, side * 9.26, height), 0.103, 6)
+        m.material(dark).box(pt(p, z, height), 0.19, 1.73, 3.02, p.yaw)
+        atlas.front('brake' + metres, p, z, height, -0.112, 2.91, 1.61, (g, w, h) => {
+          g.fillStyle = '#fffbea'
+          g.fillRect(0, 0, w, h)
+          g.fillStyle = color(coral)
+          g.fillRect(6, 0, 25, h)
+          g.fillRect(w - 31, 0, 25, h)
+          g.fillStyle = '#101f22'
+          g.font = '114px Anton'
+          g.scale(1.94, 1)
+          g.fillText(String(metres), w / 3.88, h * 0.55, 204)
+        })
+      }
+    }
   // Armco direction chevrons and paired, canted marina light standards.
   for (let s = 27; s < t.length; s += 13) {
     const p = t.at(s)
-    if (Math.abs(p.k) < 0.00397) continue
+    if (Math.abs(p.k) < 0.00397 || distances.some((a) => Math.abs(a - s) < 6)) continue
     const outer = p.k > 0 ? -1 : 1
     const a = offset(p, outer * 9.11, 2.05)
     const tilt = -outer * 0.43
@@ -383,7 +419,11 @@ export function architecture(t: Course) {
   }
   for (let s = -78; s < t.length + 82; s += 31) {
     const p = t.at(s)
-    if (signs.some((a) => Math.abs(s - a) < 12) || t.crossings.some((g) => s > g.s - 6 && s < g.end + 6))
+    if (
+      signs.some((a) => Math.abs(s - a) < 12) ||
+      distances.some((a) => Math.abs(a - s) < 3) ||
+      t.crossings.some((g) => s > g.s - 6 && s < g.end + 6)
+    )
       continue
     const j = (s + 78) % 62 === 0 ? 1 : -1
     const a = offset(p, 9.19 * j, 0.7),

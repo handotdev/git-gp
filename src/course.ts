@@ -1,10 +1,12 @@
+import { streets } from './routing.ts'
 import { clamp, describe, mix, rnd, smooth, type Year, type Cell, type Calendar } from './calendar.ts'
-export const GENERATOR = 1,
+export const GENERATOR = 2,
   BLOCK = 88,
   HALF = 8.8,
   LIMIT = HALF - 1.14,
   STEPS = 48,
   STEP = BLOCK / STEPS
+export const generation = (y: Year) => (y.generator === 1 ? 1 : GENERATOR)
 export const START = -0.375,
   END = 52.375
 export const X = (w: number) => (w - 26) * BLOCK
@@ -20,7 +22,15 @@ export type Knot = {
   grade: number
   k: number
 }
-export type Turn = { s: number; start: number; end: number; k: number; id: number; label: string }
+export type Turn = {
+  s: number
+  start: number
+  end: number
+  k: number
+  id: number
+  label: string
+  speed: number
+}
 export type Tower = { d: Cell; x: number; z: number; dx: number; dz: number; h: number; kind: number }
 export type Crossing = { s: number; end: number; length: number; first: number }
 const cache = (fn: (i: number) => number) => {
@@ -70,6 +80,7 @@ function layout(cal: Calendar) {
         span = Math.min(6.2, (b - a) * 0.86)
       return { a: mid - span / 2, b: mid + span / 2, ...g }
     })
+  // Version 1 controls are retained for already shared replay links.
   const raw = cache((i) => {
     const { weight, c, active, hash } = weekly(i)
     const near = (weekly(i - 1).c + weekly(i + 1).c) * 0.5
@@ -93,8 +104,11 @@ function layout(cal: Calendar) {
     const { weight, active } = weekly(i)
     return 7.5 + smooth(1, 4, i) * (Math.sin(i * 0.52) * 3 + Math.min(7, weight * 0.36) + active * 0.75)
   })
-  let z = Array.from({ length: 59 }, (_, i) => raw(i - 3)),
-    repairs = 0
+  const z =
+    generation(cal.data) === 1
+      ? Array.from({ length: 59 }, (_, i) => raw(i - 3))
+      : streets(cal, stats, bays, BLOCK)
+  let repairs = 0
   // The second derivative of a uniform cubic B-spline linearly interpolates
   // these second differences. Bounding them is conservative at every point.
   function fair(values: number[], cap: number) {
@@ -111,7 +125,7 @@ function layout(cal: Calendar) {
       if (!changed) break
     }
   }
-  fair(z, 0.01165 * BLOCK ** 2)
+  fair(z, (cal.data.generator === 1 ? 0.01165 : 0.0201) * BLOCK ** 2)
   const heights = Array.from({ length: 59 }, (_, i) => lift(i - 3))
   // A cubic's vertical derivative is a convex combination of adjacent
   // first differences. Keep local grade under 11.35%, including weeks
@@ -210,7 +224,9 @@ export function course(data: Year) {
   for (let i = 1; i < knots.length; i++) {
     if (knots[i].k * knots[i - 1].k <= 0 || i === knots.length - 1) {
       const p = knots[peak]
-      if (Math.abs(p.k) > 0.002 && knots[i].s - knots[a].s > 36) {
+      const sweep = Math.abs(knots[i].yaw - knots[a].yaw)
+      // Tiny corrections along a street don't need a numbered turn.
+      if (Math.abs(p.k) > 0.002 && knots[i].s - knots[a].s > 36 && (data.generator === 1 || sweep > 0.33)) {
         turns.push({
           id: turns.length + 1,
           s: p.s,
@@ -218,6 +234,9 @@ export function course(data: Year) {
           start: knots[a].s,
           end: knots[i].s,
           label: dayAt(p.s).label,
+          // Sustained changes of heading need more margin than a short kink
+          // with the same radius. This is advice, never a vehicle speed cap.
+          speed: clamp(Math.sqrt((50 + 8.5 * smooth(1.5, 0.6, sweep)) / Math.abs(p.k)), 47, 87),
         })
       }
       a = i
@@ -298,7 +317,7 @@ export function check(track: Course) {
   const spawn = track.at(0),
     valid =
       width >= 17.59 &&
-      curvature <= 0.012 &&
+      curvature <= (track.cal.data.generator === 1 ? 0.012 : 0.0202) &&
       grade <= 0.115 &&
       bank <= 0.12 &&
       clearance > 14 &&

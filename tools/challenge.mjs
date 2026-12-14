@@ -14,8 +14,8 @@ export function drive(t, style = 0, fn) {
   }
   return rec.save()
 }
-// Same car, course, input codec and physics as the game. Driver 07 loses
-// 11 ticks on the lights and takes a wider approach. The two demo drivers
+// Same car, course, input codec and physics as the game. Driver B loses
+// 17 ticks on the lights and takes a wider approach. The two demo drivers
 // choose different corners to slide. Neither pace nor timing is scripted.
 export function photoFinish() {
   const y = demo(),
@@ -26,8 +26,8 @@ export function photoFinish() {
       if (lift.some((i) => Math.abs(c.s - t.turns[i - 1].s) < 90)) input.drift = false
       return input
     })
-  const a = run(-2.49, 0, [10, 17]),
-    b = run(1.6, 11, [12])
+  const a = run(-2.42, 0, [5, 10, 17, 22]),
+    b = run(1.81, 17, [21])
   return { ...event([y]), demo: true, a: [{ ...a, demo: true }], b: [{ ...b, demo: true }] }
 }
 if (process.argv[1]?.endsWith('/challenge.mjs')) {

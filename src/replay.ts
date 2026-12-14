@@ -1,13 +1,18 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { year, type Year, clamp, mix } from './calendar.ts'
-import { course, GENERATOR, type Course } from './course.ts'
+import { course, GENERATOR, generation, type Course } from './course.ts'
 import { start, tick, MAX_TICKS, HZ, type Input, type Car } from './drive.ts'
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
 const MAX_RAW = 405000
 export type Race = { ms: number; keys: string; demo?: true }
 export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
-export const event = (tracks: Year[]): Cup => ({ version: GENERATOR, tracks, a: [], b: [] })
+export const event = (tracks: Year[]): Cup => ({
+  version: tracks.length ? generation(tracks[0]) : GENERATOR,
+  tracks,
+  a: [],
+  b: [],
+})
 export const msAt = (c: Car) => c.finish || (1000 * c.ticks) / HZ
 export const binary = (b: Uint8Array) => {
   let text = ''
@@ -25,7 +30,7 @@ export function digest(str: string) {
   return (h >>> 0).toString(36)
 }
 export function id(y: Year) {
-  return 'gp.' + GENERATOR + '.' + digest(JSON.stringify([y.start, y.counts, y.levels]))
+  return 'gp.' + generation(y) + '.' + digest(JSON.stringify([y.start, y.counts, y.levels]))
 }
 export const code = (v: Input) =>
   Math.round(clamp(v.turn, -1, 1) * 7) +
@@ -133,6 +138,7 @@ export class Replay {
   }
 }
 export function pack(cup: Cup) {
+  if (cup.tracks.some((y) => generation(y) !== cup.version)) throw Error('Mixed course versions.')
   const raw = JSON.stringify({
     version: cup.version,
     tracks: cup.tracks.map(year),
@@ -153,9 +159,11 @@ export function unpack(src: string): Cup {
   const raw = inflateSync(bytes(data), { out: new Uint8Array(MAX_RAW + 1) })
   if (raw.length > MAX_RAW) throw Error('Expanded replay exceeds the limit.')
   const c = JSON.parse(strFromU8(raw))
-  if (c?.version !== GENERATOR || !Array.isArray(c.tracks) || ![1, 2].includes(c.tracks.length))
+  if (![1, GENERATOR].includes(c?.version) || !Array.isArray(c.tracks) || ![1, 2].includes(c.tracks.length))
     throw Error('Incompatible track version.')
-  const cup = event(c.tracks.map(year))
+  const tracks: Year[] = c.tracks.map(year)
+  if (c.version === 1) for (const y of tracks) y.generator = 1
+  const cup = event(tracks)
   if (c.demo === true) cup.demo = true
   if (
     !Array.isArray(c.a) ||

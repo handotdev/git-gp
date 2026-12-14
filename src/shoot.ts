@@ -10,6 +10,7 @@ import { course, offset, type Course } from './course.ts'
 import { Hud, paper, acid, fitLabel, meter, type Status } from './hud.ts'
 import { time, gap, type Car } from './drive.ts'
 import { editPlan } from './highlights.ts'
+import { feature, runLength } from './feature.ts'
 import type { World } from './world.ts'
 type Shot = 'year' | 'drive' | 'turn' | 'pass' | 'suspension' | 'close' | 'sprint' | 'result' | 'loop'
 export type Sample = {
@@ -53,24 +54,30 @@ function closeCamera(w: World, s: Sample, featured: boolean) {
     // the rear view for the flyby before making the shadow and sea passes.
     w.city.update(1, c.s, w.high, true)
     w.visible(0, w.high, true)
-    // A low travelling camera inside the left rail, looking back at 07.
+    // A low travelling camera inside the left rail, looking back at the driver.
     const eye = featured
       ? mix(-6.83, -1.8, e)
       : clamp(c.u + (c.u < 0 ? 1 : -1) * mix(5.5, 2.3, e), -7.7, 7.7)
-    const pos = U(mix(13.6, portrait ? 9.86 : 6.71, e), mix(3.33, 0.72, e), eye)
+    const pos = U(mix(13.6, portrait ? 10.88 : 7.49, e), mix(3.33, 0.72, e), eye)
     const target = U(
       0,
       1.27 + 1.26 * (1 - e) + (portrait ? 1.12 : 0),
-      featured ? c.u - (portrait ? 1.67 - 0.19 * e : 0.71) : mix(c.u, rival, 0.25),
+      featured ? c.u - (portrait ? 1.67 - 0.16 * e : 1.18) : mix(c.u, rival, 0.25),
     )
     aim(pos, target, portrait ? 72 : 42, mix(-0.103, 0.056, q))
   } else if (shot === 'pass') {
-    const vehicle = mix(c.u, rival, 0.34)
-    const rear = portrait ? 12.25 : 9.35
+    // Follow the overtaken car a little as it drops back towards the
+    // lens. In portrait the nearest wheel can otherwise exit the frame.
+    const vehicle = mix(c.u, rival, featured ? 0.49 : 0.34)
+    const rear = portrait ? 14.37 : 10.15
     aim(
-      U(-rear, 2.5 + q * 0.45, clamp(vehicle + 0.93, -7.85, 7.85)),
-      U(7.19, 1.53, vehicle - 0.52),
-      portrait ? 69 : 53,
+      U(
+        -rear,
+        2.5 + q * 0.45,
+        clamp(vehicle + 0.62 - (featured ? 1.55 * smooth(0.13, 0.9, q) : 0), -7.85, 7.85),
+      ),
+      U(5.89, 1.58, vehicle - (featured ? 0.58 + (portrait ? 0.49 : 0.16) * smooth(0, 0.73, q) : 0.39)),
+      portrait ? 71 : 55,
       -p.bank * 0.45,
     )
   } else if (shot === 'turn') {
@@ -89,14 +96,16 @@ function closeCamera(w: World, s: Sample, featured: boolean) {
       -p.bank * 0.51,
     )
   } else if (shot === 'sprint' || (shot === 'result' && s.outro < 0.425)) {
-    const center = c.u + (rival - c.u) * clamp(3.1 / Math.max(6.2, Math.abs(c.u - rival)))
-    const d = portrait ? 13.4 : 9.26
+    const separation = Math.abs(c.u - rival)
+    const center = c.u + (rival - c.u) * clamp(3.35 / Math.max(6.7, separation))
+    const d = portrait ? 13.85 + 2.02 * smooth(4, 6.8, separation) : 9.26
+    const phase = shot === 'sprint' ? q : 1
     const { position, quaternion } = cam
     const normal = [position.clone(), quaternion.clone(), cam.fov] as const
     aim(
-      U(-d, 2.62 + 0.58 * (shot === 'sprint' ? q : 1), center),
-      U(11, 1.69, center),
-      portrait ? 66 : 52,
+      U(-d, 2.62 + 0.58 * phase, center),
+      portrait ? U(2.46, 1.98 + 0.22 * phase, center + 0.56) : U(9.26, 1.69, center),
+      portrait ? 69 : 52,
       -p.bank * 0.44,
     )
     const blend = ease(0, 0.425, s.outro)
@@ -128,7 +137,7 @@ function title(
       x = (W - w) / 2
     tag(g, x, y - size * 1.21, w, size * 2.32)
     const first = photo ? 'PHOTO FINISH' : target === s.c.finish ? 'DEAD HEAT' : 'FINISH'
-    const value = photo ? String(Math.abs(target - s.c.finish)).padStart(2, '0') + ' MS' : time(s.c.finish)
+    const value = photo ? Math.abs(target - s.c.finish) + ' MS' : time(s.c.finish)
     const note = photo
       ? time(s.c.finish) + '   /   ' + time(target)
       : target
@@ -192,9 +201,9 @@ export type Film = ReturnType<typeof createFilm>
 export function createFilm(hero: Replay, rival?: Replay, cut = true, featured = false, demoDriver = false) {
   const track = hero.track
   const finish = hero.result.finish / 1000
-  const duration = cut ? 18 : Math.ceil(finish + 10.5) + 0.5
+  const duration = cut ? feature.short : runLength(hero.result.finish)
   const shots = featured
-    ? { launch: 0, turn: 13.72, pass: 30.77, flyby: 33.77, close: 61.14, bay: track.crossings[0] }
+    ? { launch: 0, turn: 17.97, pass: 32.51, flyby: 36.07, close: 70.66, bay: track.crossings[0] }
     : editPlan(hero, rival)
   function get(now: number): Sample {
     let intro = Math.min(now, 7.5),

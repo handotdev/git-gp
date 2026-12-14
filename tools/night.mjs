@@ -68,7 +68,7 @@ try {
   const link = await a.p.inputValue('#link')
   assert.match(link, /\?night=1#gp=/)
   const run = unpack(link.split('#gp=')[1])
-  assert.equal(run.a[0].ms, 67498)
+  assert.equal(run.a[0].ms, 74843)
   await a.click('close')
   await a.click('reel')
   await a.p.click('[data-studio=link]')

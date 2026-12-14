@@ -35,7 +35,7 @@ export class Review {
       </div>
       <button data-review="speed" aria-label="Change playback speed">1×</button>
       <button data-review="camera" title="Change view (V)" aria-label="Change camera">${icon('camera')}<span>Chase</span></button>
-      ${lead ? '<button data-review="lead" aria-label="Replay lead change">' + icon('flag') + ' ' + lead.label + '</button>' : ''}`
+      ${lead ? '<button data-review="lead" aria-label="Replay lead change">' + icon('play') + ' ' + lead.label + '</button>' : ''}`
     tools.append(el)
     this.range = el.querySelector('input')!
     this.range.oninput = () => {

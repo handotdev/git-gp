@@ -4,8 +4,9 @@ import { browser, base } from './browser.mjs'
 import { writeFile, mkdir, open } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import assert from 'node:assert/strict'
+import { feature, runLength } from '../src/feature.ts'
 const args = {
-  duration: +process.env.TO || 19,
+  duration: +process.env.TO || (process.env.CUT === 'run' ? runLength(feature.winner) : feature.short),
   start: +process.env.FROM || 0,
   music: process.env.MUSIC !== '0',
   mode: process.env.CUT || 'pilot',

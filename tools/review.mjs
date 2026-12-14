@@ -132,7 +132,7 @@ try {
     await shot(13)
     await step(11000)
     assert.equal((await state()).view, 'podium')
-    assert.equal(await p.evaluate(() => gp.car.finish), 67498)
+    assert.equal(await p.evaluate(() => gp.car.finish), 74843)
     console.log(w, h, 'All views and lead replay verified at', highlight, Math.round(moment))
     await p.close()
   }

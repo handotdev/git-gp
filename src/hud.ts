@@ -4,7 +4,7 @@ import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
 import { palette, clamp, smooth, ease, weekDays } from './calendar.ts'
 import { offset, U, type Course } from './course.ts'
-import { time, gap, HZ, type Car } from './drive.ts'
+import { time, gap, HZ, brakeMargin, type Car } from './drive.ts'
 import type { Practice } from './practice.ts'
 import { msAt, type Replay } from './replay.ts'
 import type { World } from './world.ts'
@@ -145,7 +145,7 @@ export class Hud {
     if (!home) {
       const y1 = y - (tiny ? 34 : small ? 46 : 53)
       const named = cal.data.origin === 'demo'
-      const who = circuitName(cal.data)
+      const who = named && st.capture ? trackLabel(cal.data) : circuitName(cal.data)
       const label = source(t).toUpperCase()
       const sw = named ? 0 : label.length * (key * 0.613) + 25
       if (!named) {
@@ -419,6 +419,16 @@ export class Hud {
       const finish = (left < 240 || !!st.practice) && !corner
       const d = corner ? corner.s - c.s : left
       const straight = d > 330 && !finish
+      // Give the driver a little less than half a second to respond.
+      // The arrow stays put, even as the sign switches to a target speed.
+      const braking =
+        st.view === 'race' &&
+        !st.capture &&
+        t.cal.data.generator !== 1 &&
+        corner &&
+        d > 4 &&
+        c.v > corner.speed + 1.8 &&
+        brakeMargin(c, corner, 0.46) > 0
       const watchTight = st.view === 'watch' && W < 390
       const scale = portrait ? (watchTight ? 0.73 : 0.78) : ui
       const sx = portrait ? Math.max(174 + 22 * scale, W * 0.592) : W * 0.5,
@@ -426,9 +436,15 @@ export class Hud {
       g.save()
       g.translate(sx, sy)
       g.scale(scale, scale)
-      rounded(g, -68, -19, 136, 49, 5, navy)
+      rounded(g, -68, -19, 136, 49, 5, braking ? '#c43213' : navy)
       const dir = corner?.k && corner.k < 0 ? -1 : 1
-      const col = finish || straight ? acid : Math.abs(corner?.k ?? 0) > 0.008 ? '#ff9d64' : acid
+      const col = braking
+        ? light
+        : finish || straight
+          ? acid
+          : Math.abs(corner?.k ?? 0) > 0.008
+            ? '#ff9d64'
+            : acid
       g.save()
       g.translate(-43, 6)
       g.scale(dir, 1)
@@ -461,22 +477,30 @@ export class Hud {
       }
       g.restore()
       this.text(
-        finish
-          ? st.practice
-            ? 'SPLIT'
-            : 'FINISH'
-          : straight
-            ? 'STRAIGHT'
-            : corner
-              ? 'TURN ' + String(corner.id).padStart(2, '0')
-              : 'FINISH',
+        braking
+          ? 'BRAKE'
+          : finish
+            ? st.practice
+              ? 'SPLIT'
+              : 'FINISH'
+            : straight
+              ? 'STRAIGHT'
+              : corner
+                ? 'TURN ' + String(corner.id).padStart(2, '0')
+                : 'FINISH',
         -19,
         -5,
         11,
         light,
       )
       this.text(
-        d > 999 ? (d / 1000).toFixed(1) + ' KM' : d > 15 ? Math.round(d / 5) * 5 + ' M' : 'NOW',
+        braking && corner
+          ? Math.round((corner.speed * 3.6) / 5) * 5 + ' KM/H'
+          : d > 999
+            ? (d / 1000).toFixed(1) + ' KM'
+            : d > 15
+              ? Math.round(d / 5) * 5 + ' M'
+              : 'NOW',
         -20,
         14,
         16,

@@ -1,4 +1,6 @@
 import { browser, base } from './browser.mjs'
+import { feature } from '../src/feature.ts'
+import { HZ } from '../src/drive.ts'
 import { firefox, webkit } from 'playwright-core'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -56,7 +58,7 @@ for (const [engine, launch, viewport] of variants) {
       }
     })
     console.log(engine, initial)
-    assert.equal(initial.rival, 68091)
+    assert.equal(initial.rival, feature.rival)
     await shot('ready')
     await click('film')
     await p.waitForFunction(() => window.gp.view === 'watch')
@@ -64,13 +66,15 @@ for (const [engine, launch, viewport] of variants) {
       await p.evaluate((n) => window.gp.advance(n), n)
       await shot(String(i))
     }
-    const finish = await p.evaluate(() => {
-      const g = window.gp
-      const data = g.car
-      if (!data.finish) g.advance(Math.ceil(68.084 * 120 - data.ticks) + 2)
-      return g.car.finish
-    })
-    assert.equal(finish, 68084)
+    const finish = await p.evaluate(
+      (ticks) => {
+        const g = window.gp
+        if (!g.car.finish) g.advance(ticks - g.car.ticks + 2)
+        return g.car.finish
+      },
+      Math.ceil((feature.winner * HZ) / 1000),
+    )
+    assert.equal(finish, feature.winner)
     await p.evaluate(() => window.gp.advance(410))
     assert.equal(await p.evaluate(() => window.gp.view), 'ready')
     await click('start')
@@ -79,7 +83,7 @@ for (const [engine, launch, viewport] of variants) {
       window.gp.advance(13350)
       return window.gp.car.finish
     })
-    assert.equal(ms, 67498)
+    assert.equal(ms, 74843)
     await shot('finished')
     console.log(engine, 'verified demo and human-slot finish', finish, ms)
     await click('home')

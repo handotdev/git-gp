@@ -47,6 +47,10 @@ try {
       await p.locator('[data-do=open],[data-do=import],[data-do=cycle],[data-do=teaser]').count(),
       0,
     )
+    assert.equal(
+      await p.locator('.marque').evaluate((el) => getComputedStyle(el, '::before').content),
+      'none',
+    )
     await shot('start')
     const box = await grip.boundingBox()
     const x = box.x + box.width * 0.49,

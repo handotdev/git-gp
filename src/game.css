@@ -672,7 +672,7 @@ select {
 .pads [data-key='ArrowDown'] {
   background: #b72c18d6;
 }
-.pads .held {
+.pads [data-key].held {
   background: var(--lime);
   color: var(--ink);
 }

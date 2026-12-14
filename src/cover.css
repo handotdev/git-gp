@@ -174,20 +174,6 @@ body:has(#ui .home) :is(#hud, #screen) {
     linear-gradient(0deg, transparent, black 10% 96%, transparent);
   mask-composite: intersect;
 }
-/* The chequer and the five calendar squares in the dot share the same rake. */
-.marque::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  width: 88%;
-  height: 47%;
-  left: 37%;
-  top: 12%;
-  transform: skew(-16deg);
-  background: repeating-conic-gradient(#103f31 0 25%, transparent 0 50%) 100% 0 / auto 33.3333%;
-  background-size: min(5.25cqw, 16cqh) min(5.25cqw, 16cqh);
-  mask-image: linear-gradient(102deg, transparent 8%, #0002 85%);
-}
 @media (hover: hover) {
   .home .race:hover .icon {
     translate: 3px 0;
@@ -411,11 +397,6 @@ body:has(#ui .home) :is(#hud, #screen) {
     object-fit: contain;
     min-height: 0;
   }
-  .marque::before {
-    background-size: min(9cqw, 6cqh) min(9cqw, 6cqh);
-    top: 15%;
-    left: 34%;
-  }
   .home .spread .entry {
     grid-row: 3;
     text-align: center;
@@ -480,9 +461,6 @@ body:has(#ui .home) :is(#hud, #screen) {
   }
   .home .marque {
     width: min(120%, 84cqh);
-  }
-  .home .marque::before {
-    height: 38%;
   }
   .home .field,
   .home .race {
