@@ -45,7 +45,7 @@ Tap a day on the finish calendar to watch that section. **Race data** compares m
 
 Enter a GitHub name to race its **world record**. Until the first verified finish, a labeled CPU car sets the pace. The server replays each new contender and shares the fastest anonymous ghost. The first record freezes the track, so the same race works tomorrow. If the year has changed, choose **Pause → Race latest year** for a fresh unranked drive.
 
-**Beat my time** includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
+Choose **Beat my time → World record link** to send a short URL that follows the current leader. The default **Beat my time** link includes the frozen year and recorded controls in the link fragment. A friend needs no account or saved data. Save a `.gp` file if the link is too long for a messenger. **Home & Away** scores both years by combined time. Race both legs, exchange a link, and send the result back. **Live room** starts both cars together when both drivers are ready. If it disconnects, continue with challenge links.
 
 Course labels are unverified. Anyone with a link or replay file can read its calendars and inputs. Runs are checked by simulating the inputs again. The checksum catches copying mistakes. These are friendly races with no identity or competitive integrity guarantees.
 

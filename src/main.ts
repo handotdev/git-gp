@@ -322,7 +322,10 @@ function startGame() {
     const state = view === 'ready' ? 'grid' : view === 'podium' ? 'finish' : 'run'
     try {
       const data = pack(cup)
-      if (data.length < MAX_LINK) return route('#' + state + '=' + slot + leg + '.' + data)
+      if (data.length < MAX_LINK) {
+        const kind = state === 'finish' && series() ? 'record' : state
+        return route('#' + kind + '=' + slot + leg + '.' + data)
+      }
     } catch {}
     route()
     if (state === 'finish')
@@ -991,18 +994,40 @@ function startGame() {
     const name = run.tracks.length === 2 ? 'home-and-away' : fileStem(run.tracks[0])
     download(new Blob([pack(run)], { type: 'application/octet-stream' }), name + '.gp')
   }
-  function share() {
+  function inviteText(world: boolean) {
+    return world
+      ? 'Race the world record on @' + track.cal.data.handle + '’s GitHub circuit.'
+      : caption(challenge(), track)
+  }
+  function share(world = false) {
     const run = challenge(),
       data = pack(run)
-    const link = urlFor('#gp=' + data)
+    const ranked = series()
+    world = world && !!ranked?.best
+    const link = urlFor(world ? '#world=' + track.cal.data.handle : '#gp=' + data)
     if (link.length > MAX_LINK) {
       file()
       message('This long run needs a .gp file. Send the downloaded replay to your friend.')
       return
     }
-    const text =
-      cup.tracks.length === 1 ? 'Beat my time' : cup.b.length === 2 ? 'Share results' : 'Home & Away'
-    const note = caption(run, track)
+    const text = world
+      ? 'World record'
+      : cup.tracks.length === 1
+        ? 'Beat my time'
+        : cup.b.length === 2
+          ? 'Share results'
+          : 'Home & Away'
+    const note = inviteText(world)
+    const mode = ranked?.best
+      ? world
+        ? button('share', 'Share my run', 'repeat')
+        : button('worldLink', 'World record link', 'trophy')
+      : ''
+    const info = world
+      ? 'This short link always loads the fastest verified ghost, even when someone breaks the record.'
+      : 'This link includes the calendar' +
+        (cup.tracks.length === 2 ? 's' : '') +
+        ' and recorded inputs. Send the .gp file if a message cuts the link short.'
     const native = typeof navigator.share === 'function' ? button('sendInvite', 'Share…', 'up') : ''
     const body =
       '<div class="overline" role="status" id="copyStatus">Challenge link</div><h2>' +
@@ -1012,13 +1037,14 @@ function startGame() {
       '</p>' +
       '<label class="field"><input readonly aria-label="Challenge link" id="link"></label>' +
       actions(btn('copy', 'Copy link', 'copy') + button('copyNote', 'With caption', 'copy', 'outline')) +
-      actions(native + button('file', 'Save .gp file', 'down')) +
-      '<p class="fine">This link includes the calendar' +
-      (cup.tracks.length === 2 ? 's' : '') +
-      ' and recorded inputs. Send the .gp file if a message cuts the link short.</p>'
+      actions(native + mode + (world || (native && mode) ? '' : button('file', 'Save .gp file', 'down'))) +
+      '<p class="fine">' +
+      info +
+      '</p>'
     popup(body, 'share')
     const field = $('link') as HTMLInputElement
     field.value = link
+    if (world) field.dataset.world = 'true'
     field.select()
   }
   function clipboardNote(text: string) {
@@ -1031,7 +1057,7 @@ function startGame() {
   async function copy(withNote = false) {
     const input = $('link') as HTMLInputElement
     input.select()
-    const note = withNote ? caption(challenge(), track) + '\n\n' : ''
+    const note = withNote ? inviteText(input.dataset.world === 'true') + '\n\n' : ''
     try {
       await navigator.clipboard.writeText(note + input.value)
       clipboardNote(withNote ? 'Caption and link copied' : 'Link copied')
@@ -1051,7 +1077,7 @@ function startGame() {
   async function sendInvite() {
     const url = ($('link') as HTMLInputElement).value
     try {
-      await navigator.share({ title: 'git.gp', text: caption(challenge(), track), url })
+      await navigator.share({ title: 'git.gp', text: inviteText($('link').dataset.world === 'true'), url })
     } catch (e) {
       if ((e as Error).name !== 'AbortError')
         message('Sharing is unavailable. Copy the link or save the .gp file.')
@@ -1539,6 +1565,9 @@ function startGame() {
       case 'sendInvite':
         await sendInvite()
         break
+      case 'worldLink':
+        share(true)
+        break
       case 'share':
         share()
         break
@@ -1781,14 +1810,33 @@ function startGame() {
         if (!/^[a-f0-9]{36}$/.test(key) || data.tracks.length !== 2 || data.a.length || data.b.length)
           throw Error('Invalid invite.')
         await createRoom(data.tracks, key)
-      } else if (/^#(grid|run|finish)=[ab][01]\./.test(hash)) {
+      } else if (/^#(grid|run|finish|record)=[ab][01]\./.test(hash)) {
         const [type, value] = hash.slice(1).split('=')
         const c = unpack(value.slice(3)),
           who = value[0] as 'a' | 'b',
           n = Number(value[1])
         if (!c.tracks[n] || n > c[who].length || (who === 'b' && c.a.length !== c.tracks.length))
           throw Error('Invalid progress.')
-        if (type === 'finish' && c[who][n]) {
+        if ((type === 'finish' || type === 'record') && c[who][n]) {
+          // Restore an official result only after the server has confirmed
+          // this exact road. Restoring a URL never submits its recording.
+          if (
+            type === 'record' &&
+            who === 'a' &&
+            n === 0 &&
+            c.tracks.length === 1 &&
+            c.tracks[0].origin === 'github' &&
+            !c.demo &&
+            !c.a[0].demo &&
+            !c.b.length
+          ) {
+            const restored = await championship(c.tracks[0].handle, lookup).catch(() => undefined)
+            if (location.hash !== hash) return
+            if (restored && sameYear(c.tracks[0], restored.cup.tracks[0])) {
+              restored.restore(c)
+              league = restored
+            }
+          }
           cup = c
           leg = n
           slot = who

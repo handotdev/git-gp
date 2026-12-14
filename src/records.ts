@@ -51,6 +51,18 @@ export class Championship {
     this.best = entry?.run
     this.available = available
   }
+  restore(cup: Cup) {
+    this.cup = cup
+    if (!this.best) return
+    const run = cup.a[0]
+    if (this.best.ms === run.ms) {
+      this.result = this.best.keys === run.keys ? 'World record' : 'World record tied'
+      this.detail = 'Verified finish'
+    } else if (this.best.ms < run.ms) this.result = this.gap(run, this.best)
+  }
+  private gap(run: Race, best: Race) {
+    return 'World record ' + time(best.ms) + '  ·  +' + ((run.ms - best.ms) / 1000).toFixed(3) + ' s'
+  }
   async finish(r: Race) {
     const version = ++this.serial
     const y = this.cup.tracks[0]
@@ -78,11 +90,7 @@ export class Championship {
             : 'New world record'
           : this.best.ms === r.ms
             ? 'World record tied'
-            : 'World record ' +
-              time(this.best.ms) +
-              '  ·  +' +
-              ((r.ms - this.best.ms) / 1000).toFixed(3) +
-              ' s'
+            : this.gap(r, this.best)
     } catch {
       if (version !== this.serial) return
       this.result = 'World record unavailable · Local finish'

@@ -39,7 +39,10 @@ MOVIE=.work/real-final node tools/realtime.mjs
 MOVIE=.work/reverse-final node tools/realtime.mjs reverse
 node tools/masters.mjs
 node tools/check-media.mjs
+node tools/impact.mjs
 ```
+
+The optional wall comparison shows both physics revisions at quarter speed, with one 120 Hz tick per video frame. Each side gets exactly the same throttle, steering and drift inputs.
 
 The deterministic replay advances in 120 Hz physics steps. Camera cuts sample complete input traces. The red car crosses the beam in 1:15.322, 7 ms ahead of the blue ghost. The last lead change is 34.37 m from the timing beam.
 

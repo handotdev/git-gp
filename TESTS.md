@@ -9,19 +9,19 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 | Accelerator held, no steering | 1:45.864 | 16 | 0 |
 | Keyboard, fixed input schedule | 1:14.749 | 0 | 23 |
 | Two thumbs, auto-throttle | 1:14.907 | 0 | 23 |
-| Keyboard, real-time capture | 1:14.789 | 0 | 23 |
+| Keyboard, real-time capture | 1:14.709 | 0 | 23 |
 | Keyboard, two reversals in real time | 1:27.515 | 0 | 22 |
 
 - Chrome, Firefox, WebKit and mobile WebKit reproduced the 1:15.322 computer run and a 1:14.843 test drive. Identical inputs gave identical car states at simulated 30, 60 and 144 Hz. Legacy recordings from before reverse and before the change to stationary grip both verified.
 - Five viewports exercised the [variable start and instant lights out](review/04-city/grid.png). Enter and R left the countdown intact. Holding ↓ reached the back of the grid at −36 m. Tests drove forward to 203.4 m, backed up to 187.5 m and finished with a verified 1:29.258. The live [chase mirror](review/04-city/reverse.jpg) and [onboard view](review/04-city/onboard.jpg) showed the road behind the car.
-- A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,021,639 packets. Eight-second stops stayed still on banked roads. It compared 1,006,325 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.
+- A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,021,666 packets. Eight-second stops stayed still on banked roads. It compared 1,006,339 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.
 - Practice preserved the recorded time at both course boundaries, the bridge and every demo corner. Six screen sizes covered retry, recovery, rematch and return to the original results.
 
-- Both Shift keys and Space produced identical runs. At 62 m/s and 0.5 m/s lateral speed a glance retained 61.59 m/s. A 32 m/s lateral impact retained 27.18 m/s. The chassis moved less than one degree on the contact tick. The old 1:44.859 rail replay still verified.
+- Both Shift keys and Space produced identical runs. At 62 m/s and 0.5 m/s lateral speed a glance retained 61.59 m/s. A 32 m/s lateral impact retained 27.18 m/s. The chassis moved less than one degree on the contact tick. At a sharper angle the same drift input changed heading by 32.10° on contact under v3 and 0.20° under v4. The old 1:44.859 rail replay still verified.
 
 ## World records
 
-- Five independent Chrome sessions used a disposable local server. The first registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A third tied after refresh and a simulated calendar change. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
+- Six independent Chrome sessions used a disposable local server. The first registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short record link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.
 - Concurrent submissions, equal times, invalid controls, wrong calendars, tampered times, marked demo runs and prior handling versions were checked. The anonymous service verifies reproducible inputs. Automated controls are possible.
 
 - Production rejected a time changed by one millisecond. A private, isolated Blob test found a weak ETag on compressed reads. After normalizing it to the quoted object version, the fastest of four simultaneous and sequential drives survived. A stale overwrite failed. The temporary key was removed.
@@ -30,7 +30,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 
 - The main suite drove 256 calendars, including empty, single-day, dense, weekend, outlier and long-gap years. The generator made 236 repairs. Minimum centerline clearance was 15 m and peak grade was 9.25%. A separate 2,048-course sweep produced 9–29 turns and finishes from 1:06.476 to 1:26.400, with a median of 1:15.699. Neither sweep recorded a rail hit.
 - Two independent browsers exchanged Home & Away links, reloaded, advanced one clock by 53 days, returned the combined result and rematched. Scores were 2:28.771 and 2:28.756. The last lead change was at 5,157 m in Away turn 22 on December 9.
-- Live drivers shared a start signal, exchanged reverse positions and agreed on both finishes. The hosted two-leg test ran through Vercel using real clocks. Disconnects before launch, during both legs, while waiting and between legs led to the asynchronous path. [Live room limits](docs/hosting.md#deploy) still apply.
+- Live drivers shared a start signal, exchanged reverse positions and agreed on both finishes. The hosted two-leg test ran through Vercel using real clocks. Both browsers reported 3:32.402 and 3:28.810. Disconnects before launch, during both legs, while waiting and between legs led to the asynchronous path. [Live room limits](docs/hosting.md#deploy) still apply.
 - Public GitHub lookups covered dense, sparse and empty histories. During a UTC rollover the range advanced one day. The overlapping 364 days matched. A separate GitHub CLI GraphQL check agreed on dense and empty cases. The application GraphQL transport and errors used fixtures. Production uses public profiles without a token.
 - A clean source archive launched with `npm start`. Checks cover image and replay assets, video seeking, imports and size limits, failed lookups, unavailable storage, missing WebGL and 36 course changes. Geometry, texture and shader counts stayed flat across those changes.
 
@@ -57,4 +57,4 @@ Each 18-second social cut decoded to 540 H.264 frames with stereo AAC at 48 kHz 
 
 ## Repeat
 
-Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).
+Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/world.mjs`, `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).

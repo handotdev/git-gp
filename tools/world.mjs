@@ -59,7 +59,8 @@ async function open(user, phone = false, offline = false) {
   await p.click('#solo button')
   await p.waitForFunction(() => gp.view === 'race')
   const state = () => p.evaluate(() => gp.standing)
-  const snap = async (name) => p.screenshot({ path: root + '/' + name + '.jpg', quality: 94 })
+  const snap = async (name) =>
+    p.screenshot({ path: root + '/' + name + '.jpg', quality: 94, animations: 'disabled' })
   const drive = async (delay) => {
     await p.evaluate((delay) => {
       gp.advance(gp.gridTicks)
@@ -102,8 +103,35 @@ try {
   assert(two.finish < one.finish)
   assert.match(two.copy, /new world record/i)
   await second.snap('improved')
+  assert.match(second.p.url(), /#record=a0[.]/)
+  await second.p.reload()
+  await second.p.waitForFunction(() => window.gp?.view === 'podium')
+  assert.equal((await second.state()).record, two.finish)
+  assert.equal(posts, 2)
+  await second.p.click('[data-do=share]')
+  const frozen = await second.p.inputValue('#link')
+  assert.match(frozen, /#gp=/)
+  await second.p.click('[data-do=worldLink]')
+  const world = await second.p.inputValue('#link')
+  assert.equal(world, base + '/#world=pilot')
+  await second.snap('share')
+  await second.p.click('article [data-do=share]')
+  assert.equal(await second.p.inputValue('#link'), frozen)
   await second.p.close()
   current = { ...current, start: '2026-01-01' }
+  const fourth = await open('pilot')
+  await fourth.p.evaluate(() => {
+    gp.advance(gp.gridTicks)
+    gp.advance(21, null)
+    gp.advance(612)
+  })
+  await fourth.snap('trailing')
+  const slower = await fourth.drive(0)
+  assert.equal(slower.finish - two.finish, 175)
+  assert(slower.copy.includes('+0.175 s'))
+  assert.equal(slower.record, two.finish)
+  await fourth.snap('behind')
+  await fourth.p.close()
   const third = await open('pilot', true)
   const info = await third.state()
   assert.equal(info.latest, current.start)
@@ -124,6 +152,11 @@ try {
   assert(three.copy.toLowerCase().includes('world record'))
   assert.equal(posts, 2)
   await third.snap('slower')
+  await third.p.click('[data-do=share]')
+  await third.p.click('[data-do=worldLink]')
+  assert.equal(await third.p.inputValue('#link'), world)
+  await third.snap('portrait-share')
+  await third.p.click('article [data-do=close]')
   await third.p.click('[data-do=latest]')
   await third.p.waitForFunction(() => gp.track.cal.data.start === '2026-01-01')
   assert.equal((await third.state()).record, undefined)
@@ -140,7 +173,7 @@ try {
   await offline.p.close()
   assert.deepEqual(errors, [])
   console.log(
-    '5 isolated sessions, 2 verified writes, refresh, old calendar, fresh year, offline and ties OK',
+    '6 isolated sessions, 2 verified writes, refresh, old calendar, fresh year, offline and ties OK',
     time(two.finish),
   )
 } finally {
