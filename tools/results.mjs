@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { browser, base } from './browser.mjs'
-import { event, pack } from '../src/replay.ts'
+import { event, pack, unpack } from '../src/replay.ts'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { time } from '../src/drive.ts'
@@ -39,6 +39,7 @@ async function open(y = track, driver = player) {
       clipboard: {
         value: {
           async writeText(text) {
+            if (window.denyLink) throw new Error('text clipboard blocked')
             window.lastLink = text
           },
           async write([item]) {
@@ -72,6 +73,13 @@ async function paste(p, field, value) {
 async function shot(p, what) {
   await p.evaluate(() => document.fonts.ready)
   return p.screenshot({ path: out + '/' + what + '.jpg', quality: 96, animations: 'disabled' })
+}
+async function checkActions(p, imageAction = 'Share poster') {
+  const choices = await p.locator('.share-choices :is(button,a):visible').allInnerTexts()
+  assert.deepEqual(
+    choices.map((label) => label.trim()),
+    ['Post on X', 'Share link', imageAction, 'Download poster'],
+  )
 }
 try {
   const p = await open()
@@ -120,13 +128,15 @@ try {
   assert(shared.size > 30000)
   assert(shared.text.includes(time(run.ms)))
   assert(shared.text.includes(base + '/orbit-22'))
-  const choices = await p.locator('.share-choices :is(button,a):visible').allInnerTexts()
-  assert.deepEqual(
-    choices.map((label) => label.trim()),
-    ['Post on X', 'Share link', 'Share poster', 'Download poster'],
-  )
+  await checkActions(p)
   await click('link')
   assert.equal(await p.evaluate(() => window.lastLink), base + '/orbit-22')
+  await p.evaluate(() => (window.denyLink = true))
+  await click('link')
+  const fallback = p.locator('.share-actions input:visible')
+  assert.equal(await fallback.inputValue(), base + '/orbit-22')
+  assert(await fallback.evaluate((e) => e.selectionStart === 0 && e.selectionEnd === e.value.length))
+  assert.equal(await p.locator('.share-actions button:visible').filter({ hasText: /link/i }).count(), 1)
   // Intercept the new tab's first navigation so the test cannot contact X.
   await p
     .context()
@@ -180,6 +190,7 @@ try {
   await p.click('article [data-do=close]')
   await p.click('[data-do=share]')
   await p.waitForSelector('[data-share=image]:visible')
+  await checkActions(p, 'Copy image')
   await p.evaluate(() => (window.deny = false))
   await click('image')
   await p.waitForFunction(() => document.querySelector('.share-status')?.textContent === 'Poster copied')
@@ -190,6 +201,24 @@ try {
   console.log(
     'Native share, downloadable and copied poster, direct X tab, fallback attachment, short link and interactive grid OK',
   )
+  // The same single button carries a complete challenge on tracks that
+  // have no public username URL. Check the recipient gets every lap.
+  for (const years of [[demo()], [track, { ...track, handle: 'a-rival' }]]) {
+    const sender = await open()
+    const legs = years.map((year) => drive(course(year)))
+    const cup = { ...event(years), a: legs }
+    await sender.goto(base + '/#finish=a' + (legs.length - 1) + '.' + pack(cup))
+    await sender.click('[data-do=share]')
+    await sender.waitForSelector('.share-print img:visible')
+    await checkActions(sender)
+    await sender.click('[data-share=link]')
+    const link = new URL(await sender.evaluate(() => window.lastLink))
+    assert.equal(link.origin, base)
+    assert.match(link.hash, /^#gp=/)
+    assert.deepEqual(unpack(link.hash.slice(4)), unpack(pack(cup)))
+    await sender.close()
+  }
+  console.log('One Share link action preserves demo and Home & Away challenges')
   const y = { ...track, handle: longest }
   const small = await open(y, longest.toUpperCase())
   await small.goto(urlFor(y))

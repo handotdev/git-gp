@@ -11,6 +11,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 - Tested profile, repository and organization URLs, long links, existing usernames, mixed case, query strings, fragments and invalid hosts. The solo form and both Home & Away fields extract the owner. The compiled game opened a direct night race with the same profile.
 - Inspected the [countdown keys](review/04-city/keys.jpg), [pause panel](review/04-city/pause.jpg), [results](review/04-city/results.jpg) and [share sheet](review/04-city/share.jpg). Confirmed that selecting a day on the finish calendar opens the replay. Stressed the layout with two distinct 39-character names.
 - The browser downloaded five posters from recorded runs. Checked the PNG dimensions, replay controls and times. A simulated share picker and clipboard received the PNG. With clipboard access denied, the X flow downloaded the identical file and prompted the driver to attach it. The test opened the composer directly in a new tab while the clipboard write was still pending. It intercepted both requests before they reached X.
+- On Vercel the share sheet had exactly one **Share link** button, second after **Post on X**, with and without native file sharing. When text copying failed, the same action selected the whole URL for manual copying. No second link action appeared.
 
 ## Driving and timing
 
@@ -22,6 +23,7 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 | Keyboard, real-time capture | 1:14.709 | 0 | 23 |
 | Keyboard, two reversals in real time | 1:27.515 | 0 | 22 |
 
+- Retested **Race demo track** from a fresh page. The recorder now starts after the first race render. The game ran for 6,099 animation frames, including 482 with the mirror. The resulting 3,050-frame video and saved inputs showed a 1:27.620 run with two reversals, 22 boosts and no collisions.
 - Chrome, Firefox, WebKit and mobile WebKit reproduced the 1:15.322 computer run and a 1:14.843 test drive. Identical inputs gave identical car states at simulated 30, 60 and 144 Hz. Legacy recordings from before reverse and before the change to stationary grip both verified.
 - Five viewports exercised the [variable start and instant lights out](review/04-city/grid.png). Enter and R left the countdown intact. Holding ↓ reached the back of the grid at −36 m. Tests drove forward to 203.4 m, backed up to 187.5 m and finished with a verified 1:29.258. The live [chase mirror](review/04-city/reverse.jpg) and [onboard view](review/04-city/onboard.jpg) showed the road behind the car.
 - A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,021,666 packets. Eight-second stops stayed still on banked roads. It compared 1,006,339 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.

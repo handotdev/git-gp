@@ -91,8 +91,14 @@ try {
           video.stop()
           return
         }
-        g.drawImage(screen, 0, 0)
-        g.drawImage(hud, 0, 0)
+        // Match the page reveal and the CSS size even if auto quality
+        // lowers the resolution of the 3D canvas halfway through a lap.
+        g.fillStyle = '#fcfcf9'
+        g.fillRect(0, 0, c.width, c.height)
+        g.globalAlpha = Number(screen.style.opacity || 1)
+        g.drawImage(screen, 0, 0, c.width, c.height)
+        g.globalAlpha = 1
+        g.drawImage(hud, 0, 0, c.width, c.height)
         if (now - last > max) {
           max = now - last
           slowestAt = frames
@@ -105,7 +111,9 @@ try {
       }
       requestAnimationFrame(capture)
     }
-    requestAnimationFrame(capture)
+    // Home sleeps until the race starts. Register behind the renderer so
+    // the WebGL drawing buffer is read before the browser discards it.
+    window.startCapture = () => requestAnimationFrame(capture)
     window.shootDone = new Promise((resolve) => {
       video.onstop = async () => {
         await writes
@@ -119,6 +127,7 @@ try {
   if (!reversing) await kb.down('w')
   await p.click(reversing ? '[data-do=example]' : '[data-do=start]')
   await p.waitForFunction(() => gp.view === 'race')
+  await p.evaluate(() => window.startCapture())
   await p.waitForFunction(() => gp.intro > 4)
   if (reversing) await kb.down('ArrowDown')
   await p.waitForFunction(() => gp.car.ticks > 0)
@@ -229,7 +238,7 @@ try {
   if (reversing) cup.demo = true
   await writeFile(root + '.gp', pack(cup))
   await writeFile(root + '.json', JSON.stringify(readings))
-  await p.screenshot({ path: root + '.jpg' })
+  await p.screenshot({ path: root + '.jpg', animations: 'disabled' })
   assert(stream.bytesWritten > 2e6)
   assert(recording.mirrorFrames > 30)
   assert.deepEqual(errors, [])
