@@ -1,91 +1,207 @@
+// Exercise the actual cold page, without requesting gp.assets or using its
+// simulation clock. This also runs against the compiled game.
 import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
-import { mkdirSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { demo } from '../src/calendar.ts'
 
 const root = process.env.OUT || '.work/cover-test'
 const errors = []
-mkdirSync(root, { recursive: true })
+await mkdir(root, { recursive: true })
 const b = await browser()
 try {
-  for (const [width, height, touch] of [
-    [1440, 900, false],
-    [390, 844, true],
-    [568, 320, true],
-    [768, 1024, true],
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [320, 568],
+    [568, 320],
+    [768, 1024],
   ]) {
+    const touch = width < 850
     const p = await b.newPage({
       viewport: { width, height },
       hasTouch: touch,
-      reducedMotion: touch ? 'reduce' : 'no-preference',
+      isMobile: touch,
+      reducedMotion: 'no-preference',
     })
+    const files = []
+    p.setDefaultTimeout(15000)
     p.on('pageerror', (e) => errors.push(e.message))
-    p.on('console', (m) => {
-      if (m.type() === 'error') errors.push(m.text().slice(0, 250))
+    p.on('request', (r) => files.push(new URL(r.url()).pathname))
+    await p.addInitScript(() => {
+      const native = HTMLCanvasElement.prototype.getContext
+      const frame = window.requestAnimationFrame
+      window.framesRequested = 0
+      window.requestAnimationFrame = (fn) => {
+        window.framesRequested++
+        return frame.call(window, fn)
+      }
+      window.gpuContexts = 0
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (type.startsWith('webgl')) window.gpuContexts++
+        return native.call(this, type, ...args)
+      }
     })
-    p.setDefaultTimeout(12000)
-    const shot = (key) => p.screenshot({ path: root + '/' + width + '-' + key + '.jpg', quality: 94 })
+    const snap = (name) => p.screenshot({ path: root + '/' + width + '-' + name + '.png' })
+    const idle = async () => {
+      await p.waitForTimeout(120)
+      const before = await p.evaluate(() => window.framesRequested)
+      await p.waitForTimeout(200)
+      assert.equal(await p.evaluate(() => window.framesRequested), before, 'Home kept scheduling frames')
+    }
     await p.goto(base)
-    await p.locator('.home').waitFor()
-    await p.evaluate(async () => {
-      await document.fonts.ready
-      await document.querySelector('.marque img').decode()
-    })
-    const grip = p.locator('.inspect')
-    assert.equal(await p.locator('.home header .word').count(), 1)
-    assert.equal(await p.locator('.number').count(), 0)
-    assert.equal(await p.locator('.home .sprint, .home animateMotion, .home #wake').count(), 0)
+    await p.waitForSelector('#user')
+    await p.evaluate(() => document.fonts.ready)
+    assert.equal(await p.locator('[role=img][aria-label="git.gp"]').count(), 1)
+    assert.equal(await p.locator('.home h1').innerText(), 'Your commits build the track.')
+    assert.equal(await p.locator('button:visible').count(), 3)
     assert.equal(
-      await p
-        .locator('.home h1')
-        .innerText()
-        .then((s) => s.replace(/\s+/g, ' ')),
-      'Race your commits.',
-    )
-    assert.deepEqual(await p.locator('.entry .actions button').allInnerTexts(), ['Race demo'])
-    assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)
-    assert.equal(
-      await p.locator('[data-do=open],[data-do=import],[data-do=cycle],[data-do=teaser]').count(),
+      await p.locator('.home canvas,.home img,.marque,.inspect,.home [data-do=example] svg').count(),
       0,
     )
-    assert.equal(
-      await p.locator('.marque').evaluate((el) => getComputedStyle(el, '::before').content),
-      'none',
-    )
-    await shot('start')
-    const box = await grip.boundingBox()
-    const x = box.x + box.width * 0.49,
-      y = box.y + box.height * 0.48
-    if (touch) await grip.tap()
-    else {
-      await p.mouse.move(x, y)
-      assert.equal(await p.locator('.marque.loaded canvas').count(), 0)
-      await p.mouse.down()
+    assert.equal(await p.locator('.home [data-do=example]').innerText(), 'Race demo')
+    assert.equal(await p.locator('#solo button').innerText(), 'Race')
+    assert.equal(await p.locator('#user').getAttribute('placeholder'), 'GitHub username')
+    assert.equal(await p.evaluate(() => window.gpuContexts), 0)
+    if (await p.evaluate(() => typeof window.gp === 'undefined')) {
+      assert(!files.some((s) => /\/assets\/(three-|main-)/.test(s)))
     }
-    await p.locator('.marque.loaded canvas').waitFor()
-    if (touch) await p.waitForFunction(() => document.querySelector('.inspect').ariaValueNow === '144')
-    await shot('3d')
-    if (!touch) {
-      await p.mouse.move(x + box.width * 0.33, y + box.height * 0.48, { steps: 38 })
-      await p.waitForTimeout(180)
-      await p.mouse.up()
-      await p.waitForTimeout(280)
-      await shot('tilt')
-      assert.ok((await grip.getAttribute('aria-valuenow')) * 1 > 100)
+    const bounds = await p.evaluate(() => {
+      const home = document.querySelector('.home')
+      const field = document.querySelector('#user')
+      const sizes = [...document.querySelectorAll('.home button,.home input')]
+        .filter((e) => e.clientWidth)
+        .map((e) => [e.clientWidth, e.clientHeight])
+      return [home.scrollWidth, home.scrollHeight, parseFloat(getComputedStyle(field).fontSize), sizes]
+    })
+    assert.deepEqual(bounds.slice(0, 2), [width, height])
+    assert(bounds[2] >= 16)
+    assert(bounds[3].every(([x, y]) => x >= 44 && y >= 44))
+    await snap('start')
+    const toggle = p.locator('.toggle')
+    await p.keyboard.press('Tab')
+    assert(await p.locator('#user').evaluate((e) => e === document.activeElement))
+    await p.keyboard.press('Enter')
+    await p.waitForSelector('#user[aria-invalid=true]')
+    assert(!files.some((s) => s.startsWith('/api/')))
+    await p.fill('#user', '@bad/name')
+    await p.click('#solo button')
+    assert.match(await p.innerText('#lookup-note'), /Check the GitHub username/)
+    await p.fill('#user', '@pilot')
+    assert.equal(await p.innerText('#lookup-note'), '')
+    assert.equal(await p.locator('#solo label span').isVisible(), false)
+    await snap('focus')
+    if (touch) {
+      const available = height < 400 ? 154 : height < 620 ? 298 : 421
+      const hits = await p.evaluate((h) => {
+        Object.defineProperty(visualViewport, 'height', { value: h, configurable: true })
+        visualViewport.dispatchEvent(new Event('resize'))
+        const visible = ['#user', '#solo button', '.home [data-do=example]'].every((sel) => {
+          const element = document.querySelector(sel)
+          const r = element.getBoundingClientRect()
+          return (
+            r.top >= 0 &&
+            r.bottom <= h &&
+            element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+        })
+        delete visualViewport.height
+        visualViewport.dispatchEvent(new Event('resize'))
+        return visible
+      }, available)
+      assert(hits, 'Keyboard covered an action')
     }
-    await grip.press('Home')
-    await p.waitForFunction(() => document.querySelector('.inspect').ariaValueNow === '54')
-    await grip.press('ArrowRight')
-    await p.waitForFunction(() => document.querySelector('.inspect').ariaValueNow === '69')
-    await p.locator('[data-do=options]').click()
-    assert.equal(await p.locator('[data-do=import],[data-do=open]').count(), 2)
-    await p.locator('[data-do=close]').last().click()
-    await p.locator('[data-do=example]').click()
-    await p.locator('.race-tools').waitFor()
-    assert.equal(await p.locator('canvas.sculpture').count(), 0)
-    await p.waitForTimeout(620)
-    await shot('enter')
-    console.log(width, 'x', height, 'cover, model, interactions, settings files & start OK')
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    await p.waitForSelector('#game-links')
+    await snap('menu')
+    await p.keyboard.press('ArrowDown')
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.do), 'cup')
+    await p.keyboard.press('Escape')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    await toggle.click()
+    await p.mouse.click(5, 5)
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    for (const name of ['guide', 'cup', 'options']) {
+      await toggle.click()
+      await p.click('#game-links [data-do=' + name + ']')
+      await p.waitForSelector('[role=dialog]')
+      const heading = { guide: 'How to drive', cup: 'Home & Away', options: 'Settings' }[name]
+      assert(await p.getByRole('dialog', { name: heading }).isVisible())
+      if (name === 'guide') {
+        const keys = p.locator('.keys')
+        assert.equal(await keys.isVisible(), !touch)
+        await p.locator('.instructions summary').first().click()
+        assert(await keys.isVisible())
+        assert.match(await keys.innerText(), /Shift/)
+      }
+      if (name === 'cup') {
+        await p.fill('#a', '@home')
+        await p.fill('#b', 'away')
+        assert.equal(await p.locator('.field span:visible').count(), 1)
+      }
+      if (name === 'options') {
+        assert.equal(await p.locator('[data-do=import],[data-do=open]').count(), 2)
+        assert.equal(await p.locator('#sound,#night').count(), 2)
+      }
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('#overlay:empty', { state: 'attached' })
+      assert(await toggle.evaluate((e) => document.activeElement === e))
+      assert.equal(await p.inputValue('#user'), '@pilot')
+    }
+    assert.equal(await p.evaluate(() => window.gpuContexts), 0)
+    assert(!files.some((s) => /\.glb$|mare\.|showroom|contact.webp|\/api\//.test(s)))
+    await idle()
+    if (touch) await p.tap('[data-do=example]')
+    else await p.click('[data-do=example]')
+    await p.waitForSelector('.race-tools')
+    assert.equal(await p.evaluate(() => window.gpuContexts), 1)
+    await p.waitForTimeout(670)
+    await snap('enter')
+    await p.keyboard.press('Escape')
+    await p.click('[data-do=home]')
+    await p.waitForSelector('#solo')
+    assert.equal(await p.locator('#screen').isVisible(), false)
+    assert.equal(await p.inputValue('#user'), '')
+    await idle()
+    await p.keyboard.press('Enter')
+    await p.waitForSelector('.race-tools')
+    assert.equal(await p.evaluate(() => window.gpuContexts), 1)
     await p.close()
+    console.log(width, height, 'single field, menu, keyboard, no initial GPU, demo and return OK')
+  }
+  // A delayed lookup must not win over a newer edit or demo choice.
+  for (const edit of [true, false]) {
+    const p = await b.newPage()
+    p.setDefaultTimeout(12000)
+    p.on('pageerror', (e) => errors.push(e.message))
+    const release = Promise.withResolvers()
+    await p.route('**/api/record?*', (r) => r.fulfill({ json: { record: null } }))
+    await p.route('**/api/calendar?*', async (r) => {
+      const handle = new URL(r.request().url()).searchParams.get('user')
+      if (handle === 'first') await release.promise
+      await r.fulfill({ json: { ...demo(1), origin: 'github', handle } })
+    })
+    await p.goto(base)
+    await p.fill('#user', '@first')
+    const arrived = p.waitForRequest('**/api/calendar?user=first*')
+    await p.keyboard.press('Enter')
+    await arrived
+    await p.waitForSelector('#solo [aria-busy=true]')
+    await p.keyboard.press('Enter')
+    assert.equal(await p.locator('#solo [aria-busy=true]').count(), 1)
+    if (edit) {
+      await p.fill('#user', 'second')
+      await p.keyboard.press('Enter')
+    } else await p.click('[data-do=example]')
+    await p.waitForSelector('.race-tools')
+    assert.equal(new URL(p.url()).hash.startsWith(edit ? '#world=second' : '#run='), true)
+    const link = p.url()
+    release.resolve()
+    await p.waitForTimeout(570)
+    assert.equal(p.url(), link)
+    await p.close()
+    console.log('Delayed first lookup preserved', edit ? 'second profile' : 'demo')
   }
   assert.deepEqual(errors, [])
 } finally {

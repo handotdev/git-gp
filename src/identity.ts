@@ -32,7 +32,7 @@ export function svgMark() {
     '</g></svg>'
   )
 }
-export const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 148"><rect width="148" height="148" rx="25" fill="#f6f3e8"/><g transform="matrix(.94 0 -.268 1 30 19)"><path d="${G}" fill="#092922"/><path transform="translate(85 29)" d="${checks}" fill="#f33919"/></g></svg>`
+export const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 148"><rect width="148" height="148" rx="25" fill="#fcfcf9"/><g transform="matrix(.94 0 -.268 1 30 19)"><path d="${G}" fill="#101b17"/><path transform="translate(85 29)" d="${checks}" fill="#f33919"/></g></svg>`
 let outlines: Path2D[] | undefined
 export function wordmark(
   g: CanvasRenderingContext2D,

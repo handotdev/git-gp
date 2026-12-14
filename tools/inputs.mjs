@@ -76,7 +76,11 @@ async function restartLights(p, step) {
 async function keyboard() {
   const { p, shot, step, car, click, goto, report } = await ready(1440, 900)
   const kb = p.keyboard
-  await click('sound')
+  await p.click('.home .toggle')
+  await click('options')
+  await p.check('#sound')
+  await click('close')
+  await p.click('.home .toggle')
   await click('options')
   assert(await p.locator('#sound').isChecked())
   await click('close')

@@ -21,7 +21,13 @@ async function session(phone = false, initial) {
   if (initial) await p.addInitScript(initial)
   await p.goto(base)
   const state = (v) => p.waitForFunction((v) => window.gp?.view === v, v)
-  const wait = (t) => p.waitForFunction((t) => document.querySelector('#toast')?.textContent.includes(t), t)
+  const wait = (t) =>
+    p.waitForFunction(
+      (t) =>
+        document.querySelector('#toast')?.textContent.includes(t) ||
+        document.querySelector('#lookup-note')?.textContent.includes(t),
+      t,
+    )
   const ready = async () => {
     await p.waitForFunction(() => window.gp)
     await p.evaluate(async () => {
@@ -112,6 +118,7 @@ try {
     assert.equal(unpack((await p.inputValue('#link')).split('#gp=')[1]).tracks[0].handle, 'empty')
     await click('close')
     await click('home')
+    await p.click('.home .toggle')
     await click('options')
     await click('import')
     await load('select', asFile('malformed.json', { ...demo(), counts: [4] }))
@@ -136,6 +143,7 @@ try {
     await click('resume')
     await advance(13000)
     await click('home')
+    await p.click('.home .toggle')
     await click('cup')
     await load('pairImport', [asFile('1.json', demo()), asFile('2.json', demo(2))])
     await state('ready')
@@ -156,6 +164,7 @@ try {
     )
     await click('close')
     await click('home')
+    await p.click('.home .toggle')
     await click('options')
     await load('open', {
       name: 'bad.gp',
@@ -183,7 +192,7 @@ try {
   }
   {
     const { p, click, state, advance, info, ready } = await session(true)
-    assert.deepEqual(await p.locator('.home .entry .actions button').allTextContents(), ['Race demo'])
+    assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo'])
     assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)
     assert.equal(await p.locator('[data-do=open],[data-do=import]').count(), 0)
     await click('example')
@@ -222,6 +231,7 @@ try {
       }
     })
     await p.goto(base)
+    await p.click('.home [data-do=example]')
     await p.waitForSelector('[data-do=retry]')
     assert.match(await p.innerText('article'), /WebGL 2/)
     await p.screenshot({ path: out + '/fallback.jpg' })

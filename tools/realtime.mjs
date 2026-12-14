@@ -41,7 +41,12 @@ try {
       return comp
     }
   })
-  await p.click('[data-do=sound]')
+  if (reversing) {
+    await p.click('.home .toggle')
+    await p.click('[data-do=options]')
+    await p.check('#sound')
+    await p.click('[data-do=close]')
+  } else await p.click('[data-do=sound]')
   await p.evaluate(() => {
     const c = document.createElement('canvas')
     c.width = 1280

@@ -85,10 +85,11 @@ try {
     assert.equal(saved.a[0].ms, feature.rival)
     const { p, snap } = await visit()
     await snap('home')
-    assert.deepEqual(await p.locator('.home .entry .actions button').allTextContents(), ['Race demo'])
+    assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo'])
     assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)
     assert.equal(await p.locator('[data-do=open],[data-do=import]').count(), 0)
-    assert.equal(await p.locator('#solo button').innerText(), 'Race my year')
+    assert.equal(await p.locator('#solo button').innerText(), 'Race')
+    assert.equal(await p.locator('.home canvas,.home img,.home .inspect').count(), 0)
     await p.close()
     console.log('Home, challenge, share image, GLB, media range OK')
   }
@@ -158,6 +159,7 @@ try {
   }
   if (selected('room') || tests.includes('full')) {
     const first = await visit()
+    await first.p.click('.home .toggle')
     await first.trigger('cup')
     await first.p.check('[value=live]')
     await first.trigger('demoCup')

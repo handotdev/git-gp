@@ -207,11 +207,6 @@ header .duo {
   border-radius: 6px;
   padding: 0 15px;
 }
-.home footer {
-  border: 0;
-  justify-content: center;
-  color: #3f5b50;
-}
 .hero {
   position: absolute;
   top: 21.6%;
@@ -258,17 +253,9 @@ header .duo {
 .entry .actions + .actions {
   gap: 29px;
 }
-#solo,
 .field {
   display: flex;
   align-items: center;
-}
-#solo {
-  width: 100%;
-  max-width: 572px;
-  gap: 9px;
-}
-.field {
   border: 1.5px solid #b2bcad;
   border-radius: 7px;
   padding: 0 17px;
@@ -404,6 +391,9 @@ article > .only {
   right: 12px;
   top: 12px;
 }
+article > .only + h2 {
+  margin-right: 36px;
+}
 article .overline {
   color: #476155;
   margin-right: 34px;
@@ -531,7 +521,7 @@ article a {
 }
 .keys {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto;
   align-items: center;
   font-size: 14px;
   gap: 11px;
@@ -539,6 +529,23 @@ article a {
 .keys b {
   font: 500 14px var(--mono);
   text-align: right;
+}
+.instructions details {
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.instructions summary {
+  padding-block: 14px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.instructions summary:focus-visible {
+  outline: 2px solid #23664b;
+}
+.instructions details > :not(summary) {
+  padding-bottom: 15px;
+  color: #435b50;
+  font-size: 14px;
 }
 .mode,
 .opts label {
@@ -710,9 +717,6 @@ select {
     width: calc(100% - 40px);
     top: 75%;
   }
-  #solo {
-    max-width: 442px;
-  }
   .field {
     padding: 0 13px;
   }
@@ -756,13 +760,6 @@ select {
   }
 }
 @media (max-width: 540px) and (min-height: 521px) {
-  #solo {
-    flex-direction: column;
-    gap: 9px;
-  }
-  #solo > * {
-    width: 100%;
-  }
   .entry {
     top: 74%;
   }
@@ -778,16 +775,6 @@ select {
   .finish .link {
     font-size: 13px;
     gap: 5px;
-  }
-}
-@media (max-width: 470px) {
-  .home .entry .actions {
-    gap: 12px;
-    flex-wrap: nowrap;
-  }
-  .home .entry .link {
-    font-size: 13px;
-    gap: 6px;
   }
 }
 @media (max-width: 400px) {
@@ -938,9 +925,6 @@ select {
   .chron {
     font-size: 8.4vh;
   }
-  .home .hero p {
-    font-size: clamp(14px, 2.22vh, 18px);
-  }
 }
 @media (max-height: 520px) {
   .hero {
@@ -967,9 +951,6 @@ select {
     min-height: 40px;
     height: 40px;
     font-size: 14px;
-  }
-  #solo {
-    width: 64vw;
   }
   footer {
     bottom: 0;
@@ -1008,12 +989,6 @@ select {
 @media (max-height: 350px) {
   .entry .opponents {
     display: none;
-  }
-  .home .entry .link {
-    font-size: 12px;
-  }
-  .home .entry .actions {
-    gap: 11px;
   }
   article {
     padding: 24px 22px;

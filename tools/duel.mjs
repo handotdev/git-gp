@@ -59,6 +59,7 @@ try {
   const a = await session(),
     d = await session(true)
   await a.open()
+  await a.p.click('.home .toggle')
   await a.click('cup')
   await a.photo('cup')
   await a.click('demoCup')

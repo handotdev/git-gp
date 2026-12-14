@@ -67,4 +67,6 @@ def visible(p, n):
 
 result = bytes(visible(p, n) for p, n in zip(points, normals))
 print(len(points), "vertices", len(triangles), "triangles", sum(result) / len(points))
-(root / "public" / "mare.ao").write_bytes(result)
+out = root / ".work" / "covers"
+out.mkdir(parents=True, exist_ok=True)
+(out / "mare.ao").write_bytes(result)

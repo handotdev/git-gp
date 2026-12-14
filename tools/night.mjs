@@ -41,7 +41,10 @@ async function client(url, phone = false) {
 try {
   const a = await client(base)
   await a.check(false)
-  await a.click('night')
+  await a.p.click('.home .toggle')
+  await a.click('options')
+  await a.p.check('#night')
+  await a.click('close')
   await a.check(true)
   assert.match(a.p.url(), /night=1/)
   await a.p.reload()

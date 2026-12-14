@@ -2,6 +2,12 @@
 
 Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 51 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
 
+## First visit
+
+- Opened the compiled [desktop](review/04-city/cover.jpg) and [phone](review/04-city/cover-mobile.png) pages in Chrome, WebKit and Firefox. On a fresh Chrome visit the page requested HTML, the small entry script, CSS, one font and an icon. It fetched no 3D engine, car, calendar or record.
+- In five Chrome layouts the menu, driving guide, friend setup and settings worked without WebGL. The first race created one context. Returning home stopped the frame loop. A second race reused the context.
+- Tested keyboard navigation, touch targets, a reduced viewport for the on-screen keyboard, handles pasted with an @ and invalid names. When a slow first lookup completed, it left a newer username or demo in place.
+
 ## Driving and timing
 
 | 5.31 km demo | Finish | Rail hits | Boosts |
@@ -57,4 +63,4 @@ Each 18-second social cut decoded to 540 H.264 frames with stereo AAC at 48 kHz 
 
 ## Repeat
 
-Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/world.mjs`, `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).
+Run `npm run format:check`, `npm run build`, `npm test`, `node tools/audit.mjs` and `node tools/reverse.mjs 1024`. With `npm run dev` and Chrome, run `node tools/world.mjs`, `node tools/grid.mjs`, `node tools/mirror.mjs`, `node tools/inputs.mjs`, `node tools/duel.mjs`, `node tools/room.mjs real reverse` and `DURATION=125 node tools/perf.mjs`. For the compiled game use `npm start`, then `node tools/cover.mjs` and `node tools/public.mjs assets challenge profile full reverse`. See [capture instructions](docs/films.md).

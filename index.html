@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f3e8" />
+    <meta name="theme-color" content="#fcfcf9" />
     <meta
       name="description"
       content="Your last 365 days on GitHub become a 3D coastal racing city. Race your year, chase a ghost, or challenge a friend over two calendars."
@@ -23,14 +23,12 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-    <link rel="icon" href="/icon.svg?v=3" type="image/svg+xml" sizes="any" />
+    <link rel="icon" href="/icon.svg?v=4" type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <meta name="apple-mobile-web-app-title" content="git.gp" />
-    <link rel="preload" href="/mare.webp" as="image" fetchpriority="high" />
-    <link rel="preload" href="/mare.glb" as="fetch" crossorigin />
     <style>
       html {
-        background: #f6f3e8;
+        background: #fcfcf9;
         color: #092922;
       }
       #boot {
@@ -44,8 +42,9 @@
           500 14px ui-monospace,
           monospace;
       }
-      #boot img {
-        margin: auto;
+      #boot svg {
+        width: min(45vw, 220px);
+        display: block;
       }
     </style>
     <title>git.gp — Race your commits</title>
@@ -54,13 +53,11 @@
     <canvas id="screen" aria-hidden="true"></canvas><canvas id="hud" aria-hidden="true"></canvas>
     <main id="ui">
       <div id="boot">
-        <img src="/icon.svg" width="56" height="56" alt="git.gp" /><noscript
-          >Enable JavaScript to drive. <a href="/sundaze.mp4">Watch the race</a></noscript
-        >
+        <noscript>Enable JavaScript to drive. <a href="/sundaze.mp4">Watch the race</a></noscript>
       </div>
     </main>
     <div id="overlay"></div>
     <div id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

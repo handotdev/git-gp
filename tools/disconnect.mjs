@@ -39,6 +39,7 @@ async function seat(url = base) {
 }
 async function create() {
   const a = await seat()
+  await a.p.click('.home .toggle')
   await a.click('cup')
   await a.p.check('[value=live]')
   await a.click('demoCup')

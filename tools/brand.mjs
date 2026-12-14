@@ -21,7 +21,7 @@ try {
         canvas.width = canvas.height = size
         const ctx = canvas.getContext('2d')
         if (size === 180) {
-          ctx.fillStyle = '#f6f3e8'
+          ctx.fillStyle = '#fcfcf9'
           ctx.fillRect(0, 0, size, size)
         }
         const inset = size === 180 ? 8 : 0

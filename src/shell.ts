@@ -41,10 +41,9 @@ export const button = (action: string, label: string, i?: Icon, cls = 'link', af
 export const btn = (a: string, title: string, i: Icon = 'arrow') => button(a, title, i, 'btn', true)
 export const close = button('close', 'Close', 'close', 'only')
 export const word = '<div class="word" role="img" aria-label="git.gp">' + svgMark() + '</div>'
-export function head(sound: boolean, home = false, timing = false) {
-  return `<header>${home ? word : button('home', 'Garage', 'back')}
+export function head(sound: boolean, timing = false) {
+  return `<header>${button('home', 'Home', 'back')}
     <div class="actions">
-      ${home ? button('cup', 'Home & Away', 'two', 'duo') : ''}
       ${timing ? button('timing', 'Race data', 'speed', 'duo') : ''}
       <button class="only" type="button" data-do="night" aria-pressed="false" aria-label="Night race" title="Night race (N)">${icon('moon')}</button>
       ${button('sound', sound ? 'Mute' : 'Enable sound', sound ? 'sound' : 'mute', 'only')}
@@ -55,20 +54,6 @@ export function field(id: string, placeholder = 'GitHub username') {
   return `<label class="field"><span aria-hidden="true">@</span><input id="${id}" name="${id}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="40" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>`
 }
 export const actions = (inner: string) => '<div class="actions">' + inner + '</div>'
-export function homePage(sound: boolean) {
-  return `<div class="page home">
-    ${head(sound, true)}
-    <div class="spread">
-    <div class="hero"><h1><span>Race your</span> <span>commits<b>.</b></span></h1></div>
-    <div class="marque"><img src="/mare.webp" fetchpriority="high" width="1960" height="1058" draggable="false" alt="Red git.gp open-wheel racing car"><div class="inspect" role="slider" aria-label="Rotate car in degrees" aria-valuemin="0" aria-valuemax="359" aria-valuenow="54" tabindex="0"></div></div>
-    <section class="entry">
-      <form id="solo">${field('user')}<button class="btn race" type="submit">Race my year ${icon('arrow')}</button></form>
-      ${actions(button('example', 'Race demo'))}
-    </section>
-    </div>
-    <footer>${button('guide', 'How to drive', 'help')}</footer>
-  </div>`
-}
 export function readyPage(cup: Cup, sound: boolean, leg: number, slot: 'a' | 'b', saved: boolean) {
   const title = cup.tracks.length === 2 ? 'Home & Away' : cup.a.length ? 'Beat my time' : 'Time trial'
   const opponent = slot === 'a' ? cup.b[leg] : cup.a[leg]
@@ -152,7 +137,7 @@ export function results(
         c.boosts +
         (c.boosts === 1 ? ' boost' : ' boosts')
   return `<div class="page finish">
-    ${head(sound, false, true)}
+    ${head(sound, true)}
     <div class="hero">
       <div class="overline">${label}</div>
       <h1 class="chron">${time(own.ms)}</h1>
@@ -191,9 +176,8 @@ export function scores(cup: Cup, slot: 'a' | 'b', live: boolean) {
     ${actions(btn('share', 'Send result', 'link') + (live ? '' : button('again', 'Rematch', 'repeat', 'outline')))}`
 }
 export function cupPage() {
-  return `<div class="overline">02 / Two players</div>
-    <h2>Home & Away</h2>
-    <p>Race both calendars. The lowest combined time wins.</p>
+  return `<h2>Home & Away</h2>
+    <p>Enter two GitHub usernames. You each race both tracks. Lowest total time wins.</p>
     <form id="duel">
       ${field('a', 'Home username')}${field('b', 'Away username')}
       <div class="mode"><label><input type="radio" name="mode" value="async" checked> Challenge link</label><label><input type="radio" name="mode" value="live"> Live room</label></div>
@@ -203,23 +187,32 @@ export function cupPage() {
     ${actions(button('demoCup', 'Race two demo tracks', 'play') + button('pairImport', 'Use two JSON files', 'up'))}
     <p class="tiny">Usernames label circuits. They don’t verify player identity.</p>`
 }
-export function guide() {
-  return `<div class="overline">Driver briefing</div><h2>Take the inside line.</h2>
-    <p>Every tower is an active day. Gaps open into water. The longest streak lights up one arch per day.</p>
-    <div class="keys">
+export function guide(touch: boolean) {
+  const keyboard = `<div class="keys">
       <span>Throttle / brake</span><b>W S &nbsp; ↑ ↓</b>
       <span>Steer</span><b>A D &nbsp; ← →</b>
       <span>Drift</span><b>Shift</b>
       <span>Restart / recover</span><b>R &nbsp; C</b>
       <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
       <span>Camera / mirror / night</span><b>V &nbsp; B &nbsp; N</b>
+    </div>`
+  const phone = `<p>On touchscreens the car accelerates for you. Slide one thumb between the arrows to steer. Use the other for Brake and Drift. Hold the turn sign to look back.</p>`
+  return `<h2>How to drive</h2>
+    ${touch ? phone : keyboard}
+    <p>When a turn sign goes red, brake to the speed shown. Hold ${touch ? 'Drift' : 'Shift'} through the bend. Release when the meter turns lime for a boost.</p>
+    <p>${touch ? 'Keep braking' : 'Release the throttle and keep braking'} through a stop to reverse. The mirror opens automatically.</p>
+    <div class="instructions">
+      <details><summary>${touch ? 'Keyboard' : 'Touch'} and gamepad</summary>
+        ${touch ? keyboard : phone}
+        <p>On a gamepad, steer with the left stick. Use RT for gas, LT to brake and A to drift. Hold the left bumper to look back.</p>
+      </details>
+      <details><summary>Tracks and fastest laps</summary>
+        <p>Active days become towers. Quiet days become water. Each arch marks one day of your longest streak.</p>
+        <p>On a new track you race alone. The fastest verified lap becomes the ghost. If your calendar changes, pause to race the latest year unranked.</p>
+        <p>Pick a day on the finish calendar to replay it. In Race data, choose Practice to try a corner again.</p>
+      </details>
     </div>
-    <p>When a turn sign goes red, brake down to the speed shown. Release the throttle and hold the brake through a stop to reverse. Hold drift through a bend and release when the meter turns lime for a burst of speed.</p>
-    <p class="fine">Touch uses auto-throttle. Slide between the arrows to steer and from Brake to Drift to corner. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
-    <p class="fine">Hold B, the left bumper or the turn sign to look behind you. The mirror opens automatically in reverse.</p>
-    <p class="fine">The first driver races alone and sets the fastest lap time. The quickest verified lap is shared as an anonymous ghost. Pause to drive a newer year unranked.</p>
-    <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
-    ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
+    ${actions(btn('close', 'Done') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
 export const pause = (
   watch: boolean,
@@ -241,7 +234,7 @@ export const config = (
     night: boolean
   },
   files = false,
-) => `<div class="overline">Garage</div><h2>Settings</h2>
+) => `<h2>Settings</h2>
   <div class="opts">
   ${[
     ['sound', 'Sound'],

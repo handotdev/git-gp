@@ -3,7 +3,7 @@ import { gear } from './sound.ts'
 import { GO } from './grid.ts'
 import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
-import { palette, clamp, smooth, ease, weekDays } from './calendar.ts'
+import { palette, clamp, smooth, ease, mix, weekDays } from './calendar.ts'
 import { offset, U, type Course } from './course.ts'
 import { time, gap, HZ, brakeMargin, GRID_BACK, REVERSE_SPEED, inReverse, type Car } from './drive.ts'
 import type { MirrorBox } from './mirror.ts'
@@ -33,6 +33,7 @@ export function fitLabel(s: string, n: number) {
 }
 type View = 'home' | 'ready' | 'race' | 'podium' | 'watch' | 'map'
 export type Status = {
+  origin?: DOMRect
   mirror?: MirrorBox
   practice?: Practice
   view: View
@@ -711,18 +712,19 @@ export class Hud {
     const race = st.view === 'race' || st.view === 'watch'
     const intro = st.intro,
       out = st.outro
+    const cover = race && !out && intro < 0.46 ? st.origin : undefined
+    const top = H * 0.223,
+      sm = W < 650
+    const sz = Math.min(sm ? W * 0.124 : W * 0.075, H * 0.116)
     if (st.view === 'podium') this.line(st)
     if (!race || intro < 1.73 || out > 2.88) {
       g.save()
       if (out) g.globalAlpha *= smooth(2.88, 3.28, out)
       this.grid(st)
       if (race) {
-        const yes = out > 0 && !st.loop,
-          top = H * 0.223,
-          sm = W < 650
-        const sz = Math.min(sm ? W * 0.124 : W * 0.075, H * 0.116)
+        const yes = out > 0 && !st.loop
         if (yes) this.text(time(c.finish), W / 2, top, sz, ink, 'center', cond, 400, W * 0.82)
-        else wordmark(g, W * 0.5, top, sz * 1.14, ink, red, true)
+        else if (!cover) wordmark(g, W * 0.5, top, sz * 1.14, ink, red, true)
         const km = meter(t.length).toUpperCase()
         const year = t.cal.data.origin === 'import' ? '365 DAYS' : '365 DAYS ON GITHUB'
         if (st.standings && !yes) {
@@ -748,6 +750,25 @@ export class Hud {
       g.restore()
     }
     if (race) this.line(st)
+    // Reuse the same letterforms and match the first frame to the
+    // measured SVG. This runs inside the normal calendar reveal.
+    if (cover) {
+      const k = 1 - Math.pow(1 - clamp(intro / 0.46), 3)
+      g.save()
+      g.globalAlpha = 1 - smooth(0.06, 0.32, intro)
+      g.fillStyle = '#fcfcf9'
+      g.fillRect(0, 0, W, H)
+      g.restore()
+      wordmark(
+        g,
+        mix(cover.x + cover.width / 2, W * 0.5, k),
+        mix(cover.y + cover.height / 2, top, k),
+        mix(cover.width / 3.06, sz * 1.14, k),
+        ink,
+        red,
+        true,
+      )
+    }
     if (race && intro >= GO && out < 0.45) {
       g.globalAlpha = smooth(0.45, 0.15, out)
       this.timing(st)

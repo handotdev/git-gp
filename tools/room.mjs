@@ -60,6 +60,7 @@ async function open(url, number) {
 }
 async function connect() {
   const a = await open(base, 1)
+  await a.p.click('.home .toggle')
   await a.click('cup')
   await a.p.locator('[value=live]').check()
   await a.click('demoCup')

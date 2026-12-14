@@ -1,154 +1,146 @@
-import type { World } from './world.ts'
-import { clamp } from './calendar.ts'
+import { handleOK } from './calendar.ts'
+import { svgMark } from './identity.ts'
 
-type Turntable = Awaited<ReturnType<(typeof import('./showroom.ts'))['showroom']>>
+// The landing screen is all type and vector paths. Keep the game behind
+// the two ways to start so a visit doesn't depend on a GPU or a model.
+function homePage() {
+  return `<div class="page home">
+    <div class="start">
+      <div class="signature" role="img" aria-label="git.gp">${svgMark()}</div>
+      <h1>Your commits build the track.</h1>
+      <form id="solo" novalidate>
+        <label for="user"><span aria-hidden="true">@</span>
+          <input id="user" name="user" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="go" required placeholder="GitHub username" aria-label="GitHub username" aria-describedby="lookup-note">
+        </label>
+        <button type="submit">
+          <span>Race</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3 10h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+      <div class="below">
+        <p id="lookup-note" role="status"></p>
+        <button type="button" data-do="example">Race demo</button>
+        <span class="pending" role="status"></span>
+      </div>
+    </div>
+    <div class="navigation">
+      <button type="button" class="toggle" aria-label="Menu" aria-expanded="false" aria-controls="game-links">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <path d="M2 9h20"/><path d="M2 15h20"/>
+        </svg>
+      </button>
+      <nav id="game-links" aria-label="Game" hidden>
+        <button type="button" data-do="cup">Race a friend</button>
+        <button type="button" data-do="guide">How to drive</button>
+        <button type="button" data-do="options">Settings</button>
+      </nav>
+    </div>
+  </div>`
+}
 
-// The Cycles still is the first paint. Only wake the 3D rig if requested.
-// Keep the angle even if the user grabs the car before its mesh arrives.
-export function cover(container: HTMLElement, world: World, reduced: () => boolean) {
-  const node = container.querySelector<HTMLElement>('.marque')!
-  const grip = node.querySelector<HTMLElement>('.inspect')!
-  let stage: Turntable,
-    loading = false,
-    closed = false,
-    frame = 0,
-    last = 0
-  let aim = 54,
-    az = 54,
-    alt = 13,
-    elev = 13,
-    velocity = 0
-  let drag:
-    | { id: number; x: number; y: number; az: number; el: number; t: number; prev: number; moved: boolean }
-    | undefined
-  function step(now: number) {
-    frame = 0
-    if (!stage || closed) return
-    const dt = clamp((now - last) / 1000, 0.001, 0.042)
-    last = now
-    if (!drag && Math.abs(velocity) > 0.4 && !reduced()) {
-      aim += velocity * dt
-      velocity *= Math.exp(-5.9 * dt)
-    } else if (!drag) velocity = 0
-    const k = reduced() ? 1 : 1 - Math.exp(-(drag ? 34 : 10) * dt)
-    az += (aim - az) * k
-    elev += (alt - elev) * k
-    const moving = Math.abs(aim - az) + Math.abs(alt - elev) > 0.012 || (!drag && Math.abs(velocity) > 0.4)
-    if (!moving) {
-      az = aim
-      elev = alt
+type Run = (command: string, current: () => boolean, name?: string) => Promise<void>
+
+export function mountCover(container: HTMLElement, run: Run, prepare: () => void) {
+  container.innerHTML = homePage()
+  const root = container.firstElementChild as HTMLElement
+  const control = root.querySelector<HTMLButtonElement>('.toggle')!
+  const panel = root.querySelector<HTMLElement>('#game-links')!
+  const nav = control.parentElement!
+  const start = root.querySelector<HTMLElement>('.start')!
+  const input = root.querySelector<HTMLInputElement>('#user')!
+  const form = root.querySelector<HTMLFormElement>('#solo')!
+  const submit = form.querySelector('button')!
+  const note = root.querySelector<HTMLElement>('#lookup-note')!
+  const status = root.querySelector<HTMLElement>('.pending')!
+  const demo = root.querySelector<HTMLButtonElement>('[data-do=example]')!
+  let request = 0
+  function reset() {
+    request++
+    for (const button of [submit, demo]) {
+      button.removeAttribute('aria-busy')
+      button.disabled = false
     }
-    stage.render(az, elev)
-    grip.setAttribute('aria-valuenow', String(((Math.round(az) % 360) + 360) % 360))
-    if (moving) frame = requestAnimationFrame(step)
+    input.removeAttribute('aria-invalid')
+    note.textContent = ''
+    status.textContent = ''
   }
-  function draw() {
-    if (closed) return
-    if (stage) {
-      if (!frame) frame = requestAnimationFrame(step)
-    } else if (!loading) {
-      loading = true
-      import('./showroom.ts')
-        .then((m) => m.showroom(node, world))
-        .then((table) => {
-          if (closed) {
-            table?.dispose()
-            return
-          }
-          stage = table
-          if (stage) draw()
-        })
-        .catch(() => {
-          // The printed cover and the race remain usable on a GPU without
-          // a spare context, or if a secondary texture fails to download.
-          grip.hidden = true
-        })
+  function open(show: boolean) {
+    panel.hidden = !show
+    control.setAttribute('aria-expanded', String(show))
+    start.inert = show
+    if (show) {
+      control.focus({ preventScroll: true })
+      reset()
+      prepare()
     }
   }
-  const turn = (x: number) => (x / Math.max(285, grip.clientWidth)) * 218
-  grip.onpointerdown = (e) => {
-    if (drag || e.button !== 0) return
-    grip.setPointerCapture(e.pointerId)
-    drag = {
-      id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      az,
-      el: elev,
-      t: e.timeStamp,
-      prev: e.clientX,
-      moved: false,
+  async function activate(button: HTMLButtonElement) {
+    if (button.disabled) return
+    reset()
+    const ticket = request
+    const current = () => root.isConnected && ticket === request
+    const personal = button === submit
+    const name = personal ? input.value.trim().replace(/^@/, '') : undefined
+    if (personal && !handleOK(name)) {
+      input.setAttribute('aria-invalid', 'true')
+      note.textContent = name ? 'Check the GitHub username and try again.' : 'Enter a GitHub username.'
+      input.focus()
+      return
     }
-    aim = az
-    alt = elev
-    velocity = 0
-    draw()
-  }
-  grip.onpointermove = (e) => {
-    if (!drag || e.pointerId !== drag.id) return
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y
-    drag.moved ||= Math.hypot(dx, dy) > 5
-    if (!drag.moved) return
-    const ms = e.timeStamp - drag.t
-    if (ms > 0) velocity = clamp(velocity * 0.44 + (turn(e.clientX - drag.prev) * 560) / ms, -530, 530)
-    drag.prev = e.clientX
-    drag.t = e.timeStamp
-    aim = drag.az + turn(dx)
-    alt = clamp(drag.el + turn(dy) * 0.4, 4, 51)
-    draw()
-  }
-  function release(e: PointerEvent) {
-    if (!drag || drag.id !== e.pointerId) return
-    if (!drag.moved && e.type === 'pointerup') {
-      const index = Math.round((aim - 54) / 90)
-      aim = (index + 1) * 90 + 54
-      alt = 13
+    if (personal || button === demo) {
+      status.textContent = personal ? 'Loading your track…' : 'Loading demo…'
+      button.setAttribute('aria-busy', 'true')
+      button.disabled = true
+      input.blur()
     }
-    if (e.timeStamp - drag.t > 70 || e.type !== 'pointerup') velocity = 0
-    drag = undefined
-    draw()
-  }
-  grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = release
-  grip.onkeydown = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
-    switch (e.key) {
-      case 'ArrowRight':
-      case 'ArrowUp':
-        aim += 15
-        break
-      case 'ArrowLeft':
-      case 'ArrowDown':
-        aim -= 15
-        break
-      case 'Home':
-        aim = Math.round((aim - 54) / 360) * 360 + 54
-        alt = 13
-        break
-      case 'End':
-        aim = 360
-        alt = 13
-        break
-      case ' ':
-      case 'Enter':
-        aim += 90
-        break
-      default:
-        return
+    try {
+      await run(button.dataset.do ?? 'profile', current, name)
+    } catch (e) {
+      if (!current()) return
+      note.textContent = e instanceof Error ? e.message : 'Could not load the game. Try again.'
+      if (personal) input.setAttribute('aria-invalid', 'true')
+    } finally {
+      if (current()) {
+        status.textContent = ''
+        button.removeAttribute('aria-busy')
+        button.disabled = false
+      }
     }
+  }
+  form.onsubmit = (e) => {
     e.preventDefault()
     e.stopPropagation()
-    velocity = 0
-    draw()
+    void activate(submit)
   }
-  return {
-    light: () => {
-      if (stage || world.night) draw()
-    },
-    dispose() {
-      closed = true
-      cancelAnimationFrame(frame)
-      stage?.dispose()
-    },
+  root.onclick = (e) => {
+    e.stopPropagation()
+    const button = (e.target as Element).closest<HTMLButtonElement>('button')
+    if (button === control) {
+      open(panel.hidden)
+      return
+    }
+    if (!panel.hidden) {
+      open(false)
+      if (button && panel.contains(button)) control.focus({ preventScroll: true })
+    }
+    if (button?.dataset.do) void activate(button)
   }
+  nav.onkeydown = (e) => {
+    if (e.key === 'Escape' && !panel.hidden) {
+      e.stopPropagation()
+      open(false)
+      control.focus()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (panel.hidden) open(true)
+      const items = Array.from(panel.querySelectorAll('button'))
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+      const next = e.key === 'ArrowDown' ? idx + 1 : idx < 0 ? items.length - 1 : idx - 1
+      items[(next + items.length) % items.length].focus()
+    }
+  }
+  input.oninput = reset
+  input.onfocus = prepare
+  demo.onpointerenter = prepare
 }

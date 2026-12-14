@@ -15,9 +15,6 @@ import { Review, type Lead } from './review.ts'
 import { startAudio, soundFrame, clickSound } from './sound.ts'
 import { graphic } from './poster.ts'
 import { Room } from './live.ts'
-import './game.css'
-import './cover.css'
-import { cover } from './cover.ts'
 import { demo, handleOK, importYear, year, sameYear, clamp, smooth, type Year } from './calendar.ts'
 import { course, check } from './course.ts'
 import { DT, MAX_TICKS, inReverse, time, pilot, start, type Input } from './drive.ts'
@@ -43,7 +40,6 @@ import {
   actions,
   icon,
   modal,
-  homePage,
   readyPage,
   raceTools,
   cupPage,
@@ -70,25 +66,11 @@ function unavailable(reason: string) {
   )
   overlay.querySelector('button')!.onclick = () => location.reload()
 }
-function startGame() {
+export function startGame(landing: () => void, physical: Set<string>) {
   const pad = new Pad()
   const mirror = createMirror()
   const inputs = new Set<string>(),
     touches = new Map<number, string>()
-  const physical = new Set<string>()
-  const driveKeys = new Set([
-    'ArrowLeft',
-    'ArrowRight',
-    'ArrowDown',
-    'ArrowUp',
-    'KeyA',
-    'KeyS',
-    'KeyD',
-    'KeyW',
-    'KeyB',
-    'ShiftLeft',
-    'ShiftRight',
-  ])
   function restoreKeys() {
     for (const key of physical) inputs.add(key)
   }
@@ -165,28 +147,43 @@ function startGame() {
     notify = 0,
     slow = 0,
     fast = 0
-  const world = new World(screen),
-    hud = new Hud($('hud') as HTMLCanvasElement, world)
-  world.night = pref.night
-  const assets = Promise.all([
-    world.cars.ready,
-    Promise.allSettled([
-      document.fonts.load('500 15px "IBM Plex Mono"'),
-      document.fonts.load('400 20px Anton'),
-      document.fonts.load('610 65px "Rethink Sans"'),
-      document.fonts.load('700 60px "Instrument Sans"'),
-    ]),
-  ])
-  world.load(track)
+  let world: World, hud: Hud
+  let origin: DOMRect | undefined
+  let graphics: Promise<void> | undefined
   let readyToPrime = false,
     primed = false
-  assets
-    .then(() => {
-      world.circuit.refresh()
-      dirty = true
-    })
-    .catch(() => unavailable('We couldn’t load the car. Check your connection and try again.'))
-  // Let the cover paint first. A fresh calendar replaces materials and
+  function assets() {
+    if (graphics) return graphics
+    graphics = prepareGraphics()
+    graphics.catch(() =>
+      unavailable(
+        world
+          ? 'We couldn’t load the car. Check your connection and try again.'
+          : 'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch the race here.',
+      ),
+    )
+    return graphics
+  }
+  async function prepareGraphics() {
+    world = new World(screen)
+    hud = new Hud($('hud') as HTMLCanvasElement, world)
+    world.night = pref.night
+    resize()
+    world.load(track)
+    await Promise.all([
+      world.cars.ready,
+      Promise.allSettled([
+        document.fonts.load('500 15px "IBM Plex Mono"'),
+        document.fonts.load('400 20px Anton'),
+        document.fonts.load('610 65px "Rethink Sans"'),
+        document.fonts.load('700 60px "Instrument Sans"'),
+      ]),
+    ])
+    world.circuit.refresh()
+    readyToPrime = true
+    dirty = true
+  }
+  // A fresh calendar replaces materials and
   // their GPU programs. Prepare those passes once per world, including
   // the direct road, shadow, reflection and rear-facing paths.
   function prime() {
@@ -199,16 +196,8 @@ function startGame() {
     world.frame(car, 2.08)
     primed = true
   }
-  assets
-    .then(() =>
-      requestAnimationFrame(() => {
-        readyToPrime = true
-        if (!manual && !paused && !studio && intro <= 1 && !outro && !document.hidden) render()
-      }),
-    )
-    .catch(() => {})
   function resize() {
-    if (studio) return
+    if (studio || !world) return
     const W = innerWidth,
       H = innerHeight
     dpr = Math.min(devicePixelRatio, 2.4)
@@ -218,22 +207,6 @@ function startGame() {
     const desired = Math.min(dpr, Math.sqrt(max / (W * H)))
     const ratio = pref.quality === 'Auto' ? desired * scale : desired
     world.resize(W, H, ratio)
-    // Anchor the WebGL calendar and its HTML cover to the same projected
-    // footprint, including on the very wide screens where height caps it.
-    const width = world.gridSize(),
-      half = (width * 3.5) / 53
-    const portrait = (W / H <= 1.1 || W <= 655) && H > 520
-    const center =
-      H <= 520
-        ? H - half - 12
-        : Math.min(
-            H * (portrait ? 0.84 : 0.763),
-            H - half - (W < 640 ? 26 : 33) - clamp(H * 0.092, 51, 152),
-          )
-    const root = document.documentElement.style
-    root.setProperty('--measure', width + 'px')
-    root.setProperty('--calendar-shift', Math.round(center - H / 2) + 'px')
-    root.setProperty('--grid-label-top', center - half - (H < 520 ? 29 : W < 640 ? 39 : 40) + 'px')
     world.high = pref.quality === 'High' || (pref.quality === 'Auto' && !touch && scale > 0.78)
     dirty = true
   }
@@ -262,6 +235,11 @@ function startGame() {
     dialog = name
     ui.inert = true
     const article = overlay.querySelector('article')!
+    const title = article.querySelector('h2')
+    if (title) {
+      title.id ||= 'dialog-title'
+      article.setAttribute('aria-labelledby', title.id)
+    }
     article.focus({ preventScroll: true })
   }
   function hide() {
@@ -291,6 +269,7 @@ function startGame() {
       return
     }
     hide()
+    if (view === 'home') ui.querySelector<HTMLButtonElement>('.toggle')?.focus({ preventScroll: true })
     paused = false
     inputs.clear()
     if (racing()) restoreKeys()
@@ -302,6 +281,7 @@ function startGame() {
     const t = course(y)
     if (!check(t).valid) throw Error('This course failed a geometry check.')
     track = t
+    if (!world) return
     world.load(t)
     primed = false
     if (document.fonts.status === 'loaded') world.circuit.refresh()
@@ -331,11 +311,15 @@ function startGame() {
     if (state === 'finish')
       message('Too much replay data to restore on refresh. Save a replay before leaving.')
   }
-  let activeCover: ReturnType<typeof cover> | undefined
+  // The landing page is entirely DOM. Wake the game loop only when
+  // there is a game screen to paint, including after a return home.
+  let animating = false
   function display(markup: string) {
-    activeCover?.dispose()
-    activeCover = undefined
     ui.innerHTML = markup
+    if (!animating) {
+      animating = true
+      requestAnimationFrame(animate)
+    }
   }
   function home() {
     league = undefined
@@ -345,6 +329,7 @@ function startGame() {
     toast.replaceChildren()
     hide()
     view = 'home'
+    document.body.style.cursor = ''
     hover = -1
     paused = false
     manual = false
@@ -361,8 +346,7 @@ function startGame() {
     cup = event([demo(example)])
     setTrack(cup.tracks[0])
     driver = new Recorder(track)
-    display(homePage(pref.sound))
-    activeCover = cover(ui, world, () => pref.motion)
+    landing()
     dirty = true
     route()
     markNight()
@@ -437,14 +421,10 @@ function startGame() {
       // Restore the real grid before any animated elements can appear.
       if (primed) world.frame(start(), -1)
     }
-    if (view === 'home' && !pref.motion && !fromGrid && !manual) {
-      const shift = screen.getBoundingClientRect().top
-      for (const el of [screen, $('hud')])
-        el.animate([{ transform: 'translateY(' + shift + 'px)' }, { transform: 'translateY(0px)' }], {
-          duration: 435,
-          easing: 'cubic-bezier(.24,.77,.25,1)',
-        })
-    }
+    origin =
+      view === 'home' && !pref.motion && !manual && !fromGrid
+        ? ui.querySelector('.signature')?.getClientRects()[0]
+        : undefined
     view = watch ? 'watch' : 'race'
     paused = false
     gridDuration = room?.gridDuration ?? 9.3 + Math.random() * 1.8
@@ -643,7 +623,7 @@ function startGame() {
     play(true, cup[slot][leg], { s: change.s, offset: pace, label: 'Lead change · ' + title })
   }
   async function photoFinish() {
-    await assets
+    await assets()
     const recorded = unpack((await (await fetch('/sundaze-race.gp')).text()).trim())
     if (!recorded.demo || recorded.b.length !== 1) throw Error('Race replay unavailable.')
     prep({ ...recorded, b: [] }, 'b', 0)
@@ -762,7 +742,7 @@ function startGame() {
       paused = true
       popup(
         '<h2>Time limit</h2><p>Runs are capped at ten minutes. The same circuit is ready for a restart.</p>' +
-          actions(btn('rematch', 'Restart') + button('home', 'Garage', 'back')),
+          actions(btn('rematch', 'Restart') + button('home', 'Home', 'back')),
         'timeout',
         true,
       )
@@ -770,6 +750,12 @@ function startGame() {
   }
   function render(capture = false) {
     if (studio) return
+    if (view === 'home') {
+      dirty = false
+      return
+    }
+    if (!graphics) void assets()
+    if (!world) return
     if (atlas) {
       atlas.draw()
       dirty = false
@@ -816,6 +802,7 @@ function startGame() {
         : target.gap(car)
       : live?.gap
     const status: Status = {
+      origin: !capture && intro < 0.5 ? origin : undefined,
       view,
       intro,
       outro,
@@ -922,7 +909,8 @@ function startGame() {
       })
     }
     if (manual && (atlas || review) && dirty) render()
-    requestAnimationFrame(animate)
+    if (view === 'home') animating = false
+    else requestAnimationFrame(animate)
   }
   function calendarName(input: string) {
     const h = input.trim().replace(/^@/, '')
@@ -962,16 +950,8 @@ function startGame() {
     submit.disabled = true
     submit.textContent = 'Reading year…'
     try {
-      if (form.id === 'solo') {
-        const result = await championship(calendarName(String(data.get('user'))), lookup)
-        if (form.isConnected && !dialog) {
-          if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-          await solo(result.cup.tracks[0], result)
-        }
-      } else {
-        const calendars = await Promise.all([lookup(String(data.get('a'))), lookup(String(data.get('b')))])
-        if (form.isConnected) await pair(calendars, data.get('mode') === 'live')
-      }
+      const calendars = await Promise.all([lookup(String(data.get('a'))), lookup(String(data.get('b')))])
+      if (form.isConnected) await pair(calendars, data.get('mode') === 'live')
     } finally {
       submit.disabled = false
       submit.innerHTML = text
@@ -1131,11 +1111,11 @@ function startGame() {
     }
   }
   function markNight() {
-    activeCover?.light()
     ui.querySelector('[data-do=night]')?.setAttribute('aria-pressed', String(pref.night))
   }
   function changeLight(night: boolean) {
-    world.night = pref.night = night
+    pref.night = night
+    if (world) world.night = night
     dirty = true
     save('gp.night', night ? '1' : '0')
     markNight()
@@ -1240,7 +1220,7 @@ function startGame() {
   }
   async function createRoom(y: Year[], key = '') {
     dropRoom()
-    await assets
+    await assets()
     cup = event(y)
     liveLeg = 0
     leg = 0
@@ -1366,7 +1346,7 @@ function startGame() {
   }
   async function showReel(film: Cup, external = false, showcase = false) {
     if (film.tracks.length !== 1 || !film.a[0]) throw Error('This film has no completed race.')
-    const [module] = await Promise.all([import('./studio.ts'), assets])
+    const [module] = await Promise.all([import('./studio.ts'), assets()])
     if (external) {
       const hero = film.b[0] || film.a[0]
       const c = { ...event(film.tracks), a: [hero], demo: hero.demo }
@@ -1394,13 +1374,11 @@ function startGame() {
       pref.motion,
     )
   }
-  // Deep links can paint a finish time before the GLB arrives. Keep the
-  // printed car and the first replay frame intact, and abandon an old
-  // request if the driver has already picked a different screen.
+  // A driver may leave a challenge while the car is still downloading.
   async function carOnPage() {
     const page = ui.firstElementChild,
       panel = overlay.firstElementChild
-    await assets
+    await assets()
     return page === ui.firstElementChild && panel === overlay.firstElementChild
   }
   const needsCar = new Set([
@@ -1441,9 +1419,6 @@ function startGame() {
         if (latest) await solo(latest)
         break
       }
-      case 'example':
-        await solo(cup.tracks[0])
-        break
       case 'cup':
         popup(cupPage(), 'cup')
         break
@@ -1451,7 +1426,7 @@ function startGame() {
         await pair([demo(), demo(1)], liveSelected())
         break
       case 'guide':
-        popup(guide(), 'guide')
+        popup(guide(touch), 'guide')
         break
       case 'options':
         options()
@@ -1610,8 +1585,8 @@ function startGame() {
     }
     // An overlay control can replace its own DOM on pointer release.
     // The same click must not activate the map or a date underneath it.
-    if (el.closest('.inspect,.transport,.timing,.studio,.map-layout')) return
-    if (!dialog && !racing() && !el.closest('input,form,button,a')) {
+    if (el.closest('.transport,.timing,.studio,.map-layout')) return
+    if (view !== 'home' && hud && !dialog && !racing() && !el.closest('input,form,button,a')) {
       const index = hud.hit(e.clientX, e.clientY)
       if (index >= 0 && index < 365) {
         const run = cup[slot][leg] || cup[slot === 'a' ? 'b' : 'a'][leg]
@@ -1666,9 +1641,9 @@ function startGame() {
       }
       return
     }
-    if (!racing() && !dialog && e.pointerType === 'mouse') {
+    if (view !== 'home' && hud && !racing() && !dialog && e.pointerType === 'mouse') {
       const n = hud.hit(e.clientX, e.clientY)
-      document.body.style.cursor = n >= 0 && n < 365 ? (view === 'home' ? 'crosshair' : 'pointer') : ''
+      document.body.style.cursor = n >= 0 && n < 365 ? 'pointer' : ''
       if (n !== hover) {
         hover = n
         dirty = true
@@ -1682,7 +1657,7 @@ function startGame() {
       touches.set(e.pointerId, node.dataset.key!)
       markPads()
       e.preventDefault()
-    } else if (hud.turnBox && view === 'race' && !dialog && intro === GO && !outro) {
+    } else if (view === 'race' && hud.turnBox && !dialog && intro === GO && !outro) {
       const [x, y, w, h] = hud.turnBox
       if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
         ;(e.target as Element).setPointerCapture(e.pointerId)
@@ -1702,14 +1677,6 @@ function startGame() {
       if (!e.metaKey && !e.altKey && !e.ctrlKey) studio.key(e.code)
       return
     }
-    if (
-      !e.metaKey &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !(e.target instanceof HTMLInputElement) &&
-      driveKeys.has(e.code)
-    )
-      physical.add(e.code)
     if (pref.sound) startAudio()
     if (e.key === 'Escape') {
       if (dialog !== 'timeout') {
@@ -1748,13 +1715,14 @@ function startGame() {
       return
     }
     if (dialog || e.target instanceof HTMLInputElement || e.metaKey || e.altKey || e.ctrlKey) return
+    if (view === 'home') return
     if (e.code === 'KeyN' && !e.repeat) {
       changeLight(!pref.night)
       return
     }
     if (!racing()) {
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
-        action(view === 'home' ? 'example' : view === 'ready' ? 'start' : 'rematch').catch(safe)
+        action(view === 'ready' ? 'start' : 'rematch').catch(safe)
       return
     }
     if (e.repeat) return
@@ -1770,11 +1738,9 @@ function startGame() {
   // Recovery is a latched action. A quick tap can begin and end between
   // animation frames. The next simulation tick consumes it exactly once.
   addEventListener('keyup', (e) => {
-    physical.delete(e.code)
     if (e.code !== 'KeyC') inputs.delete(e.code)
   })
   addEventListener('blur', () => {
-    physical.clear()
     remap()
   })
   document.addEventListener('visibilitychange', () => {
@@ -1847,13 +1813,11 @@ function startGame() {
       else if (example) await action('challenge')
       else home()
     } catch (e) {
+      if (overlay.querySelector('[data-do=retry]')) return
       home()
       safe(e)
     }
   }
-  boot()
-  addEventListener('hashchange', boot)
-  requestAnimationFrame(animate)
   if (import.meta.env.DEV)
     Object.assign(window, {
       gp: {
@@ -1880,6 +1844,7 @@ function startGame() {
           return dialog
         },
         get world() {
+          void assets()
           return world
         },
         get car() {
@@ -1912,7 +1877,9 @@ function startGame() {
         get scale() {
           return scale
         },
-        assets,
+        get assets() {
+          return assets()
+        },
         freeze() {
           manual = true
         },
@@ -1948,12 +1915,13 @@ function startGame() {
         },
       },
     })
-}
-try {
-  startGame()
-} catch (error) {
-  console.error('Could not start git.gp', error)
-  unavailable(
-    'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch the race here.',
-  )
+  async function fromHome(command: string, current: () => boolean, name?: string) {
+    if (view !== 'home' || dialog || ui.inert) return
+    if (pref.sound) startAudio()
+    if (command !== 'example' && command !== 'profile') return action(command)
+    const [entry] = await Promise.all([name ? championship(name, lookup) : undefined, assets()])
+    if (!current() || dialog || view !== 'home' || ui.inert) return
+    await solo(entry?.cup.tracks[0] ?? cup.tracks[0], entry)
+  }
+  return { boot, fromHome }
 }

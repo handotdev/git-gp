@@ -1,4 +1,4 @@
-"""Editorial studio renders for the start screen. Run after art/car.py.
+"""Optional studio studies for the race car. Run after art/car.py.
 Uses the same chassis and wheels as the game plus print-detail materials.
 """
 

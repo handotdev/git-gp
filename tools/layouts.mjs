@@ -109,7 +109,9 @@ try {
           a.left < b.right - 1 &&
           a.right > b.left + 1
         const controls = [
-          ...document.querySelectorAll('button,.field,.hero p,.hero h1,.overline,.word,.entry .fine'),
+          ...document.querySelectorAll(
+            'button,.field,.hero p,h1,.overline,.word,.entry .fine,.signature,#user',
+          ),
         ].filter((n) => !n.closest('[inert]') && bound(n).width)
         for (const [i, el] of controls.entries()) {
           const box = bound(el)
@@ -124,13 +126,12 @@ try {
               ret.add('collision ' + (el.dataset.do || el.tagName) + ' / ' + (b.dataset.do || b.tagName))
           }
         }
-        if (!q('.veil') && q('.page')) {
+        if (!q('.veil') && q('.page:not(.home)')) {
           const w = window.gp.world.gridSize(),
             height = (w / 53) * 7,
             center = H / 2 + bound(q('#hud')).top
-          // The cover starts at the month abbreviations. Race and finish
-          // screens add a second row with the name and contribution total.
-          const above = q('.home') ? (H < 520 ? 27 : W < 640 ? 33 : 36) : H < 520 ? 45 : W < 640 ? 57 : 64
+          // Challenge and finish calendars include a name and contribution total.
+          const above = H < 520 ? 45 : W < 640 ? 57 : 64
           const grid = {
             width: w,
             top: center - height / 2 - above,
@@ -158,6 +159,7 @@ try {
     await shot('0')
     if (full) {
       for (const [i, a] of ['cup', 'guide', 'options', 'import'].entries()) {
+        await p.click('.home .toggle')
         if (a === 'import') await click('options')
         await click(a)
         await shot(String(i + 1))

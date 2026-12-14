@@ -20,7 +20,9 @@ Vercel production uses a linked private Blob store with server credentials from 
 
 ## Import
 
-Download [the sample](../public/sundaze.json). Use a valid `handle`, a UTC `start` in YYYY-MM-DD format and exactly 365 nonnegative integer `counts`. Optional `levels` must be 365 integers from 0 to 4, with 0 only on empty days. The game can also import a raw response to the [server query](../server/calendar.mjs) with 365 consecutive days. Choose **Settings → Import JSON** or **Home & Away → Use two JSON files**. Open a `.gp` file from **Settings → Open replay**. Files stay in the browser until you choose to share a challenge. Imported calendars are labeled.
+Download [the sample](../public/sundaze.json). Use a valid `handle`, a UTC `start` in YYYY-MM-DD format and exactly 365 nonnegative integer `counts`. Optional `levels` must be 365 integers from 0 to 4, with 0 only on empty days. The game can also import a raw response to the [server query](../server/calendar.mjs) with 365 consecutive days.
+
+Open the menu in the top right. Choose **Settings → Import JSON** or **Race a friend → Use two JSON files**. Open a `.gp` file from **Settings → Open replay**. Files stay in the browser until you choose to share a challenge. Imported calendars are labeled.
 
 ## Deploy
 

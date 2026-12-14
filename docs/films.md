@@ -8,20 +8,17 @@ blender --background --python art/car.py
 
 Set `RENDER=1` to write the Cycles studio still to `review/Mare-07.png`. The script replaces the generated assets in this project. It uses an empty Blender scene.
 
-## Rebuild the cover
+## The wordmark and icons
 
-The homepage pairs a Cycles first frame with a WebGL turntable. Both use the same chassis, lens, lighting positions and contact plane. [The bake](../art/studio.py) traces rays around each exported vertex to get soft ambient shadowing. [The browser rig](../src/showroom.ts) evaluates the reflections from six studio lights and two accent strips in real time. It renders on demand and releases its graphics context on entering the race. Rebuild both the still and lighting data after changes to the GLB.
+The [landing page](../src/cover.ts) uses the paths in [identity.ts](../src/identity.ts). The opening calendar draws the same paths at the position of the wordmark, then moves them above the grid. The car loads when a driver starts a race or opens a challenge or replay.
 
 ```sh
-blender --background --python art/studio.py
-SHADOW=1 WIDTH=1024 SAMPLES=32 blender --background --python art/cover.py
-WIDTH=1960 SAMPLES=52 VIEWS=9 blender --background --python art/cover.py
-ffmpeg -y -i .work/covers/9.png -c:v libwebp -quality 93 -compression_level 6 public/mare.webp
-ffmpeg -y -i .work/covers/shadow.png -vf alphaextract -c:v libwebp -quality 91 -compression_level 5 public/contact.webp
 node tools/brand.mjs
 ```
 
-The last command uses Chrome to regenerate SVG, ICO and Apple touch icons from the same paths as the wordmark. The Latin subsets of Rethink Sans, Instrument Sans, Anton and IBM Plex Mono are served locally. Run `node tools/notices.mjs` after font or dependency changes.
+This command uses Chrome to regenerate SVG, ICO and Apple touch icons from the same paths as the wordmark. The Latin subsets of Rethink Sans, Instrument Sans, Anton and IBM Plex Mono are served locally. Run `node tools/notices.mjs` after font or dependency changes.
+
+Optional offline [car studies](../art/cover.py) and [vertex lighting](../art/studio.py) write to `.work/covers/`. Neither is part of the site.
 
 ## Shoot the seven-millisecond finish
 
