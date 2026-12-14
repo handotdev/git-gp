@@ -151,11 +151,12 @@ export class Hud {
     if (move) g.globalAlpha *= smooth(1.69, 1.48, st.intro)
     if (!home) {
       const y1 = y - (tiny ? 34 : small ? 46 : 53)
-      const named = cal.data.origin === 'demo'
-      const who = named && st.capture ? trackLabel(cal.data) : circuitName(cal.data)
-      const label = source(t).toUpperCase()
-      const sw = named ? 0 : label.length * (key * 0.613) + 25
-      if (!named) {
+      const demo = cal.data.origin === 'demo'
+      const who = demo && st.capture ? trackLabel(cal.data) : circuitName(cal.data)
+      const githubIntro = cal.data.origin === 'github' && playing && !st.outro && !st.capture
+      const label = demo || githubIntro ? '' : source(t).toUpperCase()
+      const sw = label ? label.length * (key * 0.613) + 25 : 0
+      if (label) {
         rounded(g, x, y1 - 10, sw - 9, 20, 3, ink)
         this.text(label, x + (sw - 9) / 2, y1 + 0.55, key, paper, 'center')
       }
