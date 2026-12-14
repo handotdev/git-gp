@@ -43,8 +43,10 @@ export async function mountShare(root: HTMLElement, options: Options) {
   const input = root.querySelector<HTMLInputElement>('#link')!
   const openX = root.querySelector<HTMLAnchorElement>('a[data-share=x]')!
   const intent = new URL('https://x.com/intent/tweet')
-  intent.searchParams.set('text', options.post)
-  intent.searchParams.set('url', options.socialURL)
+  // Send one complete message so the composer preserves the line before
+  // the link, including when the track URL has a query or replay hash.
+  const message = options.post + '\n' + options.socialURL
+  intent.searchParams.set('text', message)
   input.value = options.link
   let file: File | undefined
   async function copyLink() {
@@ -68,7 +70,7 @@ export async function mountShare(root: HTMLElement, options: Options) {
       state.textContent = 'Poster downloaded'
     } else if (action === 'native') {
       try {
-        await navigator.share({ files: [file], text: options.post + ' ' + options.socialURL })
+        await navigator.share({ files: [file], text: message })
       } catch (e) {
         if ((e as Error).name !== 'AbortError')
           state.textContent = 'Can’t share here. Download the poster instead.'

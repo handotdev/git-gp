@@ -223,6 +223,21 @@
     font-size: 14px;
   }
 }
+@media (max-height: 380px) {
+  .finish,
+  .live-result {
+    --air: 10px;
+  }
+  .finish-controls .splits {
+    min-height: 32px;
+  }
+  .claim p {
+    margin-bottom: 8px;
+  }
+  .byline {
+    min-height: 32px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .finish main,
   .live-result {

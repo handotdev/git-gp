@@ -1,7 +1,7 @@
 import { handleOK, type Year, sameYear, year } from './calendar.ts'
-import { type Cup, type Race, id, Replay, event } from './replay.ts'
+import { type Cup, type Race, id, Replay, event, rankedHandling } from './replay.ts'
 import { course } from './course.ts'
-import { HANDLING, time } from './drive.ts'
+import { time } from './drive.ts'
 import type { Proof } from './claim.ts'
 
 export const NEW_RECORD = 'New record'
@@ -38,7 +38,7 @@ async function request(
   if (
     track.origin !== 'github' ||
     track.handle !== handle.toLowerCase() ||
-    run.handling !== HANDLING ||
+    !rankedHandling(run.handling) ||
     run.demo ||
     (driver !== undefined && !handleOK(driver))
   )

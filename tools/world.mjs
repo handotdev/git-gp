@@ -144,6 +144,9 @@ try {
   const first = await open('Pilot')
   assert.equal((await first.state()).ghost, undefined)
   assert.equal((await first.state()).time, undefined)
+  await first.p.keyboard.press('Escape')
+  assert.equal(await first.p.locator('[data-do=ghost]').count(), 0)
+  await first.p.click('[data-do=resume]')
   await first.p.evaluate(() => gp.advance(104))
   await first.snap('opening')
   const one = await first.drive(120)
@@ -182,6 +185,33 @@ try {
   await second.snap('world')
   await second.p.evaluate(() => gp.advance(gp.gridTicks + 590))
   await second.snap('chase')
+  // This ghost is behind the player. Check the mirror pass itself since
+  // its visibility is restored to the chase camera's value after drawing.
+  const rearGhost = () =>
+    second.p.evaluate(() => {
+      const { renderer, scene, cars } = gp.world
+      const draw = renderer.render
+      let seen
+      renderer.render = function (world, camera) {
+        if (world === scene && !cars.vehicle.visible) seen = cars.ghost.visible
+        draw.call(this, world, camera)
+      }
+      try {
+        gp.advance(0)
+        return seen
+      } finally {
+        renderer.render = draw
+      }
+    })
+  await second.p.keyboard.down('b')
+  assert.equal(await rearGhost(), true)
+  await second.snap('mirror-on')
+  await second.p.keyboard.press('Escape')
+  await second.p.click('[data-do=ghost]')
+  await second.p.click('[data-do=resume]')
+  assert.equal(await rearGhost(), false)
+  await second.snap('mirror-off')
+  await second.p.keyboard.up('b')
   const two = await second.drive(0)
   assert(two.finish < one.finish)
   assert.match(two.copy, /New record/)
@@ -212,6 +242,33 @@ try {
     gp.advance(612)
   })
   await fourth.snap('trailing')
+  const showGhost = fourth.p.getByRole('switch', { name: 'Show ghost car' })
+  const visible = () => fourth.p.evaluate(() => gp.world.cars.ghost.visible)
+  const original = await fourth.p.evaluate(() => [gp.car, gp.standing])
+  assert(await visible())
+  await fourth.p.keyboard.press('Escape')
+  assert(await showGhost.isChecked())
+  await fourth.snap('ghost-on')
+  await showGhost.click()
+  assert(!(await showGhost.isChecked()))
+  await fourth.snap('ghost-off')
+  await fourth.p.click('[data-do=resume]')
+  assert(!(await visible()))
+  await fourth.snap('clear-track')
+  await fourth.p.keyboard.press('m')
+  assert(!(await visible()))
+  await fourth.p.click('[data-do=resume]')
+  await fourth.p.keyboard.press('f')
+  assert(!(await visible()))
+  await fourth.p.click('[data-do=resume]')
+  assert.deepEqual(await fourth.p.evaluate(() => [gp.car, gp.standing]), original)
+  await fourth.p.keyboard.press('Escape')
+  await showGhost.press('Space')
+  assert(await showGhost.isChecked())
+  await fourth.p.click('[data-do=resume]')
+  assert(await visible())
+  assert.deepEqual(await fourth.p.evaluate(() => [gp.car, gp.standing]), original)
+  console.log('Record ghost is optional. Timing and position survive hiding, map, photo and restoring.')
   const slower = await fourth.drive(0)
   assert.equal(slower.finish - two.finish, 175)
   assert(slower.copy.includes('+0.175 s'))
@@ -230,9 +287,24 @@ try {
   assert.equal(info.ghost, '@FastPilot')
   await third.p.evaluate(() => gp.advance(105))
   await third.snap('portrait')
+  await third.p.evaluate(() => gp.advance(gp.gridTicks))
+  await third.p.click('[data-do=pause]')
+  const toggle = third.p.getByRole('switch', { name: 'Show ghost car' })
+  assert(await toggle.isChecked())
+  await third.snap('portrait-pause')
+  await toggle.tap()
+  assert(!(await toggle.isChecked()))
   await third.p.reload()
   await third.p.waitForFunction(() => window.gp?.view === 'race')
   assert.equal((await third.state()).time, two.finish)
+  await third.p.evaluate(() => {
+    gp.freeze()
+    gp.advance(gp.gridTicks)
+  })
+  await third.p.click('[data-do=pause]')
+  assert(!(await toggle.isChecked()))
+  await toggle.tap()
+  await third.p.click('[data-do=resume]')
   await third.p.evaluate(() => {
     gp.freeze()
     gp.advance(gp.gridTicks + 590)

@@ -2,6 +2,7 @@ import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir } from 'node:fs/promises'
 import { totals } from '../src/replay.ts'
+import { HANDLING } from '../src/drive.ts'
 const out = process.env.OUT || '.work/rooms'
 await mkdir(out, { recursive: true })
 const b = await browser(),
@@ -152,7 +153,7 @@ try {
     assert.deepEqual(result[0].times, result[1].times)
     if (reverse)
       for (const { p } of pair)
-        assert(await p.evaluate(() => gp.cup.a[0].reverse && gp.cup.a[0].handling === 4))
+        assert(await p.evaluate((h) => gp.cup.a[0].reverse && gp.cup.a[0].handling === h, HANDLING))
     for (const r of pair) await r.shot(step)
     if (leg === 0) await Promise.all(pair.map((r) => r.click('liveNext')))
   }

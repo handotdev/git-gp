@@ -7,9 +7,10 @@ export const HZ = 120,
 export const GRID_BACK = -36
 export const REVERSE_SPEED = 11.5
 // The pedal and grip revision is independent of course generation.
-// 1 is forward only. 2 adds reverse. 3 adds static grip. 4 resolves rail impulses.
-export const HANDLING = 4
-export type Handling = 1 | 2 | 3 | typeof HANDLING
+// 1 is forward only. 2 adds reverse. 3 adds static grip. 4 resolves rail
+// impulses. 5 keeps the driver's line under braking and in reverse.
+export const HANDLING = 5
+export type Handling = 1 | 2 | 3 | 4 | typeof HANDLING
 const REVERSE_HOLD = Math.round(0.22 * HZ)
 export type Input = { turn: number; gas: boolean; brake: boolean; drift: boolean; reset: boolean }
 export const idle = (): Input => ({ turn: 0, gas: false, brake: false, drift: false, reset: false })
@@ -42,6 +43,7 @@ export function start() {
     onRail: false,
     impact: 0,
     contact: 0,
+    slowYaw: 0,
     yawOffset: 0,
     spin: 0,
     hits: 0,
@@ -64,10 +66,11 @@ function rollingYaw(c: Pick<Car, 'v' | 'side' | 'slip'>) {
 }
 // Collision inertia belongs to the contact. Do not keep filtering the
 // driver's next turn through the old collision's angular spring.
-export function visibleOffset(c: { yawOffset?: number; hit?: number }) {
-  return (c.yawOffset ?? 0) * (c.hit === undefined ? 1 : smooth(0, 0.38, c.hit))
+type Rotation = { slowYaw?: number; yawOffset?: number; hit?: number }
+export function visibleOffset(c: Rotation) {
+  return (c.slowYaw ?? 0) + (c.yawOffset ?? 0) * (c.hit === undefined ? 1 : smooth(0, 0.38, c.hit))
 }
-export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & { yawOffset?: number; hit?: number }) {
+export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & Rotation) {
   return rollingYaw(c) + visibleOffset(c)
 }
 
@@ -78,7 +81,7 @@ export function railLimit(angle: number) {
 }
 function rails(c: Car, previous: number, dt: number) {
   const speed = Math.abs(c.v)
-  const rolling = rollingYaw(c)
+  const rolling = rollingYaw(c) + c.slowYaw
   let yaw = rolling
   c.contact = 0
   c.impact *= 1 - 4.6 * dt
@@ -124,7 +127,7 @@ function rails(c: Car, previous: number, dt: number) {
     }
   }
   // An impulse changes velocity immediately, never the heading itself.
-  c.yawOffset = yaw - rollingYaw(c)
+  c.yawOffset = yaw - (rollingYaw(c) + c.slowYaw)
 }
 export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING) {
   if (c.finish || c.ticks >= MAX_TICKS) return
@@ -148,7 +151,8 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     p = t.at(c.s),
     classic = t.cal.data.generator === 1,
     physical = handling >= 4 && !classic,
-    heading = rollingYaw(c) + c.yawOffset,
+    nose = rollingYaw(c) + c.slowYaw,
+    heading = nose + c.yawOffset,
     v = c.v
   c.ticks++
   c.boost = Math.max(0, c.boost - dt)
@@ -171,21 +175,26 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     ? 1 - 0.24 * smooth(30, 65, Math.abs(demand)) + 0.17 * drift
     : 1 - 0.29 * smooth(30, 75, Math.abs(demand)) + 0.1 * drift
   const edge = smooth(5.1, LIMIT, Math.abs(c.u))
-  let force = lateral * grip - pull - c.side * damping
+  // At low speed the tyres hold their line on a bank. In reverse the
+  // only lateral inputs are steering, existing momentum and rail contact.
+  const stopping = handling >= 5 && (v < 0 || input.brake || !input.gas)
+  const load = stopping ? smooth(12, 24, v) : 1
+  let force = lateral * grip - pull * load - c.side * damping
   // Once a wall has been loaded, leave the exit to the driver. Kerb
   // grip resumes only after the car has made it back to the tarmac.
   if (!edge) c.onRail = false
-  if (!c.onRail) force -= edge * Math.sign(c.u) * 6
+  const assist = stopping && input.brake && !steer ? 0 : edge * load
+  if (!c.onRail) force -= assist * Math.sign(c.u) * 6
   // On a clean run the outer kerb helps catch a slide. Take the energy
   // out of outward motion only, so lifting or countersteering still works.
   // No help when coasting hands-off or scraping a rail. A frozen v1 ghost
   // and its challenger both retain the original dynamics.
-  if (edge && !classic && !c.onRail) {
+  if (assist && !classic && !c.onRail) {
     const side = Math.sign(c.u)
     const catchSlide = smooth(0.42, 0.95, c.clean) * smooth(0.02, 0.45, Math.abs(c.turn) + drift)
     force -=
       side *
-      edge *
+      assist *
       catchSlide *
       (1 - 0.95 * smooth(49, 78, Math.abs(demand))) *
       (22 + 4.2 * Math.max(0, c.side * side))
@@ -195,6 +204,12 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
   // fraction of lateral motion smoothly as the wheels come to rest.
   if (handling >= 3 && Math.abs(v) < 1.5 && (v === 0 || (v > 0 ? !input.gas : !input.brake)))
     c.side *= smooth(0, 1.5, Math.abs(v))
+  // Near a stop there isn't enough velocity to infer a heading. Follow
+  // the steering arc by wheel travel, so braking to zero keeps the nose
+  // pointed where it stopped and reverse starts along that same line.
+  const crawl = physical && (stopping || c.slowYaw) && (!c.onRail || !v) ? smooth(9, 4, Math.abs(v)) : 0
+  const angle = clamp(nose + (v * dt * c.turn * crawl) / 10, -0.64, 0.64)
+  if (crawl) c.side = mix(c.side, v * Math.sin(angle), crawl)
   c.u += c.side * dt
   const old = c.s
   const pedal = classic
@@ -227,8 +242,23 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     c.v = clamp(v + speed * dt, 0, 87)
   }
   c.accel = mix(c.accel, speed, 0.08)
-  if (physical) rails(c, heading, dt)
-  else if (Math.abs(c.u) > LIMIT) {
+  if (crawl || c.slowYaw) {
+    // Blend back into the rolling tyre model over distance. A time-based
+    // blend would rotate the car while it was parked.
+    const difference = angle - rollingYaw(c)
+    const travel = (Math.abs(v) * dt * (1 - crawl)) / 8
+    c.slowYaw = difference - clamp(difference, -travel, travel)
+  }
+  if (physical) {
+    rails(c, heading, dt)
+    // At parking speed the final contact angle becomes part of the
+    // steering arc. It must not vanish as the impact animation expires.
+    if (handling >= 5 && c.yawOffset && Math.abs(c.v) < 12) {
+      const carried = c.yawOffset * smooth(12, 6, Math.abs(c.v))
+      c.slowYaw += carried
+      c.yawOffset -= carried
+    }
+  } else if (Math.abs(c.u) > LIMIT) {
     if (!c.hit) {
       c.v *= classic ? 0.79 : 0.65
       c.hits++

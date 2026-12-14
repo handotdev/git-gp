@@ -71,6 +71,7 @@ try {
       0,
     )
     assert.equal(await p.locator('.home [data-do=example]').innerText(), 'Race demo track')
+    assert.equal(await p.locator('.home .byline').getAttribute('href'), 'https://x.com/handotdev')
     assert.equal(await p.locator('#solo button').innerText(), 'Race')
     assert.equal(await p.locator('#user').getAttribute('placeholder'), 'GitHub username')
     assert.equal(await p.evaluate(() => window.gpuContexts), 0)
@@ -145,6 +146,7 @@ try {
         await p.locator('.instructions summary').first().click()
         assert(await keys.isVisible())
         assert.match(await keys.innerText(), /Shift/)
+        assert(!(await keys.locator('kbd').allTextContents()).includes('C'))
       }
       if (name === 'cup') {
         await p.fill('#a', '@home')

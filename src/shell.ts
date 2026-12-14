@@ -104,7 +104,7 @@ export function guide(touch: boolean) {
       <span>Throttle / brake</span>${caps('W', 'S', '↑', '↓')}
       <span>Steer</span>${caps('A', 'D', '←', '→')}
       <span>Drift</span>${caps('Shift')}
-      <span>Restart / recover</span>${caps('R', 'C')}
+      <span>Restart</span>${caps('R')}
       <span>Pause / map / photo</span>${caps('Esc', 'M', 'F')}
       <span>Camera / mirror / night</span>${caps('V', 'B', 'N')}
     </div>`
@@ -126,9 +126,10 @@ export function guide(touch: boolean) {
     </div>
     ${actions(btn('close', 'Done') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
-export const pause = (watch: boolean, practice: boolean, grid: boolean) =>
+export const pause = (watch: boolean, practice: boolean, grid: boolean, ghost?: boolean) =>
   `<div class="pause-title"><h2>Paused</h2>${button('options', 'Settings', 'settings', 'only')}</div>
     <div class="pause-main">${button('resume', 'Resume', undefined, 'primary')}${grid ? '' : button('rematch', 'Restart', undefined, 'secondary')}</div>
+    ${ghost === undefined ? '' : `<button type="button" class="ghost-switch" data-do="ghost" role="switch" aria-checked="${ghost}">Show ghost car<span aria-hidden="true"></span></button>`}
     <div class="pause-links">${button('raceMenu', 'Race tools')}${practice ? button('endPractice', 'Race data') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave race')}</div>`
 
 export const raceMenu = (watch: boolean, practice: boolean, latest: boolean, onboard: boolean) =>

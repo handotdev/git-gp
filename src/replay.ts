@@ -5,7 +5,17 @@ import { start, tick, MAX_TICKS, HZ, HANDLING, type Input, type Car } from './dr
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
 const MAX_RAW = 405000
-export type Race = { ms: number; keys: string; handling?: 3 | typeof HANDLING; demo?: true; reverse?: true }
+export type Race = {
+  ms: number
+  keys: string
+  handling?: 3 | 4 | typeof HANDLING
+  demo?: true
+  reverse?: true
+}
+// The braking fix keeps the same courses and leaderboard. Existing
+// winners are played with the handling model that recorded their lap.
+export const RECORD_SERIES = 4
+export const rankedHandling = (version: unknown) => version === RECORD_SERIES || version === HANDLING
 export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
 export const event = (tracks: Year[]): Cup => ({
   version: tracks.length ? generation(tracks[0]) : GENERATOR,
@@ -79,7 +89,7 @@ export class Recorder {
 function readRace(r: Race) {
   if (!r || !Number.isSafeInteger(r.ms) || r.ms < 42000 || r.ms > (MAX_TICKS * 1000) / HZ)
     throw Error('Invalid race time.')
-  if (r.handling !== undefined && r.handling !== 3 && r.handling !== HANDLING)
+  if (r.handling !== undefined && r.handling !== 3 && !rankedHandling(r.handling))
     throw Error('Unsupported handling version.')
   const inputs = bytes(r.keys, (MAX_TICKS * 4) / 3)
   if (
@@ -149,6 +159,7 @@ export class Replay {
       'side',
       'dist',
       'slip',
+      'slowYaw',
       'yawOffset',
       'spin',
       'impact',

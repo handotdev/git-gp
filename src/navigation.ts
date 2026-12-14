@@ -1,3 +1,5 @@
+export const byline = `<a class="byline" href="https://x.com/handotdev" target="_blank" rel="noopener noreferrer" aria-label="Built by handotdev on X">Built by <span>handotdev</span></a>`
+
 export function navigation(items: string) {
   return `<div class="navigation">
     <button type="button" class="toggle" aria-label="Menu" aria-expanded="false" aria-controls="game-links">
@@ -15,11 +17,11 @@ export function mountNavigation(root: HTMLElement, onOpen?: () => void) {
   const nav = root.querySelector<HTMLElement>('.navigation')!
   const control = nav.querySelector<HTMLButtonElement>('.toggle')!
   const panel = nav.querySelector<HTMLElement>('nav')!
-  const content = root.firstElementChild as HTMLElement
+  const content = root.querySelectorAll<HTMLElement>(':scope > :not(.navigation)')
   function open(show: boolean) {
     panel.hidden = !show
     control.setAttribute('aria-expanded', String(show))
-    content.inert = show
+    for (const el of content) el.inert = show
     control.focus({ preventScroll: true })
     if (show) onOpen?.()
   }

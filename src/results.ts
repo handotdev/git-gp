@@ -3,7 +3,7 @@ import type { Year } from './calendar.ts'
 import { time } from './drive.ts'
 import { svgMark } from './identity.ts'
 import { circuitName } from './labels.ts'
-import { navigation } from './navigation.ts'
+import { byline, navigation } from './navigation.ts'
 import { battle, totals, type Cup } from './replay.ts'
 import { button, icon } from './shell.ts'
 
@@ -87,6 +87,7 @@ export function results(
       </div>`
           : ''
       }
+      ${byline}
     </main>
     ${navigation(options)}
   </div>`
@@ -98,6 +99,7 @@ export function liveResults(track: Year, ms: number, rival?: number) {
   return `<div class="live-result">
     ${lap(ms, rival ? outcome(ms - rival) : 'Waiting for your rival…', rival ? 'Home time' : '', track.origin === 'github' ? circuitName(track) : '')}
     ${controls((rival ? button('liveNext', 'Race away', 'arrow', 'primary', true) : '') + leave)}
+    ${byline}
   </div>`
 }
 

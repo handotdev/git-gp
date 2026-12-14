@@ -73,7 +73,9 @@ function unavailable(reason: string) {
 export function startGame(landing: () => void, physical: Set<string>) {
   const pad = new Pad()
   const mirror = createMirror()
-  const inputs = new Set<string>(),
+  // Queue deliberate recoveries for one tick without aliasing a keyboard code.
+  const recovery = Symbol('recover')
+  const inputs = new Set<string | typeof recovery>(),
     touches = new Map<number, string>()
   function restoreKeys() {
     for (const key of physical) inputs.add(key)
@@ -96,6 +98,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     : !location.hash && !initial.size && saved('gp.night') === '1'
   const pref = {
     night,
+    ghost: saved('gp.ghost') !== '0',
     music: saved('gp.music') !== '0',
     sound: saved('gp.sound') === '1',
     motion:
@@ -268,7 +271,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       return
     }
     if (paused && dialog !== 'pause') {
-      popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
+      showPause()
       return
     }
     hide()
@@ -669,6 +672,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
     ui.firstElementChild?.classList.add('hide')
     remap()
   }
+  function showPause() {
+    popup(pause(view === 'watch', !!practice, intro < GO, target ? pref.ghost : undefined), 'pause')
+  }
   function pauseRace() {
     if (room) return
     if (!racing() || outro) return
@@ -678,7 +684,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     paused = true
     remap()
-    popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
+    showPause()
   }
   const has = (code: string) => inputs.has(code) || [...touches.values()].includes(code)
   function pressed(key: string) {
@@ -702,7 +708,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         demand || steering ? (steering = steeringStep(steering, demand, driver.car.v)) : pad.controls.turn,
       ...pedals(),
       drift: has('ShiftLeft') || has('ShiftRight') || pad.controls.drift,
-      reset: inputs.delete('KeyC'),
+      reset: inputs.delete(recovery),
     }
   }
   function controller() {
@@ -727,7 +733,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       onboard = !onboard
       dirty = true
     }
-    if (sample.controls.reset) inputs.add('KeyC')
+    if (sample.controls.reset) inputs.add(recovery)
   }
   function step(input: () => Input) {
     if (intro < GO) {
@@ -771,6 +777,11 @@ export function startGame(landing: () => void, physical: Set<string>) {
       )
     }
   }
+  // Visibility only affects drawing. Keep timing against the same replay,
+  // and always show an opponent in a live room.
+  function visibleGhost(ms: number) {
+    return pref.ghost || room ? target?.frame(ms) : undefined
+  }
   function render(capture = false) {
     if (studio) return
     if (view === 'home') {
@@ -790,7 +801,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
     }
     const live = room?.opponent(car, track)
-    const ghost = room && !target ? live?.ghost : target?.frame(review ? watchTime : msAt(car))
+    const ghost = room && !target ? live?.ghost : visibleGhost(review ? watchTime : msAt(car))
     const mode = review?.mode ?? (onboard ? 'Onboard' : 'Chase')
     world.rearView =
       view === 'race' &&
@@ -1017,7 +1028,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         ? urlFor('/' + track.cal.data.handle.toLowerCase())
         : urlFor('#gp=' + pack(run))
     const link = url.length <= MAX_LINK ? url : ''
-    const post = caption(run, track)
+    const post = caption(run)
     const socialURL = link && link.length <= 1500 ? link : urlFor()
     popup(shareSheet(!!link), 'share')
     const sheet = overlay.querySelector('article')!
@@ -1154,7 +1165,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       overlay,
       hud,
       driver.car,
-      target?.frame(msAt(driver.car)),
+      visibleGhost(msAt(driver.car)),
       historyRun?.trace ?? driver.trace,
       () => {
         dirty = true
@@ -1468,11 +1479,17 @@ export function startGame(landing: () => void, physical: Set<string>) {
       case 'pause':
         pauseRace()
         break
+      case 'ghost':
+        pref.ghost = !pref.ghost
+        save('gp.ghost', pref.ghost ? '1' : '0')
+        overlay.querySelector('[data-do=ghost]')?.setAttribute('aria-checked', String(pref.ghost))
+        dirty = true
+        break
       case 'recover':
         paused = false
         hide()
         restoreKeys()
-        inputs.add('KeyC')
+        inputs.add(recovery)
         break
       case 'next':
         leg = 1
@@ -1702,7 +1719,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       map()
       return
     }
-    if (dialog || e.target instanceof HTMLInputElement || e.metaKey || e.altKey || e.ctrlKey) return
+    if (dialog || e.target instanceof HTMLInputElement || e.target instanceof HTMLAnchorElement) return
     if (view === 'home') return
     if (e.code === 'KeyN' && !e.repeat) {
       changeLight(!pref.night)
@@ -1724,13 +1741,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
       dirty = true
     } else if (e.code === 'KeyR' && !room && intro === GO) action('rematch').catch(safe)
     else if (e.code === 'Enter' && outro && !room) outro = 3.4
-    else if (e.code !== 'Space') inputs.add(e.code)
+    else if (physical.has(e.code)) inputs.add(e.code)
   })
-  // Recovery is a latched action. A quick tap can begin and end between
-  // animation frames. The next simulation tick consumes it exactly once.
-  addEventListener('keyup', (e) => {
-    if (e.code !== 'KeyC') inputs.delete(e.code)
-  })
+  addEventListener('keyup', (e) => inputs.delete(e.code))
   addEventListener('blur', () => {
     remap()
   })

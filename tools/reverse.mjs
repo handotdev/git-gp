@@ -1,4 +1,4 @@
-import { idle, pilot, bodyYaw, REVERSE_SPEED, GRID_BACK, HZ } from '../src/drive.ts'
+import { idle, pilot, bodyYaw, REVERSE_SPEED, GRID_BACK, HZ, HANDLING } from '../src/drive.ts'
 import { demo, rnd, DAY, iso } from '../src/calendar.ts'
 import { course, LIMIT } from '../src/course.ts'
 import { Recorder, Replay, pack, event, unpack } from '../src/replay.ts'
@@ -86,7 +86,7 @@ for (let seed = 1; seed <= count; seed++) {
   const text = pack(session)
   const restored = unpack(text)
   const replay = new Replay(t, restored.a[0])
-  assert.equal(restored.a[0].handling, 4)
+  assert.equal(restored.a[0].handling, HANDLING)
   assert.equal(replay.result.finish, c.finish)
   assert.equal(pack(restored), text)
   // A driver two metres either side of the ghost must get a gap with

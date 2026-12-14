@@ -31,6 +31,81 @@ test('tires hold a stopped car on a bank after braking in either direction', () 
   }
 })
 
+test('braking and backing up beside either kerb never pull the car into the middle of the road', () => {
+  for (const u of [-7.3, -5.9, 0, 5.9, 7.3]) {
+    const c = { ...start(), v: 28, u }
+    const straight = { ...t, at: () => ({ k: 0, bank: 0, grade: 0 }) }
+    for (let i = 0; i < HZ * 10; i++) {
+      tick(c, straight, brake)
+      assert.equal(c.u, u)
+      assert.equal(c.side, 0)
+      assert.equal(c.resets, 0)
+    }
+    assert.equal(c.s, GRID_BACK)
+    assert.equal(c.v, 0)
+    assert.equal(c.hits, 0)
+  }
+})
+
+test('a straight reverse holds the chosen line on a bank and steering still works', () => {
+  const bank = t.knots.reduce((a, b) => (Math.abs(a.bank) > Math.abs(b.bank) ? a : b))
+  for (const turn of [-1, 1]) {
+    const c = { ...start(), s: bank.s, u: -6.8 * turn }
+    steps(c, brake, HZ * 6)
+    assert(c.s < bank.s - 50)
+    assert.equal(c.u, -6.8 * turn)
+    steps(c, { ...brake, turn }, HZ)
+    assert(c.u * turn > -5)
+  }
+})
+
+test('braking at an angle keeps the nose still in neutral, then backs along the same line', () => {
+  for (const turn of [-1, 1]) {
+    const c = { ...start(), v: 20, side: 4 * turn, turn }
+    while (c.v > 0 && c.ticks < HZ) {
+      const angle = bodyYaw(c)
+      tick(c, t, { ...brake, turn })
+      assert(Math.abs(bodyYaw(c) - angle) < 0.025)
+    }
+    assert.equal(c.v, 0)
+    const angle = bodyYaw(c)
+    const { s, u } = c
+    assert(angle * turn > 0.2)
+    steps(c, brake, 20)
+    assert.deepEqual([c.s, c.u, bodyYaw(c)], [s, u, angle])
+    steps(c, brake, 30)
+    assert(c.v < 0 && c.s < s && (c.u - u) * turn < 0)
+    assert(bodyYaw(c) * turn > 0.2)
+  }
+})
+
+test('turning into the end of the grid keeps the parked pose, including in a replay', () => {
+  const driver = new Recorder(t)
+  const c = driver.car
+  for (let i = 0; i < 760; i++) driver.step({ ...brake, turn: i >= 410 ? 1 : 0 })
+  assert.equal(c.s, GRID_BACK)
+  assert.equal(c.v, 0)
+  assert(c.u > 0.5 && bodyYaw(c) < -0.2)
+  const parked = { ...c }
+  for (let i = 0; i < HZ; i++) driver.step({ ...brake, turn: -1 })
+  assert.deepEqual([c.s, c.u, bodyYaw(c)], [parked.s, parked.u, bodyYaw(parked)])
+  while (!c.finish && c.ticks < 18000) driver.step(pilot(c, t))
+  const replay = new Replay(t, driver.save())
+  assert.deepEqual(replay.samples[parked.ticks], parked)
+  assert.deepEqual(replay.result, c)
+})
+
+test('a v4 ghost retains the exact old kerb response and recorded finish', async () => {
+  const saved = await readFile(new URL('fixtures/reverse-v4.gp', import.meta.url), 'utf8')
+  const cup = unpack(saved)
+  const race = cup.a[0]
+  assert.equal(race.handling, 4)
+  const replay = new Replay(course(cup.tracks[0]), race)
+  assert(Math.abs(replay.samples[870].u - 5.41769444) < 1e-6)
+  assert.equal(replay.result.finish, 82671)
+  assert.equal(pack(cup), saved)
+})
+
 test('the first reverse recording still verifies both stops and the finish', async () => {
   const saved = await readFile(new URL('fixtures/reverse-v2.gp', import.meta.url), 'utf8')
   const cup = unpack(saved)

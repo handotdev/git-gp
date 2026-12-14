@@ -132,6 +132,7 @@ addEventListener('keydown', (e) => {
   if (
     e.key === 'Enter' &&
     !(e.target instanceof HTMLButtonElement) &&
+    !(e.target instanceof HTMLAnchorElement) &&
     !ui.querySelector('[aria-busy=true], [aria-expanded=true]')
   )
     ui.querySelector<HTMLButtonElement>('[data-do=example]')?.click()

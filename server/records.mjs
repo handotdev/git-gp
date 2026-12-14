@@ -2,12 +2,12 @@ import { lookup } from './calendar.mjs'
 import { handleOK, year } from '../src/calendar.ts'
 import { course, GENERATOR } from '../src/course.ts'
 import { HANDLING, MAX_TICKS, HZ } from '../src/drive.ts'
-import { id, Replay } from '../src/replay.ts'
+import { id, Replay, RECORD_SERIES, rankedHandling } from '../src/replay.ts'
 import { blobStore, localStore } from './record-store.mjs'
 import { githubOAuth } from './github.mjs'
 
 const MAX_BODY = Math.ceil((MAX_TICKS * 4) / 3) + 1024
-const namespace = 'gp-' + GENERATOR + '-h' + HANDLING + '-'
+const namespace = 'gp-' + GENERATOR + '-h' + RECORD_SERIES + '-'
 const rates = new Map()
 const invalid = (status, message) => {
   throw Object.assign(Error(message), { status })
@@ -84,7 +84,7 @@ export async function challenge(handle, body, store, calendar = lookup, driver) 
     const best = current?.value
     if (
       best &&
-      (best.track.handle !== handle || best.run.handling !== HANDLING || best.track.origin !== 'github')
+      (best.track.handle !== handle || !rankedHandling(best.run.handling) || best.track.origin !== 'github')
     )
       throw Error('Corrupt record.')
     if (!run) return { record: best ?? null }

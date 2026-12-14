@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
 import { HANDLING, idle } from '../src/drive.ts'
-import { id } from '../src/replay.ts'
+import { id, Replay, unpack } from '../src/replay.ts'
 import { challenge, makeRecordAPI } from '../server/records.mjs'
 import { githubOAuth } from '../server/github.mjs'
 import { localStore, objectTag } from '../server/record-store.mjs'
@@ -52,6 +52,23 @@ test('first verified driver sets a named record. New clients race that same froz
   assert.equal((await challenge('b', undefined, store)).record, null)
   assert.equal((await challenge('b', submit(slow), store, calendar, 'One')).won, true)
   assert.deepEqual((await challenge('a', undefined, store)).record.run, fast)
+})
+
+test('v4 records keep their driver, road and storage key until beaten under current handling', async (t) => {
+  const { store } = await disk(t)
+  const old = await readFile(new URL('fixtures/reverse-v4.gp', import.meta.url), 'utf8')
+  const run = unpack(old).a[0]
+  const entry = { track: calendar('a'), run, driver: 'Previous' }
+  const path = 'gp-2-h4-a.json'
+  assert(store.write(path, entry))
+  const current = (await challenge('a', undefined, store)).record
+  assert.deepEqual(current, entry)
+  assert.equal(new Replay(track, current.run).result.finish, run.ms)
+  const updated = await challenge('a', submit(fast), store, () => assert.fail('changed road'), 'Next')
+  assert.equal(updated.previous, run.ms)
+  assert.equal(updated.won, true)
+  assert.equal(store.read(path).value.driver, 'Next')
+  assert.equal(store.read(path).value.run.handling, HANDLING)
 })
 
 test('different simultaneous challengers cannot overwrite the quicker verified run', async (t) => {

@@ -27,13 +27,15 @@ Choose **Race demo track** for a 5.31 km sprint with 23 turns. A 40-day streak l
 | Accelerate, brake, steer | W S A D or arrows |
 | Reverse | Release the throttle and hold ↓ or S through a stop |
 | Drift | Hold either Shift key into a bend, release when the meter turns lime |
-| Restart once racing, recover | R, C |
+| Restart once racing | R |
 | Pause, year map, photo mode | Esc or P, M, F |
 | Change camera, hold for rear view, switch light | V, B, N |
 
 Hold the throttle during the five red lights. The wait varies each race. Restarting returns you to the grid for a fresh countdown. All five reds switch off at once as the clock starts. Both drivers in a live room get the same signal.
 
-The mirror opens automatically in reverse. To look behind while racing, hold B, the left bumper on a gamepad, or the turn sign on the screen. On the starting grid you can back up 36 m to the hatched apron.
+The mirror opens automatically in reverse. To look behind while racing, hold B, the left bumper on a gamepad, or the turn sign on the screen. On the starting grid you can back up 36 m to the hatched apron. To return to a checkpoint, choose **Pause → Race tools → Recover car**.
+
+When a recorded lap is available, its ghost appears by default. Toggle **Show ghost car** in the pause menu to hide it and keep the timing comparison. This browser remembers your choice.
 
 Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes red, brake toward the speed shown. The car loses grip if you enter too fast. A graze scrubs speed while a hard angled impact rotates the car. Countersteer to leave the wall. Time trials set a bronze, silver and gold time for each calendar. On the demo aim for 1:30.000, 1:21.500 and 1:16.000.
 

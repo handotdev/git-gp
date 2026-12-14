@@ -51,6 +51,14 @@
 .pause-links {
   margin: -8px -10px -11px;
 }
+.ghost-switch {
+  min-height: 44px;
+  margin-block: -8px;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 490;
+}
 .pause-links button,
 .race-menu button {
   font-size: 15px;
@@ -87,7 +95,8 @@
 [data-dialog='options'] .opts label:last-child {
   border: 0;
 }
-.opts input[type='checkbox'] {
+.opts input[type='checkbox'],
+.ghost-switch span {
   appearance: none;
   border: 0;
   margin: 0;
@@ -98,7 +107,8 @@
   border-radius: 16px;
   padding: 3px;
 }
-.opts input::before {
+.opts input::before,
+.ghost-switch span::before {
   content: '';
   display: block;
   width: 18px;
@@ -107,10 +117,12 @@
   border-radius: 50%;
   box-shadow: 0 1px 2px #172f2333;
 }
-.opts input:checked {
+.opts input:checked,
+.ghost-switch[aria-checked='true'] span {
   background: #12291f;
 }
-.opts input:checked::before {
+.opts input:checked::before,
+.ghost-switch[aria-checked='true'] span::before {
   transform: translateX(16px);
 }
 .opts input:disabled {
@@ -125,10 +137,12 @@
   justify-self: center;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .opts input {
+  .opts input,
+  .ghost-switch span {
     transition: background 0.15s;
   }
-  .opts input::before {
+  .opts input::before,
+  .ghost-switch span::before {
     transition: transform 0.15s;
   }
 }
@@ -180,6 +194,12 @@
   }
 }
 @media (forced-colors: active) {
+  .ghost-switch span {
+    outline: 1px solid ButtonText;
+  }
+  .ghost-switch span::before {
+    background: ButtonText;
+  }
   .opts input[type='checkbox'] {
     appearance: auto;
   }

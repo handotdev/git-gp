@@ -1,8 +1,10 @@
 # git.gp verification
 
-Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 59 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
+Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production build, formatting check and 66 automated tests passed. Browser driving was automated. Phone screens, touch and a standard gamepad were emulated.
 
 ## First visit
+
+- Checked the home and results credits in 34 layouts and measured clearance under 24 record prompts. Keyboard activation opened the X profile in a separate tab and left the game in place. The X composer and native share tests received the same multiline invitation with a single link. X navigation was intercepted locally.
 
 - Opened the compiled [desktop](review/04-city/cover.jpg) and [phone](review/04-city/cover-mobile.png) pages in Chrome, WebKit and Firefox. On a fresh Chrome visit the page requested HTML, the small entry script, CSS, one font and an icon. It fetched no 3D engine, car, calendar or record.
 - In five Chrome layouts the menu, driving guide, friend setup and settings worked without WebGL. The first race created one context. Returning home stopped the frame loop. A second race reused the context.
@@ -25,13 +27,16 @@ Tested December 13–14, 2026 UTC on an Apple M4 Pro, Node 22.18. The production
 
 - Retested **Race demo track** from a fresh page. The recorder now starts after the first race render. The game ran for 6,099 animation frames, including 482 with the mirror. The resulting 3,050-frame video and saved inputs showed a 1:27.620 run with two reversals, 22 boosts and no collisions.
 - Chrome, Firefox, WebKit and mobile WebKit reproduced the 1:15.322 computer run and a 1:14.843 test drive. Identical inputs gave identical car states at simulated 30, 60 and 144 Hz. Legacy recordings from before reverse and before the change to stationary grip both verified.
-- Five viewports exercised the [variable start and instant lights out](review/04-city/grid.png). Enter and R left the countdown intact. Holding ↓ reached the back of the grid at −36 m. Tests drove forward to 203.4 m, backed up to 187.5 m and finished with a verified 1:29.258. The live [chase mirror](review/04-city/reverse.jpg) and [onboard view](review/04-city/onboard.jpg) showed the road behind the car.
-- A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,021,666 packets. Eight-second stops stayed still on banked roads. It compared 1,006,339 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.
+- Five viewports exercised the [variable start and instant lights out](review/04-city/grid.png). Enter and R left the countdown intact. Holding ↓ reached the back of the grid at −36 m. Tests drove forward to 203.4 m, backed up to 187.5 m and finished with a verified 1:29.271. The live [chase mirror](review/04-city/reverse.jpg) and [onboard view](review/04-city/onboard.jpg) showed the road behind the car.
+- A second reverse test drove 1,024 courses, backed up 84.6 km in total and checked 2,022,133 packets. Eight-second stops stayed still on banked roads. It compared 1,006,488 gaps against exact replay positions and checked 256 checkpoint recoveries. The HUD stays neutral when both cars are on or behind the line. Official sectors keep the first crossing.
+- Tapping and holding C in a turn matched the steering-only reference. C also left practice running. Both S and ↓ held each side of the grid through a stop and reverse. Angled stops retained their heading. A v4 recording still reached the beam at 1:22.671, and a v5 challenger updated the same record key.
 - Practice preserved the recorded time at both course boundaries, the bridge and every demo corner. Six screen sizes covered retry, recovery, rematch and return to the original results.
 
 - Left and right Shift produced identical 8,968-tick runs. Space produced no drift. A full-speed tap starts at one seventh of the old steering impulse, reaching the same full input after seven ticks. Keyboard, touch and gamepad restarts waited on a fresh five-light countdown. At 62 m/s and 0.5 m/s lateral speed a glance retained 61.59 m/s. A 32 m/s lateral impact retained 27.18 m/s. The chassis moved less than one degree on the contact tick. At a sharper angle the same drift input changed heading by 32.10° on contact under v3 and 0.20° under v4. The old 1:44.859 rail replay still verified.
 
 ## World records
+
+- A fresh username had no ghost switch. With a record, **Show ghost car** started on and remembered a touch change after reload. Hiding the ghost cleared the car from the chase camera, mirror, map and photo mode. The reference time, driver and lap state stayed intact.
 
 - The **New record** badge appeared on a first lap and an improvement, including after each successful claim. Reopening the winning lap, matching it and finishing behind it all left the badge off. Verified the spacing between the track username and the calendar across 24 Chrome layouts, eight WebKit layouts and eight Firefox layouts. Checked 320 × 480 specifically for badge overflow. Exported the same saved race in each browser and inspected the username above the grid.
 - Six independent Chrome sessions used a disposable local server. The first raced alone with no ghost or target and registered 1:15.843. A second found the same [world ghost](review/04-city/world.jpg) and improved it by one second. A driver finishing 175 ms later saw the correct gap. Another tied after refresh and a simulated calendar change. The short fastest-lap link and the frozen friend invitation stayed distinct. The latest-year option left the record alone. Other tests covered a separate username and an unavailable record store.

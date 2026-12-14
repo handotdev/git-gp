@@ -149,7 +149,7 @@ export function installRooms(server) {
           !Number.isInteger(m.ms) ||
           m.ms < 42000 ||
           m.ms > 600000 ||
-          (m.handling !== undefined && m.handling !== 3 && m.handling !== 4) ||
+          (m.handling !== undefined && ![3, 4, 5].includes(m.handling)) ||
           typeof m.keys !== 'string' ||
           m.keys.length > 96000 ||
           !/^[a-zA-Z0-9_-]+$/.test(m.keys)

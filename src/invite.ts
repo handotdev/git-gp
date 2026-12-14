@@ -1,70 +1,28 @@
 import { circuitName } from './labels.ts'
 import { type Cup, totals } from './replay.ts'
-import type { Course } from './course.ts'
 import type { Year } from './calendar.ts'
 import { time } from './drive.ts'
 
-const label = (y: Year) =>
-  y.origin === 'demo' ? circuitName(y) : y.handle + (y.origin === 'import' ? ' import' : '')
-// Captions are optional. Omit @ so a copied challenge doesn't mention
-// a GitHub namesake on a different social network.
-export function caption(c: Cup, t: Course) {
+// GitHub handles may belong to different people on X. Keep them untagged.
+const label = (y: Year) => (y.origin === 'demo' ? circuitName(y) : y.handle)
+
+export function caption(c: Cup) {
   if (c.tracks.length === 2) {
     const { a, b, margin } = totals(c)
-    const names = c.tracks.map(label).join(' and ')
-    if (!c.b.length)
-      return (
-        'Home & Away on git.gp. Can you beat my combined ' + time(a) + ' on the ' + names + ' circuits?'
-      )
-    const delta = Math.abs(margin)
-    return (
-      'Home & Away on git.gp. ' +
-      names +
-      ' · ' +
-      time(a) +
-      ' vs ' +
-      time(b) +
-      '. ' +
-      (delta ? delta.toLocaleString('en-US') + ' ms apart.' : 'A dead heat.')
-    )
+    const tracks = c.tracks.map(label).join(' & ')
+    if (!c.b.length) return `🏁 ${time(a)} across ${tracks}\n\nCan you beat it?`
+    const gap = Math.abs(margin)
+    const result = gap
+      ? gap < 1000
+        ? `${gap} ms apart`
+        : `${(gap / 1000).toFixed(3)} s apart`
+      : 'Dead heat'
+    return `🏁 ${tracks}\n${time(a)} vs ${time(b)}\n\n${result}`
   }
-  const cal = t.cal,
-    first = cal.data,
-    labelled = label(first)
-  const place =
-    first.origin === 'demo'
-      ? 'the demo track'
-      : first.origin === 'github'
-        ? labelled + '’s GitHub calendar'
-        : 'the ' + labelled + ' calendar'
-  const bay = t.crossings[0]
-  let note = ''
-  if (!cal.active)
-    note =
-      'No contributions. Just ' +
-      (t.length / 1000).toFixed(2) +
-      ' km of bends over open water on ' +
-      place +
-      '.'
-  else if (bay) {
-    note =
-      'A ' +
-      bay.length +
-      '-day gap on ' +
-      place +
-      ' turned into a ' +
-      Math.round(bay.end - bay.s) +
-      ' m suspension bridge.'
-  } else if (cal.streak?.length >= 3) {
-    const n = cal.streak.length
-    note = 'A ' + n + '-day streak on ' + place + ' put ' + n + ' light arches over the road.'
-  } else
-    note =
-      'I raced through ' +
-      cal.active +
-      (cal.active === 1 ? ' tower' : ' towers') +
-      ' built from ' +
-      place +
-      '.'
-  return note + ' Beat my ' + time(c.a[0].ms) + ' on git.gp.'
+  const track = c.tracks[0]
+  const name =
+    track.origin === 'demo'
+      ? label(track)
+      : label(track) + (track.origin === 'github' ? '’s GitHub track' : '’s track')
+  return `🏁 ${time(c.a[0].ms)} on ${name}\n\nCan you beat it?`
 }

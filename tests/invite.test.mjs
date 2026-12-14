@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { caption } from '../src/invite.ts'
 import { demo } from '../src/calendar.ts'
-import { course } from '../src/course.ts'
 import { event } from '../src/replay.ts'
 import { fileStem } from '../src/labels.ts'
 
@@ -15,21 +14,22 @@ test('downloads use track names for built-in races and keep actual handles intac
   assert.equal(fileStem({ ...demo(), origin: 'import', handle: 'QuickLap' }), 'QuickLap')
 })
 
-test('challenge captions use the actual bridge, finish or combined outcome', () => {
-  for (const y of [demo(), demo(2), { ...demo(), origin: 'github', counts: Array(365).fill(7) }]) {
-    const t = course(y)
-    const c = { ...event([y]), a: [{ ms: 68091 }] }
-    const str = caption(c, t)
-    assert.match(str, /1:08.091/)
-    assert(!str.includes('@'))
-    if (!t.cal.active) assert.match(str, /open water/)
-    else if (t.crossings.length)
-      assert.match(str, /37-day gap on the demo track turned into a 445 m suspension bridge/)
-    else assert.match(str, /365 light arches/)
-    c.tracks.push(demo(1))
-    c.a.push({ ms: 70000 })
-    assert.match(caption(c, t), /2:18.091/)
-    c.b = [{ ms: 68084 }, { ms: 70000 }]
-    assert.match(caption(c, t), /7 ms apart/)
-  }
+test('a short invitation leads with the lap and avoids cross-platform mentions', () => {
+  const github = { ...demo(), origin: 'github', handle: 'ykhli' }
+  const lap = (track) => caption({ ...event([track]), a: [{ ms: 73522 }] })
+  assert.equal(lap(github), '🏁 1:13.522 on ykhli’s GitHub track\n\nCan you beat it?')
+  assert.equal(lap({ ...github, counts: Array(365).fill(0) }), lap(github))
+  assert.equal(lap(demo()), '🏁 1:13.522 on City sprint\n\nCan you beat it?')
+  assert.equal(lap({ ...github, origin: 'import' }), '🏁 1:13.522 on ykhli’s track\n\nCan you beat it?')
+})
+
+test('two-track invites distinguish a challenge, close finish and tie', () => {
+  const cup = { ...event([demo(), demo(1)]), a: [{ ms: 68091 }, { ms: 70000 }] }
+  assert.equal(caption(cup), '🏁 2:18.091 across City sprint & Harbour run\n\nCan you beat it?')
+  cup.b = [{ ms: 68084 }, { ms: 70000 }]
+  assert.equal(caption(cup), '🏁 City sprint & Harbour run\n2:18.091 vs 2:18.084\n\n7 ms apart')
+  cup.b[0].ms += 7
+  assert(caption(cup).endsWith('Dead heat'))
+  cup.b[1].ms += 1730
+  assert(caption(cup).endsWith('1.730 s apart'))
 })

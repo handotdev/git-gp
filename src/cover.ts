@@ -1,4 +1,4 @@
-import { navigation, mountNavigation } from './navigation.ts'
+import { byline, navigation, mountNavigation } from './navigation.ts'
 import { handleOK } from './calendar.ts'
 import { userName } from './conditions.ts'
 import { svgMark } from './identity.ts'
@@ -25,6 +25,7 @@ function homePage() {
         <span class="pending" role="status"></span>
       </div>
     </div>
+    ${byline}
     ${navigation(
       `        <button type="button" data-do="cup">Race a friend</button>
         <button type="button" data-do="guide">How to drive</button>

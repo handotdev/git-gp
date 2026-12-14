@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
-import { pilot } from '../src/drive.ts'
+import { GRID_BACK, idle, pilot, tick } from '../src/drive.ts'
 import { Replay, pack, keys, code } from '../src/replay.ts'
 
 const b = await browser(),
@@ -92,6 +92,16 @@ async function keyboard() {
   await kb.down('ArrowLeft')
   c = await step(77)
   assert(c.u < 0)
+  // Neither tapping C between frames nor holding it while steering may
+  // inject a recovery into the driver's input tape.
+  const expected = { ...c }
+  await kb.press('c')
+  await kb.down('c')
+  c = await step(15)
+  await kb.up('c')
+  for (let i = 0; i < 15; i++) tick(expected, t, { ...idle(), gas: true, turn: -1 })
+  assert.equal(c.resets, 0)
+  for (const key of ['s', 'u', 'v', 'side', 'turn']) assert(Math.abs(c[key] - expected[key]) < 1e-7, key)
   await kb.up('ArrowLeft')
   await kb.press('Escape')
   const stopped = await step(120)
@@ -102,8 +112,11 @@ async function keyboard() {
   const slowed = await step(45)
   await kb.up('ArrowDown')
   assert(slowed.v < c.v)
-  await kb.press('c')
+  await kb.press('Escape')
+  await click('raceMenu')
+  await click('recover')
   const reset = await step(1)
+  assert.equal(reset.resets, 1)
   assert.equal(reset.s, slowed.safe)
   assert.equal(reset.ticks, slowed.ticks + 1)
   assert(reset.s > 0 && reset.s < slowed.s)
@@ -116,6 +129,35 @@ async function keyboard() {
   await step(7)
   await shot('rail')
   await kb.up('d')
+  await kb.up('w')
+  // Approach each kerb on the straight, stop off-centre, then keep
+  // braking all the way back to the end of the starting grid.
+  for (const [brake, steer] of [
+    ['s', 'a'],
+    ['ArrowDown', 'ArrowRight'],
+  ]) {
+    await kb.press('r')
+    await restartLights(p, step)
+    await kb.down('w')
+    await step(130)
+    await kb.down(steer)
+    await step(95)
+    await kb.up(steer)
+    await step(65)
+    await kb.up('w')
+    await kb.down(brake)
+    const parked = await step(151)
+    assert.equal(parked.v, 0)
+    assert(Math.abs(parked.u) > 5.5)
+    const back = await step(1600)
+    assert.equal(back.s, GRID_BACK)
+    assert.equal(back.v, 0)
+    assert.equal(back.resets, 0)
+    assert(Math.abs(back.u - parked.u) < 0.01)
+    await shot('back-' + brake)
+    await kb.up(brake)
+  }
+  await kb.down('w')
   await kb.press('r')
   await restartLights(p, step)
   c = await step(60)
