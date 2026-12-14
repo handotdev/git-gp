@@ -1,5 +1,6 @@
 import './share.css'
 import { icon } from './shell.ts'
+import { capture } from './analytics.ts'
 
 const xLogo =
   '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3h6.2l5.28 7.05L19.68 3h2.05l-7.3 8.29L22 21h-6.18l-5.68-7.34L3.69 21H1.63l7.57-8.6L2 3Zm3 1.5 11.56 15h2.4L7.45 4.5H5Z"/></svg>'
@@ -52,6 +53,7 @@ export async function mountShare(root: HTMLElement, options: Options) {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(options.link)
+      capture('share_action', { method: 'link_copied' })
       state.textContent = 'Link copied'
     } catch {
       input.hidden = false
@@ -64,13 +66,16 @@ export async function mountShare(root: HTMLElement, options: Options) {
     state.textContent = ''
     input.hidden = true
     if (action === 'link') return copyLink()
+    if (action === 'x' && openX.href) capture('share_action', { method: 'x_composer' })
     if (!file) return
     if (action === 'save') {
       options.save(file)
+      capture('share_action', { method: 'poster_download' })
       state.textContent = 'Poster downloaded'
     } else if (action === 'native') {
       try {
         await navigator.share({ files: [file], text: message })
+        capture('share_action', { method: 'poster_shared' })
       } catch (e) {
         if ((e as Error).name !== 'AbortError')
           state.textContent = 'Can’t share here. Download the poster instead.'
@@ -85,6 +90,7 @@ export async function mountShare(root: HTMLElement, options: Options) {
       }
       if (!root.isConnected) return
       if (action === 'image') {
+        if (copied) capture('share_action', { method: 'poster_copied' })
         state.textContent = copied ? 'Poster copied' : 'Copy unavailable. Download the poster instead.'
         return
       }

@@ -4,6 +4,7 @@ import { course, dailyTrack, DAILY_GENERATOR } from './course.ts'
 import { time } from './drive.ts'
 import { TODAYS_RECORD } from './labels.ts'
 import type { Proof } from './claim.ts'
+import { capture } from './analytics.ts'
 
 export const NEW_RECORD = 'New record'
 
@@ -145,6 +146,7 @@ export class Championship {
       // GitHub can submit a lap, and the server rechecks the winner then.
       const day = raceDay(y)
       const response = await request(y.handle, proof ? { day, course: id(y), run, proof } : undefined)
+      if (proof && response.won) capture('record_claimed', { lap_time_ms: run.ms })
       if (version !== this.serial) return
       const entry = response.record
       if (response.day !== day || (entry && !sameYear(y, entry.track))) return this.close()

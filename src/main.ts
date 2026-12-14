@@ -53,6 +53,7 @@ import {
 } from './shell.ts'
 import { results, liveResults, scores } from './results.ts'
 import { mountNavigation } from './navigation.ts'
+import { capture, type RaceDetails } from './analytics.ts'
 
 const $ = (s: string) => document.getElementById(s)!
 const screen = $('screen') as HTMLCanvasElement,
@@ -125,6 +126,14 @@ export function startGame(landing: () => void, physical: Set<string>) {
   let league: Championship | undefined, rankedGhost: string | undefined
   let rollover: number | undefined
   const series = () => (league?.cup === cup ? league : undefined)
+  let restart = false
+  function raceDetails(): RaceDetails {
+    const track_type = track.cal.data.origin
+    if (room) return { track_type, race_mode: 'live' }
+    if (series()) return { track_type, race_mode: 'daily' }
+    if (cup.tracks.length === 2) return { track_type, race_mode: 'home_away' }
+    return { track_type, race_mode: slot === 'b' ? 'challenge' : 'solo' }
+  }
   let review: Review | undefined,
     onboard = false,
     returnLeg = 0
@@ -417,6 +426,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     // Only seeking a recorded race can bypass the live start signal.
     const instant = fromGrid && !!watch
+    restart = fromGrid
     practice = undefined
     document.body.style.cursor = ''
     watching = watch
@@ -677,6 +687,13 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     const pb = best()
     isBest = !pb || pb.ms > r.ms
+    capture('race_finished', {
+      ...raceDetails(),
+      lap_time_ms: r.ms,
+      personal_best: isBest,
+      wall_hits: driver.car.hits,
+      boosts: driver.car.boosts,
+    })
     if (isBest) {
       try {
         save(id(track.cal.data), pack({ ...event([track.cal.data]), a: [r] }))
@@ -779,6 +796,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
       if (driver.car.finish) ui.firstElementChild?.classList.add('hide')
       return
     }
+    // The first playable tick excludes countdowns, practice and recorded laps.
+    if (driver.car.ticks === 0)
+      capture('race_started', { ...raceDetails(), restart, ghost_visible: !!target && pref.ghost })
     driver.step(input())
     if (driver.car.finish) finish()
     else if (driver.car.ticks >= MAX_TICKS) {
@@ -1047,6 +1067,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const post = caption(run)
     const socialURL = link && link.length <= 1500 ? link : urlFor()
     popup(shareSheet(!!link), 'share')
+    capture('share_opened', raceDetails())
     const sheet = overlay.querySelector('article')!
     const replay = historyRun
     void mountShare(sheet, {
@@ -1426,7 +1447,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
         if (ranked.expired) return showStanding()
         const page = ui.firstElementChild
         const href = await signIn(ranked.clientId, cup, pref.night, isBest)
-        if (ui.firstElementChild === page && !ranked.dismissed) location.assign(href)
+        if (ui.firstElementChild === page && !ranked.dismissed) {
+          capture('record_claim_started', { lap_time_ms: cup.a[0].ms })
+          location.assign(href)
+        }
         break
       }
       case 'cup':

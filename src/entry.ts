@@ -3,6 +3,7 @@ import './cover.css'
 import { mountCover } from './cover.ts'
 import { svgMark } from './identity.ts'
 import { githubOwner, profileName } from './conditions.ts'
+import { capture, startAnalytics } from './analytics.ts'
 
 // No graphics code on a cold visit. The first sign of intent can fetch the
 // game in parallel with typing, without creating a WebGL context.
@@ -37,8 +38,15 @@ function landing() {
   mountCover(
     ui,
     async (command, current, name) => {
-      const app = await game()
-      if (current()) await app.fromHome(command, current, name)
+      const track = command === 'profile' ? 'github' : command === 'example' ? 'demo' : undefined
+      if (track) capture('track_requested', { track_type: track })
+      try {
+        const app = await game()
+        if (current()) await app.fromHome(command, current, name)
+      } catch (e) {
+        if (track && current()) capture('track_load_failed', { track_type: track })
+        throw e
+      }
     },
     () => {
       // A hover can prepare the game, but only a requested action
@@ -77,11 +85,12 @@ function openLink(login?: URLSearchParams) {
     .catch(failed)
 }
 const query = new URLSearchParams(location.search)
-if (query.has('state') && (query.has('code') || query.has('error'))) {
-  // Remove the single-use OAuth response before fetching game assets.
-  history.replaceState(null, '', location.pathname)
-  openLink(query)
-} else if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
+const oauth = query.has('state') && (query.has('code') || query.has('error'))
+// Remove the single-use OAuth response before loading any optional modules.
+if (oauth) history.replaceState(null, '', location.pathname)
+startAnalytics(oauth)
+if (oauth) openLink(query)
+else if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
 else {
   landing()
   // Use the real form so errors, cancellation, and loading are identical

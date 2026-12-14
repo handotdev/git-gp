@@ -35,6 +35,23 @@ With the development server running, use `node tools/world.mjs` to exercise a di
 
 After a production release, run `GP_URL=https://git-gp.vercel.app node tools/results.mjs signin` to check the public sign-in configuration. The test uses a simulated first-place finish and intercepts the redirect to GitHub. It verifies the callback origin, permissions and PKCE challenge, then simulates cancellation and checks that the lap stays local. It never authorizes an account or uploads a recording.
 
+## PostHog analytics
+
+Set `VITE_POSTHOG_TOKEN` to the public PostHog project token and `VITE_POSTHOG_HOST` to the project's ingestion host before building. For US Cloud use `https://us.i.posthog.com`. Never use a personal API key. Leave the token unset in development and previews to keep them out of production reports. See [.env.example](../.env.example).
+
+The browser loads the SDK separately and skips it when Do Not Track or Global Privacy Control is active. Events use anonymous browser and session IDs. The game labels profile links as `/:username` and sends only the referring origin. It excludes raw paths, queries, fragments, player names, calendars, recordings and OAuth data. Session replay, automatic interaction recording and person profiles are disabled.
+
+| Event | When it counts |
+| --- | --- |
+| `$pageview`, `$pageleave`, `$web_vitals` | Document visits, exits and numeric page timings. Changes to the race URL do not start new visits. |
+| `track_requested`, `track_load_failed` | A valid home submission, direct profile link or demo request, and any failure shown for that request. |
+| `race_started` | First playable tick after the lights go out. Restarts are marked. Watching and practice are excluded. |
+| `race_finished` | Crossing the line, with lap time in milliseconds, personal best, impacts and boosts. |
+| `share_opened`, `share_action` | Opening the sheet and choosing a method. `x_composer` records opening the composer. It cannot confirm publication. |
+| `record_claim_started`, `record_claimed` | Leaving for GitHub and receiving a confirmed win from the record API. |
+
+Run `node tools/analytics.mjs` with Chrome installed to exercise the browser SDK against a disposable local collector. It supplies its own test token and simulates a GitHub callback.
+
 ## Import
 
 Download [the sample](../public/sundaze.json). Use a valid `handle`, a UTC `start` in YYYY-MM-DD format and exactly 365 nonnegative integer `counts`. Optional `levels` must be 365 integers from 0 to 4, with 0 only on empty days. The game can also import a raw response to the [server query](../server/calendar.mjs) with 365 consecutive days.
