@@ -609,27 +609,18 @@ select {
 .race-tools > * {
   position: absolute;
 }
-.skip,
 .race-buttons {
   right: clamp(12px, 2.25vw, 50px);
   top: max(14px, 3.2vh, env(safe-area-inset-top));
-}
-.race-buttons {
   display: flex;
   gap: 7px;
 }
-.skip,
 .race-buttons button {
   color: white;
   background: #062525b3;
   border: 1px solid #ffffff45;
 }
-.skip {
-  padding: 0 15px;
-  border-radius: 7px;
-}
 .race-tools:not(.go) .race-buttons,
-.race-tools.go .skip,
 .race-tools.hide {
   display: none;
 }
@@ -689,8 +680,7 @@ select {
     background: #085340;
     transform: translateY(-1px);
   }
-  .race-buttons button:hover,
-  .skip:hover {
+  .race-buttons button:hover {
     background: var(--ink);
   }
 }

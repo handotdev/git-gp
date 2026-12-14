@@ -3,7 +3,8 @@ import type { Race } from './replay.ts'
 import { mix, clamp } from './calendar.ts'
 import type { Ghost } from './car.ts'
 import type { Car } from './drive.ts'
-import { HZ } from './drive.ts'
+import { HZ, GRID_BACK } from './drive.ts'
+import { LIMIT, type Course } from './course.ts'
 type Callbacks = {
   seat: (id: string, seat: 'a' | 'b') => void
   status: (count: number, ready: boolean[]) => void
@@ -12,6 +13,29 @@ type Callbacks = {
   lost: (why: string) => void
 }
 type Frame = [number, number, number, number, number, number, number, number]
+// Predict only while waiting for the next packet. Resolve speed along
+// the road as the driving model does. A sliding car should neither gain
+// free distance nor appear on the far side of the outside barrier.
+export function remoteCar(a: Frame, b: Frame, ms: number, track: Course): Ghost {
+  const dt = clamp((ms - b[7]) / 1000, 0, 0.15)
+  // A reset can move the car in either direction. Wheel travel remains
+  // continuous on recovery. Even on an inside line the centreline cannot
+  // advance this much farther than the tyres rolled.
+  const recovery = Math.abs(b[0] - a[0]) > 1.25 * Math.abs(b[6] - a[6]) + 0.05
+  const progress = a === b || recovery || b[7] <= a[7] ? 1 : clamp((ms - a[7]) / (b[7] - a[7]))
+  const lateral = mix(a[1], b[1], progress) + dt * b[2]
+  const speed =
+    (Math.sign(b[3]) * Math.sqrt(Math.max(0, b[3] ** 2 - b[2] ** 2))) / (1 - b[1] * track.at(b[0]).k)
+  return {
+    s: clamp(mix(a[0], b[0], progress) + dt * speed, GRID_BACK, track.length),
+    u: clamp(lateral, -LIMIT, LIMIT),
+    side: mix(a[2], b[2], progress),
+    v: mix(a[3], b[3], progress),
+    slip: mix(a[4], b[4], progress),
+    turn: mix(a[5], b[5], progress),
+    dist: mix(a[6], b[6], progress) + dt * b[3],
+  }
+}
 export class Room {
   socket: WebSocket
   timer = 0
@@ -19,6 +43,7 @@ export class Room {
   clock = 0
   ping = Infinity
   launch = 0
+  gridDuration = 0
   round = 0
   closed = false
   lastMessage = performance.now()
@@ -74,13 +99,18 @@ export class Room {
             this.round = m.leg
             this.lastFrame = -Infinity
             this.launch = m.launch - this.clock
+            this.gridDuration = (m.duration ?? 9300) / 1000
             events.go(m.leg)
             break
           case 'frame':
             if (m.leg === this.round && this.frames.length < 14000) this.frames.push(m.f)
             break
           case 'finish':
-            events.finish(m.leg, { ms: m.ms, keys: m.keys })
+            events.finish(m.leg, {
+              ms: m.ms,
+              keys: m.keys,
+              ...(m.reverse === true ? { reverse: true } : {}),
+            })
             break
           case 'left':
             failed('Your friend disconnected.')
@@ -110,26 +140,16 @@ export class Room {
     this.send({ t: 'frame', leg: this.round, f })
   }
   finish(r: Race) {
-    this.send({ t: 'finish', leg: this.round, ms: r.ms, keys: r.keys })
+    this.send({ t: 'finish', leg: this.round, ms: r.ms, keys: r.keys, reverse: r.reverse })
   }
-  opponent(c: Car): { ghost: Ghost; gap: number } | undefined {
+  opponent(c: Car, track: Course): { ghost: Ghost; gap: number } | undefined {
     const f = this.frames,
       b = f.at(-1)
     if (!b) return
     const a = f.at(-2) ?? b,
       ms = (c.ticks * 1000) / HZ
     if (ms - b[7] > 1400) return
-    const u = clamp((ms - 38 - a[7]) / Math.max(1, b[7] - a[7]))
-    const dt = clamp((ms - b[7]) / 1000, 0, 0.15)
-    const ghost = {
-      s: b[0] + dt * b[3],
-      u: mix(a[1], b[1], u) + dt * b[2],
-      side: mix(a[2], b[2], u),
-      v: b[3],
-      slip: mix(a[4], b[4], u),
-      turn: b[5],
-      dist: b[6] + dt * b[3],
-    }
+    const ghost = remoteCar(a, b, ms, track)
     let gap = (1000 * (ghost.s - c.s)) / Math.max(12, ghost.v, c.v)
     if (c.s < b[0]) {
       let i = f.length - 1

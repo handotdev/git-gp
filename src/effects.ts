@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, rnd, smooth } from './calendar.ts'
 import { offset, type Course } from './course.ts'
-import type { Car } from './drive.ts'
+import { bodyYaw, type Car } from './drive.ts'
 import { uniforms } from './sea.ts'
 export type Trace = (tick: number) => Car | undefined
 const drops = 240,
@@ -99,7 +99,7 @@ function residue() {
       const drift = smooth(0.13, 0.85, Math.abs(car.slip))
       const braking = smooth(-4, -15, car.accel)
       const power = Math.max(0.83 * start, drift, braking * 0.72, car.hit ? 0.6 : 0)
-      const tireYaw = Math.atan2(car.side, car.v + 3) + 0.27 * car.slip
+      const tireYaw = bodyYaw(car)
       const cos = Math.cos(tireYaw),
         sin = Math.sin(tireYaw)
       const age = ago / 120

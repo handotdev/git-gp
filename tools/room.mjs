@@ -2,14 +2,15 @@ import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir } from 'node:fs/promises'
 import { totals } from '../src/replay.ts'
-const out = '.work/rooms'
+const out = process.env.OUT || '.work/rooms'
 await mkdir(out, { recursive: true })
 const b = await browser(),
   errors = []
 const real = process.argv.includes('real')
+const reverse = process.argv.includes('reverse')
 async function open(url, number) {
   const p = await b.newPage({ viewport: { width: 1160, height: 720 } })
-  p.setDefaultTimeout(14000)
+  p.setDefaultTimeout(18000)
   p.on('pageerror', (e) => {
     errors.push(e.message)
     console.log('ERROR', number, e.message)
@@ -39,6 +40,7 @@ async function open(url, number) {
         dialog: g.dialog,
         elapsed: g.car.ticks,
         remaining: g.room?.launch - performance.now(),
+        grid: g.room?.gridDuration,
         init: g.intro,
         remote: g.room?.frames.length,
         round: g.room?.round,
@@ -79,15 +81,43 @@ try {
     if (leg === 0 || real) {
       for (const r of pair) {
         await r.p.keyboard.up('w')
-        await r.p.keyboard.down('w')
+        await r.p.keyboard.down(reverse && leg === 0 && r === pair[0] ? 'ArrowDown' : 'w')
       }
       await pair[0].p.waitForFunction(() => window.gp.car.ticks > 205)
-      if (!real) await Promise.all(pair.map((r) => r.p.evaluate(() => window.gp.freeze())))
       const stats = await Promise.all(pair.map((r) => r.state()))
       console.log('actual sync', stats)
+      assert(stats[0].grid >= 9.3 && stats[0].grid <= 11.1)
+      assert.equal(stats[0].grid, stats[1].grid)
       assert.ok(Math.abs(stats[0].elapsed - stats[1].elapsed) < 28)
       assert.ok(stats.every((r) => r.remote > 2))
       await pair[0].shot('live')
+      if (reverse && !leg) {
+        const [driver, rival] = pair
+        const key = driver.p.keyboard
+        await rival.p.waitForFunction(() => gp.room.frames.some((f) => f[0] === -36))
+        await key.up('ArrowDown')
+        await key.down('ArrowUp')
+        await driver.p.waitForFunction(() => gp.car.s > 121)
+        await key.up('ArrowUp')
+        await key.down('ArrowDown')
+        await driver.p.waitForFunction(() => gp.car.v < -10)
+        await key.down('ArrowRight')
+        await driver.p.waitForTimeout(550)
+        await key.up('ArrowRight')
+        await driver.p.waitForTimeout(700)
+        await key.up('ArrowDown')
+        await key.down('w')
+        const tape = await rival.p.evaluate(() => gp.room.frames.filter((f) => f[0] > 100 && f[3] < 0))
+        const backwards = tape[0][0] - tape.at(-1)[0]
+        assert(backwards > 9)
+        console.log(
+          'Opponent received reverse at the grid and',
+          backwards.toFixed(2),
+          'metres on the approach',
+        )
+        await driver.shot('reverse')
+      }
+      if (!real) await Promise.all(pair.map((r) => r.p.evaluate(() => window.gp.freeze())))
     } else await Promise.all(pair.map((r) => r.p.evaluate(() => window.gp.freeze())))
     if (!real) {
       for (let i = 0; i < 6; i++) await Promise.all(pair.map((r, j) => r.play(1120, j ? 1.85 : -1.85)))
@@ -98,7 +128,7 @@ try {
     const step = leg === 0 ? 'intermission' : 'result'
     await Promise.all(
       pair.map((r) =>
-        r.p.waitForFunction((d) => window.gp.dialog === d, step, { timeout: real ? 105000 : 7500 }),
+        r.p.waitForFunction((d) => window.gp.dialog === d, step, { timeout: real ? 135000 : 7500 }),
       ),
     ).catch(async (e) => {
       console.log(await Promise.all(pair.map((r) => r.state())))
@@ -107,6 +137,7 @@ try {
     const result = await Promise.all(pair.map((r) => r.state()))
     console.log('Finishes', result)
     assert.deepEqual(result[0].times, result[1].times)
+    if (reverse) for (const { p } of pair) assert(await p.evaluate(() => gp.cup.a[0].reverse))
     for (const r of pair) await r.shot(step)
     if (leg === 0) await Promise.all(pair.map((r) => r.click('liveNext')))
   }

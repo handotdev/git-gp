@@ -1,4 +1,5 @@
 import { circuitName } from './labels.ts'
+import { gridPhase, GO } from './grid.ts'
 import { pace } from './pace.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
@@ -142,6 +143,8 @@ function startGame() {
     hover = -1,
     dirty = true
   let intro = -1,
+    gridTime = 0,
+    gridDuration = 0,
     outro = 0,
     clock = 0,
     acc = 0,
@@ -263,7 +266,7 @@ function startGame() {
       return
     }
     if (paused && dialog !== 'pause') {
-      popup(pause(view === 'watch', !!practice), 'pause')
+      popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
       return
     }
     hide()
@@ -371,7 +374,8 @@ function startGame() {
   }
   function seek(ms: number) {
     if (!review || !historyRun) return
-    skip()
+    intro = GO
+    ui.firstElementChild?.classList.add('go')
     watchTime = ms
     elapsed = ms / 1000
     driver.car = historyRun.frame(ms)
@@ -381,7 +385,7 @@ function startGame() {
     clock = performance.now()
     if (manual) render()
   }
-  function play(skip = false, watch?: Race, lead?: Lead) {
+  function play(instant = false, watch?: Race, lead?: Lead) {
     practice = undefined
     document.body.style.cursor = ''
     watching = watch
@@ -395,7 +399,7 @@ function startGame() {
     remap()
     restoreKeys()
     if (pref.sound) startAudio()
-    if (view === 'home' && !pref.motion && !skip && !manual) {
+    if (view === 'home' && !pref.motion && !instant && !manual) {
       const shift = screen.getBoundingClientRect().top
       for (const el of [screen, $('hud')])
         el.animate([{ transform: 'translateY(' + shift + 'px)' }, { transform: 'translateY(0px)' }], {
@@ -405,7 +409,9 @@ function startGame() {
     }
     view = watch ? 'watch' : 'race'
     paused = false
-    intro = skip ? 7.5 : pref.motion ? 5.5 : 0
+    gridDuration = room?.gridDuration ?? 9.3 + Math.random() * 1.8
+    gridTime = instant ? gridDuration : pref.motion ? 5.5 : 0
+    intro = gridPhase(gridTime, gridDuration)
     outro = 0
     acc = 0
     elapsed = 0
@@ -435,7 +441,7 @@ function startGame() {
           lead,
         )
       : undefined
-    if (skip) ui.firstElementChild!.classList.add('go')
+    if (instant) ui.firstElementChild!.classList.add('go')
     if (lead) review?.jumpLead()
     if (!watch) sync()
   }
@@ -451,7 +457,7 @@ function startGame() {
     paused = false
     view = 'podium'
     outro = 3.4
-    intro = 7.5
+    intro = GO
     review = undefined
     setTrack(cup.tracks[leg])
     historyRun = new Replay(track, cup[slot][leg])
@@ -511,7 +517,7 @@ function startGame() {
     restoreKeys()
     view = 'race'
     paused = false
-    intro = 7.5
+    intro = GO
     outro = 0
     elapsed = 0
     acc = 0
@@ -605,16 +611,6 @@ function startGame() {
     ui.firstElementChild?.classList.add('hide')
     remap()
   }
-  function skip() {
-    if (!racing() || room) return
-    if (outro) {
-      outro = 3.4
-      return
-    }
-    intro = 7.5
-    acc = 0
-    ui.firstElementChild?.classList.add('go')
-  }
   function pauseRace() {
     if (room) return
     if (!racing() || outro) return
@@ -624,16 +620,19 @@ function startGame() {
     }
     paused = true
     remap()
-    popup(pause(view === 'watch', !!practice), 'pause')
+    popup(pause(view === 'watch', !!practice, intro < GO), 'pause')
+  }
+  const has = (code: string) => inputs.has(code) || [...touches.values()].includes(code)
+  function pedals() {
+    const brake = has('ArrowDown') || has('KeyS') || pad.controls.brake
+    const gas = ((touch || pref.gas) && !brake) || has('ArrowUp') || has('KeyW') || pad.controls.gas
+    return { gas, brake }
   }
   function controls() {
-    const has = (code: string) => inputs.has(code) || [...touches.values()].includes(code)
-    const brake = has('ArrowDown') || has('KeyS') || pad.controls.brake
     const turn = +(has('ArrowRight') || has('KeyD')) - +(has('KeyA') || has('ArrowLeft'))
     return {
       turn: turn || pad.controls.turn,
-      gas: ((touch || pref.gas) && !brake) || has('ArrowUp') || has('KeyW') || pad.controls.gas,
-      brake,
+      ...pedals(),
       drift: has('Space') || pad.controls.drift,
       reset: inputs.delete('KeyC'),
     }
@@ -651,7 +650,7 @@ function startGame() {
       return
     }
     if (dialog || paused) return
-    if (sample.restart && !room) {
+    if (sample.restart && !room && intro === GO) {
       if (practice) retryPractice()
       else play(true)
       return
@@ -663,12 +662,10 @@ function startGame() {
     if (sample.controls.reset) inputs.add('KeyC')
   }
   function step(input: () => Input) {
-    if (intro < 7.5) {
-      intro += DT
-      if (intro >= 7.5 - 1e-7) {
-        intro = 7.5
-        ui.firstElementChild?.classList.add('go')
-      }
+    if (intro < GO) {
+      gridTime += DT
+      intro = gridPhase(gridTime, gridDuration)
+      if (intro === GO) ui.firstElementChild?.classList.add('go')
       return
     }
     elapsed += DT
@@ -714,13 +711,13 @@ function startGame() {
       return
     }
     const car = driver.car
-    if (touch && view === 'race' && intro < 7.5) {
+    if (touch && view === 'race' && intro < GO) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
     }
-    const live = room?.opponent(car)
+    const live = room?.opponent(car, track)
     const ghost = room && !target ? live?.ghost : target?.frame(review ? watchTime : msAt(car))
     const mode = review?.mode ?? (onboard ? 'Onboard' : 'Chase')
-    if (racing() && intro === 7.5 && !outro && mode !== 'Chase') {
+    if (racing() && intro === GO && !outro && mode !== 'Chase') {
       world.stage(car, intro, 0, pref.motion, ghost, historyRun?.trace ?? driver.trace)
       const shutter = viewfinder(world, car, mode, pref.motion)
       world.expose(
@@ -735,7 +732,8 @@ function startGame() {
         ghost && ghost.s < car.s
           ? { ...ghost, chaseVisibility: smooth(-4.5, -0.18, ghost.s - car.s) }
           : ghost
-      world.frame(car, intro, outro, pref.motion, chase, historyRun?.trace ?? driver.trace)
+      const ambient = racing() && intro < GO && gridDuration ? gridTime + GO - gridDuration : undefined
+      world.frame(car, intro, outro, pref.motion, chase, historyRun?.trace ?? driver.trace, ambient)
     }
     review?.update(watchTime)
     const rival = cup[slot === 'a' ? 'b' : 'a'][leg]
@@ -788,7 +786,7 @@ function startGame() {
     controller()
     if (!manual) {
       if (racing() && !paused && !review?.stopped) {
-        if (pref.quality === 'Auto' && intro === 7.5 && ms > 0) {
+        if (pref.quality === 'Auto' && intro === GO && ms > 0) {
           if (ms > (touch ? 36 : 21)) {
             slow++
             fast = 0
@@ -811,10 +809,11 @@ function startGame() {
           requestAnimationFrame(animate)
           return
         }
-        if (room && intro < 7.5) {
+        if (room && intro < GO) {
           const remain = (room.launch - performance.now()) / 1000
-          intro = remain > 0 ? (pref.motion ? Math.max(5.5, 7.5 - remain) : Math.max(0, 7.5 - remain)) : 7.5
-          if (intro === 7.5) ui.firstElementChild?.classList.add('go')
+          gridTime = Math.max(pref.motion ? 5.5 : 0, gridDuration - remain)
+          intro = gridPhase(gridTime, gridDuration)
+          if (intro === GO) ui.firstElementChild?.classList.add('go')
           acc = Math.max(0, -remain)
         } else if (room && !driver.car.finish) {
           acc = clamp((performance.now() - room.launch) / 1000 - driver.car.ticks * DT, 0, 2)
@@ -823,7 +822,7 @@ function startGame() {
           acc -= DT
           step(controls)
         }
-        if (room && intro >= 7.5 && !driver.car.finish) room.frame(driver.car)
+        if (room && intro >= GO && !driver.car.finish) room.frame(driver.car)
         dirty = true
       }
       if (dirty) render()
@@ -832,6 +831,10 @@ function startGame() {
         t: track,
         intro,
         outro,
+        warmup:
+          intro < GO && racing()
+            ? { seconds: gridTime, throttle: view === 'race' && pedals().gas }
+            : undefined,
         on: pref.sound && racing() && !paused && !review?.stopped && dialog !== 'waiting',
         music: pref.music,
       })
@@ -1391,6 +1394,7 @@ function startGame() {
         break
       case 'rematch':
         if (practice) retryPractice()
+        else if (racing() && intro < GO) rest()
         else play(true, view === 'watch' ? watching : undefined, review?.lead)
         break
       case 'retryPractice':
@@ -1402,9 +1406,6 @@ function startGame() {
       case 'start':
         await assets
         play()
-        break
-      case 'skip':
-        skip()
         break
       case 'watch':
         play(false, cup[slot][leg])
@@ -1496,7 +1497,7 @@ function startGame() {
       }
     }
     if (el.classList.contains('veil') && dialog !== 'timeout') rest()
-    if (!dialog && racing() && intro === 7.5) {
+    if (!dialog && racing() && intro === GO) {
       const [x, y, w, h] = hud.mapBox
       if (e.clientX > x && e.clientX < x + w && e.clientY > y && e.clientY < y + h) map()
     }
@@ -1582,7 +1583,7 @@ function startGame() {
       review &&
       !dialog &&
       !outro &&
-      intro === 7.5 &&
+      intro === GO &&
       (!e.repeat || ['ArrowLeft', 'ArrowRight', 'Comma', 'Period'].includes(e.code)) &&
       review.key(e.code)
     ) {
@@ -1618,8 +1619,8 @@ function startGame() {
     else if (e.code === 'KeyV' && !review) {
       onboard = !onboard
       dirty = true
-    } else if (e.code === 'KeyR' && !room) action('rematch').catch(safe)
-    else if (e.code === 'Enter') skip()
+    } else if (e.code === 'KeyR' && !room && intro === GO) action('rematch').catch(safe)
+    else if (e.code === 'Enter' && outro && !room) outro = 3.4
     else inputs.add(e.code)
   })
   // Recovery is a latched action. A quick tap can begin and end between
@@ -1730,6 +1731,9 @@ function startGame() {
         get intro() {
           return intro
         },
+        get gridTicks() {
+          return intro === GO ? 0 : Math.ceil((gridDuration - gridTime - 1e-7) / DT)
+        },
         get scale() {
           return scale
         },
@@ -1757,11 +1761,11 @@ function startGame() {
           } else {
             display('')
             view = 'race'
-            intro = Math.min(7.5, t)
-            if (t < 7.5 + driver.car.ticks * DT) driver = new Recorder(track)
-            while (!driver.car.finish && driver.car.ticks * DT < t - 7.5)
+            intro = Math.min(GO, t)
+            if (t < GO + driver.car.ticks * DT) driver = new Recorder(track)
+            while (!driver.car.finish && driver.car.ticks * DT < t - GO)
               driver.step(pilot(driver.car, track))
-            outro = driver.car.finish ? Math.max(0, t - 7.5 - driver.car.ticks * DT) : 0
+            outro = driver.car.finish ? Math.max(0, t - GO - driver.car.ticks * DT) : 0
             if (driver.car.finish && !historyRun) historyRun = new Replay(track, driver.save())
           }
           render()

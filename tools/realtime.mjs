@@ -12,6 +12,7 @@ import { demo } from '../src/calendar.ts'
 import { pilot } from '../src/drive.ts'
 import { pack, Replay } from '../src/replay.ts'
 const root = process.env.MOVIE || '.work/keyboard-drive'
+const reversing = process.argv.includes('reverse')
 await mkdir('.work', { recursive: true })
 const stream = createWriteStream(root + '.webm')
 const b = await browser(),
@@ -25,8 +26,8 @@ try {
   await p.exposeFunction('writeFrameBytes', async (text) => {
     if (!stream.write(Buffer.from(text, 'base64'))) await once(stream, 'drain')
   })
-  await p.goto(base + '/?example=1')
-  await p.waitForFunction(() => window.gp?.view === 'ready')
+  await p.goto(base + (reversing ? '/' : '/?example=1'))
+  await p.waitForFunction((view) => window.gp?.view === view, reversing ? 'home' : 'ready')
   await p.evaluate(async () => {
     await gp.assets
     const create = AudioContext.prototype.createDynamicsCompressor
@@ -100,16 +101,40 @@ try {
   const start = performance.now(),
     t = course(demo())
   const kb = p.keyboard
-  await kb.down('w')
-  await p.click('[data-do=start]')
+  if (!reversing) await kb.down('w')
+  await p.click(reversing ? '[data-do=example]' : '[data-do=start]')
   await p.waitForFunction(() => gp.view === 'race')
+  await p.waitForFunction(() => gp.intro > 4)
+  if (reversing) await kb.down('ArrowDown')
+  await p.waitForFunction(() => gp.car.ticks > 0)
+  console.log('Lights out', ((performance.now() - start) / 1000).toFixed(3), 's')
+  if (reversing) {
+    await p.waitForFunction(() => gp.car.s === -36 && gp.car.v === 0)
+    await delay(410)
+    await kb.up('ArrowDown')
+    await kb.down('ArrowUp')
+    await p.waitForFunction(() => gp.car.s > 121)
+    await kb.up('ArrowUp')
+    await kb.down('ArrowDown')
+    await p.waitForFunction(() => gp.car.v < -10)
+    const station = await p.evaluate(() => gp.car.s)
+    await kb.down('ArrowRight')
+    await delay(550)
+    await kb.up('ArrowRight')
+    await delay(700)
+    await kb.up('ArrowDown')
+    await kb.down('w')
+    const before = await p.evaluate(() => gp.car.s)
+    assert(before < station - 9)
+    console.log('Reversed to the grid limit, drove forward, then reversed from', station, 'to', before)
+  }
   let turn = 0,
     braking = false,
     onboard = false,
     changes = 0
   const key = (i) => (i > 0 ? 'd' : 'a')
   const readings = []
-  while (performance.now() - start < 112000) {
+  while (performance.now() - start < 130000) {
     const car = await p.evaluate(() => gp.car)
     if (car.finish) break
     const cmd = pilot(car, t)
@@ -161,14 +186,14 @@ try {
     recording: await window.shootDone,
     cup: gp.cup,
   }))
-  const result = new Replay(t, cup.b[0])
+  const result = new Replay(t, reversing ? cup.a[0] : cup.b[0])
+  if (reversing) assert.equal(cup.a[0].reverse, true)
   console.log('Written bytes:', stream.bytesWritten)
   console.log(recording, 'changes', changes, 'real seconds', (performance.now() - start) / 1000)
   console.log(
     'Verified',
     result.result.finish,
-    'vs',
-    cup.a[0].ms,
+    reversing ? 'with reverse' : 'vs ' + cup.a[0].ms,
     result.result.hits + ' hits',
     result.result.boosts + ' boosts',
     Math.round(result.result.peak * 3.6) + ' km/h',

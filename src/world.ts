@@ -10,7 +10,8 @@ import * as T from 'three'
 import { city } from './city.ts'
 import { road } from './road.ts'
 import { type Course } from './course.ts'
-import { clamp, mix, smooth } from './calendar.ts'
+import { mix, smooth } from './calendar.ts'
+import { startLights } from './grid.ts'
 import type { Car } from './drive.ts'
 export const PAPER = 0xf6f3e8
 const horizon = new T.Color('#343f67'),
@@ -29,6 +30,7 @@ export class World {
   circuit!: ReturnType<typeof architecture>
   coast!: ReturnType<typeof coast>
   cars = createCars()
+  readonly signal = new Float32Array(5)
   fx = effects(this.cars.playerRig)
   ocean = ocean()
   lens = lens()
@@ -153,7 +155,8 @@ export class World {
     this.circuit.group.visible = f > 0.475
     this.circuit.lights.group.visible = night > 0.3
     this.circuit.group.scale.y = smooth(0.44, 0.847, f)
-    this.circuit.setLights(intro < 7.5 ? clamp(1 + Math.floor((intro - 5.55) / 0.32), 0, 5) : 0)
+    startLights(intro, this.signal)
+    this.circuit.setLights(this.signal)
     this.cars.vehicle.visible = f > 0.36
     const p = t.at(c.s)
     const light = this.circuit.lights
@@ -163,14 +166,7 @@ export class World {
       light.sample(c.s, 2),
       light.sample(c.s, 3),
     )
-    this.cars.drive(
-      t,
-      c,
-      ghost,
-      intro < 7.5 ? clamp(1 + Math.floor((intro - 5.55) / 0.32), 0, 5) : 0,
-      this.high,
-      reduced,
-    )
+    this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
     this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace)
     direct(camera, c, t, this.W, this.H, intro, outro, reduced)
     const span = smooth(55, 1560, camera.position.y)
@@ -187,8 +183,11 @@ export class World {
       shadow.normalBias = 0.077 + span * 0.72
     }
   }
-  frame(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace) {
+  frame(c: Car, intro = 8, outro = 0, reduced = false, ghost?: Ghost, trace?: Trace, ambient?: number) {
     this.stage(c, intro, outro, reduced, ghost, trace)
+    // During a variable red-light hold the director is stationary. Keep
+    // the water and birds moving and meet the replay clock at lights out.
+    if (ambient !== undefined) uniforms.clock.value = ambient
     this.expose(c, ghost, reduced ? 0 : smooth(14, 55, c.v) * smooth(0.44, 0, outro))
   }
   expose(c: Car, ghost?: Ghost, blur = 0) {

@@ -516,8 +516,8 @@ export function architecture(t: Course) {
   model.castShadow = true
   frame.castShadow = true
   group.add(model, lit.mesh(paint), frame, signal, atlas.flush())
-  function setLights(n: number) {
-    lamps.forEach((m, i) => (m.material.uniforms.on.value = i < n ? 1 : 0))
+  function setLights(intensity: Float32Array) {
+    lamps.forEach((m, i) => (m.material.uniforms.on.value = intensity[i]))
   }
   return { group, setLights, refresh: atlas.refresh, lights }
 }

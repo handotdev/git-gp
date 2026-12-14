@@ -1,10 +1,11 @@
 import { circuitName, trackLabel } from './labels.ts'
 import { gear } from './sound.ts'
+import { GO } from './grid.ts'
 import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
 import { palette, clamp, smooth, ease, weekDays } from './calendar.ts'
 import { offset, U, type Course } from './course.ts'
-import { time, gap, HZ, brakeMargin, type Car } from './drive.ts'
+import { time, gap, HZ, brakeMargin, GRID_BACK, REVERSE_SPEED, type Car } from './drive.ts'
 import type { Practice } from './practice.ts'
 import { msAt, type Replay } from './replay.ts'
 import type { World } from './world.ts'
@@ -549,8 +550,9 @@ export class Hud {
         H -
         m -
         (touch ? (portrait ? 14 : short ? 105 : 123) : watching && (portrait || compactWatch) ? 60 : 5)
-    const kmh = Math.round(c.v * 3.6)
-    const gnum = gear(c.v)
+    const reversing = c.v < 0 || c.s <= GRID_BACK
+    const kmh = Math.round(Math.abs(c.v) * 3.6)
+    const gnum = reversing ? 'R' : gear(c.v)
     const center = portrait && !watching
     const scale =
       watching && portrait
@@ -568,7 +570,7 @@ export class Hud {
     g.translate(x2, y2)
     g.scale(scale, scale)
     if (center) g.translate(85, 0)
-    const accent = c.hit > 0 ? '#ff6543' : c.boost > 0 || c.charge > 0.56 ? acid : light
+    const accent = c.hit > 0 ? '#ff6543' : reversing || c.boost > 0 || c.charge > 0.56 ? acid : light
     g.save()
     g.transform(1, 0, -0.115, 1, 0, 0)
     this.text(String(kmh).padStart(3, '0'), -54, -48, 71, light, 'right', cond, 400)
@@ -576,20 +578,30 @@ export class Hud {
     this.text('KM/H', -1, -31, 15, light, 'right')
     rounded(g, -35, -82, 35, 38, 3, accent)
     this.text(String(gnum), -17, -60, 26, ink, 'center', cond, 400)
-    const fill = c.charge ? clamp(c.charge / 0.56) : c.boost ? clamp(c.boost / 1.61) : clamp(c.v / 81)
+    const fill = reversing
+      ? clamp(-c.v / REVERSE_SPEED)
+      : c.charge
+        ? clamp(c.charge / 0.56)
+        : c.boost
+          ? clamp(c.boost / 1.61)
+          : clamp(c.v / 81)
     for (let i = 0; i < 20; i++) {
       g.fillStyle = i < fill * 20 ? (c.charge || c.boost ? acid : i < 16 ? light : red) : '#f4ffe740'
       g.fillRect(-174 + 8.71 * i, -9, 6.5, 5.5)
     }
     const hint = c.hit
       ? 'RAIL CONTACT'
-      : c.charge > 0.56
-        ? 'RELEASE FOR BOOST'
-        : c.charge
-          ? 'DRIFT'
-          : c.boost
-            ? 'EXIT BOOST'
-            : ''
+      : c.s <= GRID_BACK
+        ? 'END OF GRID'
+        : reversing
+          ? 'REVERSE'
+          : c.charge > 0.56
+            ? 'RELEASE FOR BOOST'
+            : c.charge
+              ? 'DRIFT'
+              : c.boost
+                ? 'EXIT BOOST'
+                : ''
     if (hint) {
       rounded(g, -174, -123, 172, 27, 4, c.hit ? red : acid)
       this.text(hint, -88, -109, 13, c.hit ? light : ink, 'center', mono, 650)
@@ -708,7 +720,7 @@ export class Hud {
       g.restore()
     }
     if (race) this.line(st)
-    if (race && intro >= 7.5 && out < 0.45) {
+    if (race && intro >= GO && out < 0.45) {
       g.globalAlpha = smooth(0.45, 0.15, out)
       this.timing(st)
       const portrait = W / H <= 1.1
@@ -734,7 +746,7 @@ export class Hud {
           w - 72,
         )
         rounded(g, W / 2 - w / 2, y + 33, (w * secs) / (p.attempts === 1 ? 2 : 1), 3, 1, acid)
-      } else if (c.ticks < 85 && c.v > 1) {
+      } else if (c.ticks < 85 && (c.v > 1 || st.view === 'race')) {
         g.globalAlpha *= smooth(85, 38, c.ticks)
         g.shadowBlur = 15
         g.shadowColor = '#0d2c23'
@@ -742,7 +754,14 @@ export class Hud {
         const y = portrait ? Math.max(H * 0.341, mapBottom + size * 0.73 + 7) : H * 0.28
         this.text('GO', W / 2, y, size, acid, 'center', cond, 400)
       }
-      if (!st.practice?.countdown && c.ticks > 145 && c.dist === 0 && st.view !== 'watch') {
+      if (
+        !st.practice?.countdown &&
+        c.ticks > 145 &&
+        c.s <= 0 &&
+        c.v === 0 &&
+        !c.brakeHold &&
+        st.view !== 'watch'
+      ) {
         const y = portrait ? Math.max(mapBottom + 6, H * 0.37) : H * 0.37
         rounded(g, W * 0.5 - 99, y, 198, 38, 5, navy)
         this.text(st.gamepad ? 'HOLD RT OR W' : 'HOLD  W  OR  ↑', W * 0.5, y + 19, 14, acid, 'center')
@@ -761,13 +780,13 @@ export class Hud {
               : (st.autogas ? 'AUTO THROTTLE' : 'W  THROTTLE') +
                 '    A D  STEER    S  BRAKE    SPACE  DRIFT'
       const short = W < 480
-      const w = Math.min(W - (st.live ? 24 : 124), line.length * (short ? 7.1 : 8.36) + 24)
-      const x = st.live ? W * 0.5 : Math.min(W * 0.5, W - w * 0.5 - 111)
+      const w = Math.min(W - 24, line.length * (short ? 7.1 : 8.36) + 24)
+      const x = W * 0.5
       const y = short ? Math.max(32, H * 0.032 + 21) : 31
       rounded(g, x - w / 2, y - 18, w, 36, 5, navy)
       this.text(line, x, y, short ? 11 : 13, light, 'center', mono, 500, w - 22)
     }
-    if (st.capture && race && intro > 1.65 && intro < 7.5) {
+    if (st.capture && race && intro > 1.65 && intro < GO) {
       const w = W < 800 ? 155 : 192
       rounded(g, 24, 24, w, 31, 4, navy)
       this.text(

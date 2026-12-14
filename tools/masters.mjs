@@ -12,6 +12,7 @@ const titles = {
   night: 'Night race',
   run: 'Uncut photo finish',
   keyboard: 'Live keyboard test',
+  start: 'Lights out and reverse',
 }
 mkdirSync('media/masters', { recursive: true })
 const transcode = (...args) =>
@@ -80,17 +81,19 @@ const tasks = process.argv.slice(2)
 for (const id of tasks.length ? tasks : Object.keys(titles)) {
   const title = titles[id]
   if (!title) throw Error('Unknown cut ' + id)
-  const short = id !== 'run' && id !== 'keyboard'
+  const short = id !== 'run' && id !== 'keyboard' && id !== 'start'
   const dest =
     'media/git-gp' +
     (id === 'wide' ? '' : id === 'tall' ? '-vertical' : id === 'run' ? '-uncut' : '-' + id) +
     '.mp4'
-  if (id === 'keyboard') {
+  if (id === 'keyboard' || id === 'start') {
+    const launch = id === 'start'
     transcode(
       '-i',
-      '.work/real-final.webm',
+      launch ? '.work/reverse-final.webm' : '.work/real-final.webm',
+      ...(launch ? ['-t', '29'] : []),
       '-vf',
-      'fps=30',
+      launch ? 'fps=30,fade=t=out:st=28.55:d=0.45' : 'fps=30',
       '-c:v',
       'libx264',
       '-crf',
@@ -101,7 +104,7 @@ for (const id of tasks.length ? tasks : Object.keys(titles)) {
       'yuv420p',
       ...sound,
       '-af',
-      'volume=-2.5dB',
+      launch ? 'volume=-2.5dB,afade=t=out:st=28.55:d=0.45' : 'volume=-2.5dB',
       ...metadata(title),
       dest,
     )

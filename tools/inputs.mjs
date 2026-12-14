@@ -73,7 +73,7 @@ async function keyboard() {
   await click('close')
   await goto()
   await kb.down('w')
-  let c = await step(1020)
+  let c = await step((await p.evaluate(() => gp.gridTicks)) + 120)
   assert.equal(c.ticks, 120)
   assert(c.v > 13)
   await kb.down('ArrowLeft')
@@ -166,7 +166,7 @@ async function phone() {
   const { p, shot, step, car, click, goto, report } = await ready(390, 844, true, true)
   await goto()
   assert.equal(await p.evaluate(() => window.gp.intro), 5.5)
-  let c = await step(512)
+  let c = await step((await p.evaluate(() => gp.gridTicks)) + 272)
   assert(c.v > 25)
   const connection = await p.context().newCDPSession(p)
   const ids = ['ArrowLeft', 'ArrowRight', 'Space', 'ArrowDown']

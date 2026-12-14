@@ -5,7 +5,7 @@ import { start, tick, MAX_TICKS, HZ, type Input, type Car } from './drive.ts'
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
 const MAX_RAW = 405000
-export type Race = { ms: number; keys: string; demo?: true }
+export type Race = { ms: number; keys: string; demo?: true; reverse?: true }
 export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
 export const event = (tracks: Year[]): Cup => ({
   version: tracks.length ? generation(tracks[0]) : GENERATOR,
@@ -48,6 +48,7 @@ export const keys = (b: number): Input => ({
 })
 export class Recorder {
   car = start()
+  private usedReverse = false
   inputs = new Uint8Array(MAX_TICKS)
   recent: Car[] = []
   track: Course
@@ -61,11 +62,14 @@ export class Recorder {
     const value = code(input)
     this.inputs[this.car.ticks] = value
     tick(this.car, this.track, keys(value))
+    if (this.car.v < 0) this.usedReverse = true
     this.recent[this.car.ticks % 96] = { ...this.car }
   }
   save(): Race {
     if (!this.car.finish) throw Error('Cross the finish first.')
-    return { ms: this.car.finish, keys: binary(this.inputs.slice(0, this.car.ticks)) }
+    const run: Race = { ms: this.car.finish, keys: binary(this.inputs.slice(0, this.car.ticks)) }
+    if (this.usedReverse) run.reverse = true
+    return run
   }
 }
 function readRace(r: Race) {
@@ -93,7 +97,9 @@ export class Replay {
     this.samples.push({ ...c })
     this.splits.push(this.samples[0])
     for (const b of input) {
-      tick(c, track, keys(b))
+      // Old recordings could stand on the brake indefinitely. Only runs
+      // with signed motion opt into the new pedal semantics.
+      tick(c, track, keys(b), race.reverse === true)
       const copy = { ...c }
       this.samples.push(copy)
       if (c.s > this.splits.at(-1)!.s) this.splits.push(copy)
@@ -176,6 +182,7 @@ export function unpack(src: string): Cup {
   for (const which of ['a', 'b'] as const) {
     for (const [i, run] of c[which].entries()) {
       const race: Race = { ms: run?.ms, keys: run?.keys }
+      if (run?.reverse === true) race.reverse = true
       // Carry automated provenance with the inputs when the driver moves
       // from a two-car film to a solo challenge. Early gp1 files marked A.
       if (run?.demo === true || (which === 'a' && cup.demo)) race.demo = true

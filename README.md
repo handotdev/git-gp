@@ -25,10 +25,13 @@ Choose **Race demo** for a 5.31 km sprint with 23 turns. A 40-day streak lights 
 | Action | Keyboard |
 | --- | --- |
 | Accelerate, brake, steer | W S A D or arrows |
+| Reverse | Release the throttle and hold ↓ or S through a stop |
 | Drift | Hold Space into a bend, release when the meter turns lime |
-| Skip countdown, restart, recover | Enter, R, C |
+| Restart once racing, recover | R, C |
 | Pause, year map, photo mode | Esc or P, M, F |
 | Change camera, switch light | V, N |
+
+Hold the throttle during the five red lights. The wait varies each race. The clock starts as the lights fade to black. Both drivers in a live room get the same signal.
 
 Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes red, brake toward the speed shown. The car loses grip if you enter too fast. Time trials set a bronze, silver and gold time for each calendar. On the demo aim for 1:30.000, 1:21.500 and 1:16.000.
 

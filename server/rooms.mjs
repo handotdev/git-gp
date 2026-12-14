@@ -1,9 +1,30 @@
 import { WebSocketServer, WebSocket } from 'ws'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 // A room exists only while the host is connected. All durable race data
 // lives in the peers' size-limited, versioned replay envelopes.
 const send = (s, v) => {
   if (s?.readyState === WebSocket.OPEN && s.bufferedAmount < 200000) s.send(JSON.stringify(v))
+}
+// Speed is in metres per second. A hard slide can put nearly all of the
+// velocity across the track. Both axes share the same 87 m/s car limit
+// with a small transport margin. Finished runs are verified from inputs.
+export function validFrame(f) {
+  if (!Array.isArray(f) || f.length !== 8 || !f.every(Number.isFinite)) return false
+  const [x, u, side, v, slip, turn, d, ms] = f
+  return (
+    x >= -36 &&
+    x <= 8500 &&
+    Math.abs(u) < 9 &&
+    Math.abs(side) < 90 &&
+    v >= -11.5 &&
+    v < 90 &&
+    Math.abs(slip) < 1.02 &&
+    Math.abs(turn) < 1.02 &&
+    d >= -6900 &&
+    d <= 53000 &&
+    ms >= 0 &&
+    ms <= 600000
+  )
 }
 export function installRooms(server) {
   const rooms = new Map(),
@@ -110,30 +131,17 @@ export function installRooms(server) {
         r.ready[index] = true
         status()
         if (r.ready.every(Boolean)) {
-          r.launch = now + 8000
-          all({ t: 'go', leg: r.leg, launch: r.launch, now })
+          // Both drivers see the same unpredictable hold. Leave half a
+          // second for delivery before the opening camera move.
+          const duration = randomInt(9300, 11101)
+          r.launch = now + duration + 500
+          all({ t: 'go', leg: r.leg, launch: r.launch, duration, now })
         }
         return
       }
       if (m.leg !== r.leg || !r.launch || r.finish[index]) return
       if (m.t === 'frame') {
-        if (!Array.isArray(m.f) || m.f.length !== 8 || !m.f.every(Number.isFinite)) return reject()
-        const [x, u, side, v, slip, turn, d, ms] = m.f
-        if (!(
-          x >= 0 &&
-          x <= 8500 &&
-          Math.abs(u) < 9 &&
-          Math.abs(side) < 55 &&
-          v >= 0 &&
-          v < 90 &&
-          Math.abs(slip) < 1.02 &&
-          Math.abs(turn) < 1.02 &&
-          d >= 0 &&
-          d <= 53000 &&
-          ms >= 0 &&
-          ms <= 600000
-        ))
-          return reject()
+        if (!validFrame(m.f)) return reject()
         send(r.users[1 - index], { t: 'frame', leg: r.leg, f: m.f })
       } else if (m.t === 'finish') {
         if (
@@ -146,7 +154,13 @@ export function installRooms(server) {
         )
           return reject()
         r.finish[index] = true
-        send(r.users[1 - index], { t: 'finish', leg: r.leg, ms: m.ms, keys: m.keys })
+        send(r.users[1 - index], {
+          t: 'finish',
+          leg: r.leg,
+          ms: m.ms,
+          keys: m.keys,
+          reverse: m.reverse === true,
+        })
         if (r.finish.every(Boolean)) {
           r.leg++
           r.ready = [false, false]

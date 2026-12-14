@@ -73,6 +73,10 @@ try {
     await snap('target')
     await p.keyboard.down('w')
     await trigger('start')
+    assert.equal(await p.locator('.skip,[data-do=skip]').count(), 0)
+    await p.keyboard.press('Enter')
+    await p.waitForTimeout(640)
+    assert.equal(await p.locator('.race-tools.go').count(), 0)
     await p.waitForSelector('.race-tools.go')
     await p.waitForTimeout(2200)
     await snap('night')
@@ -131,17 +135,23 @@ try {
     const link = await first.p.inputValue('#link')
     assert.match(link, /#room=[a-f0-9]{36}\.gp1\./)
     const both = [first, await visit(link)]
+    const reverse = tests.includes('reverse')
     for (const { p } of both)
       await p.waitForFunction(() => document.querySelector('#presence')?.innerText.includes('Both drivers'))
     await Promise.all(
-      both.map(async ({ p, trigger }) => {
-        await p.keyboard.down('w')
+      both.map(async ({ p, trigger }, i) => {
+        await p.keyboard.down(reverse && !i ? 'ArrowDown' : 'w')
         await trigger('ready')
       }),
     )
     await Promise.all(both.map(({ p }) => p.waitForSelector('.race-tools.go')))
     await first.p.waitForTimeout(2550)
     await first.snap('room')
+    if (reverse) {
+      await both[1].snap('other-driver')
+      await first.p.keyboard.up('ArrowDown')
+      await first.p.keyboard.down('w')
+    }
     console.log('Two fresh browsers joined a room and reached lights out')
     if (tests.includes('full')) {
       await Promise.all(both.map(({ p }) => p.waitForSelector('[data-do=liveNext]', { timeout: 135000 })))
@@ -161,6 +171,7 @@ try {
       const times = boards.map((table) => table.match(/\d+:\d\d\.\d{3}/g))
       assert.equal(times[0]?.length, 6)
       assert.deepEqual(times[0], times[1])
+      if (reverse) assert.notEqual(times[0][0], times[0][1])
     } else {
       await both[1].p.close()
       await first.p.waitForSelector('[data-do=pause]')

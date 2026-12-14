@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { offset, type Course } from './course.ts'
 import { clamp, smooth } from './calendar.ts'
-import type { Car } from './drive.ts'
+import { bodyYaw, type Car } from './drive.ts'
 import { traceDistrict } from './reflections.ts'
 import { uniforms } from './sea.ts'
 
@@ -93,7 +93,7 @@ export function createCars() {
   vehicle.add(playerRig, contact())
   ghost.add(ghostRig)
   const lamp = { value: 1 },
-    lit = { value: 0 }
+    lit = { value: new Float32Array(5) }
   const calendarGrid = { value: null as T.DataTexture | null },
     shine = { value: 1 }
   const portal = { value: new T.Vector4() },
@@ -126,7 +126,7 @@ export function createCars() {
       )
     s.fragmentShader =
       `
-      uniform float lamp,lit,shine,night;
+      uniform float lamp,lit[5],shine,night;
       uniform vec4 floods;
       uniform vec4 portal,plane;
       varying vec3 vSurf,body,paintPoint;
@@ -167,13 +167,13 @@ export function createCars() {
         totalEmissiveRadiance=diffuseColor.rgb*(vSurf.z>1.0?lamp:vSurf.z);
         float bright=step(.6,diffuseColor.r)*step(diffuseColor.g,.19);
         totalEmissiveRadiance+=bright*diffuseColor.rgb*vec3(.24,.065,.04);
-        if(lit>0.0&&vSurf.x<.46){
+        if(lit[0]>0.0&&vSurf.x<.46){
           vec3 V=normalize(vViewPosition);
           vec3 rf=reflect(-V,normal);
           float glint=0.,foil=0.;
           for(int i=0;i<5;i++){
             float r=length(rf.xy-vec2(.23*(float(i)-2.),.58));
-            float lens=step(float(i)+.5,lit);
+            float lens=lit[i];
             glint+=lens*(.2*exp(-7.*r)+2.36*exp(-26.*r));
             float stripe=length(vec2(body.z-(float(i)-2.)*.301,(body.x+2.32)*.55));
             foil+=lens*(1.-smoothstep(.016,.112,stripe))*smoothstep(1.13,1.16,body.y);
@@ -264,8 +264,8 @@ export function createCars() {
     const p = track.at(c.s)
     obj.position.copy(offset(p, c.u))
     obj.rotation.set(-Math.atan(p.bank), -p.yaw, Math.atan(p.grade), 'YZX')
-    rig.rotation.y = -Math.atan2(c.side, c.v + 3) - 0.27 * c.slip
-    const bounce = 0.009 * Math.sin(c.dist * 0.72) * clamp(c.v / 60)
+    rig.rotation.y = -bodyYaw(c)
+    const bounce = 0.009 * Math.sin(c.dist * 0.72) * clamp(Math.abs(c.v) / 60)
     const steer = c.turn
     for (const part of rig.children) {
       if (!part.name) continue
@@ -284,7 +284,7 @@ export function createCars() {
     track: Course,
     c: Car,
     other: Ghost | undefined,
-    lights: number,
+    lights: Float32Array,
     high: boolean,
     steady: boolean,
   ) {
@@ -305,8 +305,8 @@ export function createCars() {
         plane.value.set(Math.cos(at.yaw), Math.sin(at.yaw), pitch, 1)
       }
     }
-    lamp.value = c.v < 1 || c.accel < -5 || c.hit > 0 ? 4.5 : 0.75
-    lit.value = lights
+    lamp.value = Math.abs(c.v) < 1 || Math.sign(c.v) * c.accel < -5 || c.hit > 0 ? 4.5 : 0.75
+    lit.value.set(lights)
     ghost.visible = !!other && Math.abs(other.s - c.s) < 260
     if (other && ghost.visible) {
       place(track, other, ghost, ghostRig, 0)

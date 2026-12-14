@@ -44,7 +44,7 @@ try {
   await p.click('[data-do=example]')
   await p.waitForFunction(() => gp.view === 'race')
   await set(0, [7])
-  const drive = await step(1350)
+  const drive = await step((await p.evaluate(() => gp.gridTicks)) + 450)
   assert(drive.v > 30)
   await set(-0.67, [0, 7])
   const steer = await step(28)

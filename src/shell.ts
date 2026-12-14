@@ -213,7 +213,7 @@ export function guide() {
       <span>Pause / map / photo</span><b>Esc &nbsp; M &nbsp; F</b>
       <span>Camera / night race</span><b>V &nbsp; N</b>
     </div>
-    <p>Beat the time below the clock for bronze, silver or gold. When the turn sign goes red, brake down to the speed shown. Hold drift as you turn, then release when the meter turns lime for a burst of speed.</p>
+    <p>When a turn sign goes red, brake down to the speed shown. Hold the brake at a stop to reverse. Hold drift through a bend and release when the meter turns lime for a burst of speed.</p>
     <p class="fine">Touch uses auto-throttle. Slide between the arrows to steer and from Brake to Drift to corner. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
     ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
@@ -221,8 +221,9 @@ export function guide() {
 export const pause = (
   watch: boolean,
   practice = false,
+  grid = false,
 ) => `<div class="overline">${practice ? 'Practice' : watch ? 'Replay' : 'Time trial'}</div><h2>Paused</h2>
-  ${actions(btn('resume', 'Resume', 'play') + button('rematch', 'Restart', 'repeat', 'outline'))}
+  ${actions(btn('resume', 'Resume', 'play') + (grid ? '' : button('rematch', 'Restart', 'repeat', 'outline')))}
   ${actions(button('map', 'Year map', 'map') + (watch ? '' : button('view', 'Camera', 'camera') + (practice ? '' : button('recover', 'Recover', 'repeat'))) + button('options', 'Settings', 'settings'))}
   ${practice ? button('endPractice', 'Back to race data', 'back') : button(watch ? 'endwatch' : 'home', watch ? 'Exit replay' : 'Leave circuit', 'back')}`
 export const config = (
@@ -264,7 +265,6 @@ export const config = (
 export const modal = (body: string, noClose = false) =>
   `<section class="veil"><article role="dialog" aria-modal="true" aria-label="git.gp" tabindex="-1">${noClose ? '' : close}${body}</article></section>`
 export const raceTools = (touch: boolean, watching: boolean, live = false) => `<div class="race-tools">
-  ${live ? '' : button('skip', 'Skip', 'arrow', 'skip', true)}
   <div class="race-buttons">${watching ? button('endwatch', 'Exit replay', 'close', 'only') : ''}${live ? button('leave', 'Leave room', 'close', 'only') : button('pause', 'Pause', 'pause', 'only')}</div>
   ${
     touch && !watching

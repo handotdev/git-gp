@@ -13,6 +13,7 @@ const targets = {
   'public/sundaze.mp4': [960, 540, 30, 540],
   'media/git-gp-uncut.mp4': [1920, 1080, 60, runLength(feature.winner) * 60],
   'media/git-gp-keyboard.mp4': [1280, 720, 30, 0],
+  'media/git-gp-start.mp4': [1280, 720, 30, 870],
 }
 const only = process.argv.slice(2)
 for (const [file, [width, height, fps, expected]] of Object.entries(targets)) {

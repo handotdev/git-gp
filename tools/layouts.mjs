@@ -128,9 +128,12 @@ try {
           const w = window.gp.world.gridSize(),
             height = (w / 53) * 7,
             center = H / 2 + bound(q('#hud')).top
+          // The cover starts at the month abbreviations. Race and finish
+          // screens add a second row with the name and contribution total.
+          const above = q('.home') ? (H < 520 ? 27 : W < 640 ? 33 : 36) : H < 520 ? 45 : W < 640 ? 57 : 64
           const grid = {
             width: w,
-            top: center - height / 2 - (H < 520 ? 45 : W < 640 ? 57 : 64),
+            top: center - height / 2 - above,
             bottom: center + height / 2 + (H < 520 ? 0 : W < 640 ? 29 : 34),
             left: (W - w) / 2,
             right: (W + w) / 2,

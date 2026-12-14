@@ -1,6 +1,6 @@
 import { clamp, mix, smooth } from './calendar.ts'
 import { offset } from './course.ts'
-import type { Car } from './drive.ts'
+import { bodyYaw, type Car } from './drive.ts'
 import type { World } from './world.ts'
 
 export const angles = ['Chase', 'Onboard', 'Crane', 'Trackside'] as const
@@ -27,7 +27,7 @@ export function viewfinder(w: World, c: Car, mode: Angle, reduced: boolean) {
   if (mode === 'Onboard') {
     // Over the driver's air intake. Blend the body yaw into the view,
     // preserving the down-track sightline as the rear steps out.
-    const yaw = Math.atan2(c.side, c.v + 3) + 0.27 * c.slip
+    const yaw = bodyYaw(c)
     const side = Math.sin(yaw),
       forward = Math.cos(yaw)
     const x = vertical ? -0.45 : -0.52

@@ -1,4 +1,5 @@
 import { clamp, mix, rnd, smooth } from './calendar.ts'
+import { GO, LIGHT_ONE, LIGHT_STEP } from './grid.ts'
 import type { Car } from './drive.ts'
 import type { Course } from './course.ts'
 export const boundaries = [0, 65, 106, 148, 186, 224, 260, 287, 318]
@@ -46,6 +47,7 @@ export type AudioState = {
   outro: number
   on: boolean
   music: boolean
+  warmup?: { seconds: number; throttle: boolean }
   score?: number
 }
 export class Synth {
@@ -192,9 +194,9 @@ export class Synth {
       return
     }
     const g = gear(c.v),
-      km = c.v * 3.6,
+      km = Math.abs(c.v) * 3.6,
       u = clamp((km - boundaries[g - 1]) / (boundaries[g] - boundaries[g - 1]))
-    const progress = intro + c.ticks / 120 + outro
+    const progress = (state.warmup?.seconds ?? intro) + c.ticks / 120 + outro
     const engineUp = smooth(3.77, 5.58, intro) * smooth(1.96, 0, outro)
     if (!last.on || last.ticks > c.ticks || intro < last.intro) {
       set(this.master.gain, 0.615, t, 0.045)
@@ -215,10 +217,10 @@ export class Synth {
       this.hit(t, 76, 0.22, 2.93, 'sine', 174)
     }
     for (let i = 0; i < 5; i++) {
-      const ts = 5.55 + 0.32 * i
+      const ts = LIGHT_ONE + LIGHT_STEP * i
       if (last.intro < ts && intro >= ts && intro < ts + 0.27) this.hit(t, 612, 0.23, 0.212, 'sine', 609)
     }
-    if (last.intro < 7.5 && intro >= 7.5) {
+    if (last.intro < GO && intro >= GO) {
       this.hit(t, 1224, 0.236, 0.515, 'sine', 1224)
       this.hit(t, 2640, 0.21, 0.42, 'noise', 560)
     }
@@ -244,16 +246,19 @@ export class Synth {
       this.hit(t, 370, 0.084, 0.29, 'noise', 108, Math.floor(c.s / 62) % 2 ? -0.57 : 0.57)
     }
     const beat = Math.floor(((c.ticks / 120) * 134) / 30 + 0.0001)
-    if (music && state.score === undefined && intro >= 7.5 && !c.finish && beat !== last.beat) {
+    if (music && state.score === undefined && intro >= GO && !c.finish && beat !== last.beat) {
       this.music(t, beat, state.t, c)
       last.beat = beat
     }
     const rev =
-      intro < 7.5
-        ? 25 + 17 * smooth(5.4, 7.5, intro) + 9 * Math.sin(intro * 10)
+      intro < GO
+        ? 25 +
+          17 * smooth(5.4, GO, intro) +
+          9 * Math.sin(progress * 10) +
+          (state.warmup?.throttle ? smooth(5.28, 5.88, intro) * (24 + 3.6 * Math.sin(29 * progress)) : 0)
         : mix(g === 1 ? 27 : 79, 116, u)
     const speed = clamp(km / 280),
-      load = clamp(c.accel / 11 + 0.35),
+      load = clamp((c.v < 0 ? -c.accel : c.accel) / 11 + 0.35),
       slip = Math.abs(c.slip)
     const pitch = rev * (1 + 0.007 * Math.sin(progress * 21) + 0.0017 * Math.sin(progress * 45))
     const power = shift ? 0.06 : 0.21 + 0.118 * load + 0.073 * speed
@@ -261,8 +266,8 @@ export class Synth {
     set(this.base.gain, power, t, 0.016)
     set(this.intake.hz, pitch * 0.989, t, 0.044)
     set(this.intake.gain, power * 0.44, t, 0.026)
-    set(this.gearbox.hz, pitch * 6.91, t, 0.072)
-    set(this.gearbox.gain, speed * 0.024, t)
+    set(this.gearbox.hz, pitch * (c.v < 0 ? 10.9 : 6.91), t, 0.072)
+    set(this.gearbox.gain, speed * (c.v < 0 ? 0.25 : 0.024), t)
     set(this.air.gain, 0.062 + 0.354 * speed, t, 0.11)
     set(this.skid.gain, 0.012 + 0.45 * slip + (c.hit ? 0.32 : 0) + (c.boost ? 0.171 : 0), t)
     set(this.band.frequency, 915 + 480 * slip + (c.boost ? 1150 : 0), t)

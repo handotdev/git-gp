@@ -54,7 +54,7 @@ export function direct(
   const look = offset(a, c.u * 0.78 + 1.22 * c.slip, 1.25 + v * 0.3)
   const d0 = (53 * 88 * width) / paperWidth(width, height) / (2 * Math.tan((54 * Math.PI) / 360) * asp)
   const roll = reduced ? 0 : -p.bank * 0.46
-  if (outro > 0 || intro < 5.8) {
+  if (outro > 0 || (intro < 5.8 && !(reduced && intro >= 5.5))) {
     const bx = t.at(0).x,
       bz = t.at(0).z,
       by = t.at(0).y
