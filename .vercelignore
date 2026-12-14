@@ -1,0 +1,13 @@
+.git/
+.work/
+node_modules/
+dist/
+art/
+review/
+media/
+tools/
+tests/
+*.md
+.env*
+*.log
+.DS_Store

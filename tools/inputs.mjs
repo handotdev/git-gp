@@ -1,0 +1,212 @@
+import { browser, base } from './browser.mjs'
+import { strict as assert } from 'node:assert'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { demo } from '../src/calendar.ts'
+import { course } from '../src/course.ts'
+import { pilot } from '../src/drive.ts'
+import { Replay, pack } from '../src/replay.ts'
+
+const b = await browser(),
+  root = process.env.OUT || '.work/inputs'
+await mkdir(root, { recursive: true })
+const t = course(demo()),
+  errors = []
+async function ready(width, height, touch = false, reduced = false) {
+  const p = await b.newPage({
+    viewport: { width, height },
+    hasTouch: touch,
+    isMobile: touch,
+    deviceScaleFactor: 1,
+    reducedMotion: reduced ? 'reduce' : 'no-preference',
+  })
+  p.setDefaultTimeout(7600)
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 420))
+  })
+  await p.goto(base)
+  await p.waitForFunction(() => window.gp?.view === 'home')
+  await p.evaluate(async () => {
+    await window.gp.assets
+    window.gp.freeze()
+  })
+  const click = (k) => p.click('[data-do="' + k + '"]:visible')
+  const goto = async () => {
+    await click('example')
+    await p.waitForFunction(() => window.gp.view === 'race')
+  }
+  const car = () => p.evaluate(() => window.gp.car)
+  const step = (n) =>
+    p.evaluate((n) => {
+      window.gp.advance(n, null)
+      return window.gp.car
+    }, n)
+  const shot = (id) => p.screenshot({ path: root + '/' + id + '.jpg', quality: 94 })
+  const report = async (name) => {
+    const cup = await p.evaluate(() => window.gp.cup)
+    const playback = new Replay(t, cup.a[0])
+    const r = playback.result
+    console.log(
+      name,
+      r.finish,
+      'ms',
+      r.hits,
+      'hits',
+      r.boosts,
+      'boosts',
+      Math.round(r.peak * 3.6),
+      'km/h',
+      pack(cup).length,
+      'link bytes',
+    )
+    await writeFile(root + '/' + name + '.gp', pack(cup))
+    return r
+  }
+  return { p, shot, step, car, click, goto, report }
+}
+async function keyboard() {
+  const { p, shot, step, car, click, goto, report } = await ready(1440, 900)
+  const kb = p.keyboard
+  await click('sound')
+  await click('options')
+  assert(await p.locator('#sound').isChecked())
+  await click('close')
+  await goto()
+  await kb.down('w')
+  let c = await step(1020)
+  assert.equal(c.ticks, 120)
+  assert(c.v > 13)
+  await kb.down('ArrowLeft')
+  c = await step(77)
+  assert(c.u < 0)
+  await kb.up('ArrowLeft')
+  await kb.press('Escape')
+  const stopped = await step(120)
+  assert.deepEqual(c, stopped)
+  await kb.press('Escape')
+  c = await step(560)
+  await kb.down('ArrowDown')
+  const slowed = await step(45)
+  await kb.up('ArrowDown')
+  assert(slowed.v < c.v)
+  await kb.press('c')
+  const reset = await step(1)
+  assert.equal(reset.s, slowed.safe)
+  assert.equal(reset.ticks, slowed.ticks + 1)
+  assert(reset.s > 0 && reset.s < slowed.s)
+  await kb.down('d')
+  for (let j = 0; j < 130; j++) {
+    c = await step(3)
+    if (c.hit) break
+  }
+  assert(c.hits >= 1)
+  await step(7)
+  await shot('rail')
+  await kb.up('d')
+  await kb.press('r')
+  c = await step(60)
+  assert(c.ticks === 60 && c.v > 3 && c.hits === 0)
+  await kb.up('w')
+  await kb.down('ArrowUp')
+  await step(13000)
+  const straight = await report('throttle')
+  await kb.up('ArrowUp')
+  await click('rematch')
+  await kb.down('w')
+  let turn = 0,
+    changes = 0
+  c = await car()
+  const key = (t) => (t === 1 ? 'd' : 'a')
+  const snapshots = [90, 736, 1130, 1870, 2300, 3085, 3990, 4690]
+  while (!c.finish && c.ticks < 13000) {
+    const k = pilot(c, t)
+    const next = Math.abs(k.turn) > 0.42 ? Math.sign(k.turn) : 0
+    if (next !== turn) {
+      if (turn) await kb.up(key(turn))
+      if (!next) await kb.up('Space')
+      if (next) {
+        await kb.down(key(next))
+        if (!turn) await kb.down('Space')
+      }
+      turn = next
+      changes++
+    }
+    c = await step(6)
+    if (c.s > snapshots[0]) await shot('control-' + snapshots.shift())
+  }
+  assert(c.finish)
+  await kb.up('w')
+  await kb.up('Space')
+  if (turn) await kb.up(key(turn))
+  await step(488)
+  await shot('keyboard')
+  const clean = await report('keys')
+  assert(clean.hits === 0 && clean.finish < straight.finish - 4000 && clean.boosts > 4)
+  console.log('Steering transitions', changes, 'improvement', straight.finish - clean.finish)
+  await p.close()
+}
+async function phone() {
+  const { p, shot, step, car, click, goto, report } = await ready(390, 844, true, true)
+  await goto()
+  assert.equal(await p.evaluate(() => window.gp.intro), 5.5)
+  let c = await step(512)
+  assert(c.v > 25)
+  const connection = await p.context().newCDPSession(p)
+  const ids = ['ArrowLeft', 'ArrowRight', 'Space', 'ArrowDown']
+  const positions = {}
+  for (const [id, k] of ids.entries()) {
+    const rect = await p.locator('[data-key="' + k + '"]').boundingBox()
+    positions[k] = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, id: id + 1, force: 0.9 }
+  }
+  let down = []
+  async function hold(...keys) {
+    for (const k of down.filter((k) => !keys.includes(k))) {
+      down = down.filter((key) => key !== k)
+      await connection.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: down.map((key) => positions[key]),
+      })
+    }
+    for (const k of keys.filter((k) => !down.includes(k))) {
+      down.push(k)
+      await connection.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: down.map((key) => positions[key]),
+      })
+    }
+  }
+  await hold('ArrowDown')
+  const slowed = await step(80)
+  assert(slowed.v < c.v - 6)
+  await hold()
+  await click('pause')
+  await click('rematch')
+  c = await car()
+  let turn = 0
+  const shots = [580, 740, 802, 1123, 2500, 3000]
+  while (!c.finish && c.ticks < 13000) {
+    const k = pilot(c, t)
+    const next = Math.abs(k.turn) > 0.42 ? Math.sign(k.turn) : 0
+    if (next !== turn) {
+      if (next) await hold(next === 1 ? 'ArrowRight' : 'ArrowLeft', 'Space')
+      else await hold()
+      turn = next
+    }
+    c = await step(12)
+    if (c.s > shots[0]) await shot('phone-' + shots.shift())
+  }
+  await hold()
+  assert(c.finish)
+  await step(55)
+  const run = await report('touch')
+  assert(run.boosts > 0 && run.finish < 75000)
+  await shot('touch-result')
+  await p.close()
+}
+try {
+  if (!process.argv[2] || process.argv[2] === 'keys') await keyboard()
+  if (!process.argv[2] || process.argv[2] === 'phone') await phone()
+  assert.deepEqual(errors, [])
+} finally {
+  await b.close()
+}

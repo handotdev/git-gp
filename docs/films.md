@@ -1,0 +1,36 @@
+# The car and the films
+
+Mare 07 is the original open-wheel car in [the Blender scene](../art/Mare-07.blend). The game uses [its GLB](../public/mare.glb), with a shell, two front steering assemblies, rolling slicks, a three-element wing, a driver and a separate rear light. Open the scene to see the studio camera and lights. Rebuild it and its GLB from [the Python model](../art/car.py) with Blender 5 or its matching Python distribution.
+
+```sh
+blender --background --python art/car.py
+```
+
+Set `RENDER=1` to write the Cycles studio still to `review/Mare-07.png`. The script replaces the generated assets in this project. It uses an empty Blender scene.
+
+## Shoot the seven-millisecond finish
+
+With `npm run dev` on port 4267, use another terminal in this folder. The tools need GPU-enabled Chrome and FFmpeg with libx264. Set `CHROME_PATH` and `FFMPEG` for nonstandard executable locations. The browser scripts use a fresh Playwright context. The example .gp files and the smaller [inline film](../public/sundaze.mp4) are included. Full-size renders stay in the ignored `media/` directory.
+
+```sh
+node tools/challenge.mjs
+MOVIE=.work/score-final CUT=cut TO=18 node tools/audio.mjs
+MOVIE=.work/proof CUT=run TO=79.5 node tools/audio.mjs
+MOVIE=.work/final-wide CUT=cut RAW=1 FPS=60 W=1920 H=1080 CRF=17 node tools/record.mjs
+MOVIE=.work/final-tall CUT=cut RAW=1 FPS=60 W=1080 H=1920 CRF=17 node tools/record.mjs
+GP_URL='http://127.0.0.1:4267/?night=1' MOVIE=.work/final-night CUT=cut RAW=1 FPS=60 W=1920 H=1080 CRF=17 node tools/record.mjs
+MOVIE=.work/final-run CUT=run RAW=1 FPS=60 W=1920 H=1080 CRF=17 node tools/record.mjs
+MOVIE=.work/real-final node tools/realtime.mjs
+node tools/masters.mjs
+node tools/check-media.mjs
+```
+
+The deterministic replay advances in 120 Hz physics steps. Camera cuts sample complete input traces. The red car crosses the beam in 1:08.084, 7 ms ahead of the blue ghost. The separate real-time test uses keyboard events at about 20 Hz with a normal running clock and a canvas recorder. Its exact performance varies. All music and effects come from the game's Web Audio synthesizer.
+
+The two social copies are 18 s, 30 fps H.264 High with stereo AAC. Landscape is 1920 × 1080. Vertical is composed at 1080 × 1920 and encoded at 1008 × 1792 to fit [X web uploads](https://help.x.com/en/using-x/x-videos). Both have a 60 fps master. Use `tools/watch.py FILE.mp4 0.75 260 4` with Python, Pillow and imageio-ffmpeg to make a frame sheet.
+
+## Your own footage
+
+Finish any race and choose **Make clip**. The game finds a launch, a hard turn or lit streak, a pass, the bridge and the finish. Choose the aspect ratio and export with or without sound. Video encoding depends on the available WebCodecs encoders. A film link replays the same inputs and edit in a fresh browser.
+
+For a demonstration on imported data, `node tools/twin.mjs path/to/year.json` tries 80 pairs of line and launch settings and selects two close completed runs. `node tools/showcase.mjs` saves the poster, clip and challenge from the browser. These drivers are labeled as demos.

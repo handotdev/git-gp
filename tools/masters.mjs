@@ -1,0 +1,165 @@
+// FFmpeg reads a deterministic capture and the matching offline synth.
+// Keep native 60 fps masters next to smaller, classically encoded H.264
+// copies for sharing. Portrait is composed by the game before capture.
+import { mkdirSync, readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+const ffmpeg = process.env.FFMPEG || 'ffmpeg'
+const titles = {
+  wide: 'Landscape',
+  tall: 'Portrait',
+  night: 'Night race',
+  run: 'Uncut photo finish',
+  keyboard: 'Live keyboard test',
+}
+mkdirSync('media/masters', { recursive: true })
+const transcode = (...args) =>
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
+const metadata = (title) => [
+  '-map_metadata',
+  '-1',
+  '-metadata',
+  'title=git.gp / Sundaze / ' + title,
+  '-metadata',
+  'comment=Demo calendar. Recorded in the WebGL game.',
+  '-movflags',
+  '+faststart',
+]
+const sound = ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+const colour = [
+  '-pix_fmt',
+  'yuv420p',
+  '-colorspace',
+  'bt709',
+  '-color_primaries',
+  'bt709',
+  '-color_trc',
+  'bt709',
+  '-color_range',
+  'tv',
+  '-bsf:v',
+  'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+]
+const packageForWeb = (master, file, title, tall = false) => {
+  const size = tall ? '1008:1792' : '1920:1080'
+  transcode(
+    '-i',
+    master,
+    '-vf',
+    'fps=30,scale=' + size + ':flags=lanczos,setsar=1',
+    '-c:v',
+    'libx264',
+    '-profile:v',
+    'high',
+    '-level:v',
+    '4.1',
+    '-g',
+    '60',
+    '-bf',
+    '2',
+    '-threads',
+    '6',
+    '-preset',
+    'slow',
+    '-crf',
+    '16',
+    '-maxrate',
+    '17M',
+    '-bufsize',
+    '14M',
+    ...colour,
+    '-c:a',
+    'copy',
+    ...metadata(title),
+    file,
+  )
+  console.log(file, statSync(file).size, 'bytes')
+}
+const tasks = process.argv.slice(2)
+for (const id of tasks.length ? tasks : Object.keys(titles)) {
+  const title = titles[id]
+  if (!title) throw Error('Unknown cut ' + id)
+  const short = id !== 'run' && id !== 'keyboard'
+  const dest =
+    'media/git-gp' +
+    (id === 'wide' ? '' : id === 'tall' ? '-vertical' : id === 'run' ? '-uncut' : '-' + id) +
+    '.mp4'
+  if (id === 'keyboard') {
+    transcode(
+      '-i',
+      '.work/real-final.webm',
+      '-vf',
+      'fps=30',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '18',
+      '-threads',
+      '6',
+      '-pix_fmt',
+      'yuv420p',
+      ...sound,
+      '-af',
+      'volume=-2.5dB',
+      ...metadata(title),
+      dest,
+    )
+    continue
+  }
+  const base = '.work/final-' + id
+  const trace = JSON.parse(readFileSync(base + '.json', 'utf8'))
+  assert.equal(trace.length, (short ? 18 : 79.5) * 60)
+  assert.ok(trace.some((row) => row.at(-1) === 68084))
+  if (id === 'tall' || id === 'night')
+    assert.deepEqual(trace, JSON.parse(readFileSync('.work/final-wide.json', 'utf8')))
+  const master = short ? 'media/masters/' + id + '-60fps.mp4' : dest
+  transcode(
+    '-i',
+    base + '.mp4',
+    '-i',
+    short ? '.work/score-final.wav' : '.work/proof.wav',
+    '-map',
+    '0:v:0',
+    '-map',
+    '1:a:0',
+    '-c:v',
+    'copy',
+    ...colour,
+    ...sound,
+    '-af',
+    short ? 'anull' : 'volume=-2.5dB',
+    ...metadata(title),
+    master,
+  )
+  console.log(master, statSync(master).size, 'bytes')
+  if (short) packageForWeb(master, dest, title, id === 'tall')
+  if (id === 'wide') {
+    transcode(
+      '-i',
+      master,
+      '-vf',
+      'fps=30,scale=960:540:flags=lanczos',
+      '-c:v',
+      'libx264',
+      '-g',
+      '60',
+      '-threads',
+      '6',
+      '-preset',
+      'slow',
+      '-crf',
+      '22',
+      '-maxrate',
+      '2750k',
+      '-bufsize',
+      '3200k',
+      ...colour,
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      ...metadata(title),
+      'public/sundaze.mp4',
+    )
+  }
+}

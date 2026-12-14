@@ -1,0 +1,168 @@
+// Run against the compiled game, locally or on a production origin.
+// No window.gp helpers, test-only pausing or injected game state.
+import { browser, base } from './browser.mjs'
+import { mkdir } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { unpack } from '../src/replay.ts'
+
+const root = process.env.OUT || '.work/public'
+const tests = process.argv.slice(2)
+const selected = (id) => !tests.length || tests.includes(id)
+await mkdir(root, { recursive: true })
+const errors = []
+const b = await browser()
+async function visit(path = '', phone = false) {
+  const p = await b.newPage(
+    phone
+      ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
+      : { viewport: { width: 1440, height: 900 } },
+  )
+  p.setDefaultTimeout(22000)
+  p.on('pageerror', (e) => {
+    errors.push(e.message)
+    console.error(e.message)
+  })
+  p.on('console', (m) => {
+    if (m.type() === 'error') console.log(m.text().slice(0, 260))
+  })
+  const r = await p.goto(new URL(path, base).href)
+  assert.equal(r.status(), 200)
+  await p.locator('.page,.race-tools,.studio').first().waitFor({ state: 'visible' })
+  assert.equal(await p.evaluate(() => typeof window.gp), 'undefined')
+  await p.evaluate(() => document.fonts.ready)
+  const snap = (key) =>
+    p.screenshot({ path: root + '/' + key + '.jpg', quality: 91, animations: 'disabled' })
+  const trigger = (name) =>
+    p
+      .locator('[data-do="' + name + '"]:visible')
+      .last()
+      .click()
+  return { p, snap, trigger }
+}
+try {
+  if (selected('assets')) {
+    const qr = await fetch(base)
+    const html = await qr.text()
+    assert.match(html, /git\.gp/)
+    const found = html.match(/property="og:image" content="([^"]+)"/)?.[1]
+    console.log('Share art', found)
+    const art = await fetch(new URL(found, base))
+    assert.equal(art.status, 200)
+    assert.match(art.headers.get('Content-Type'), /^image\/jpeg/)
+    const mp4 = await fetch(base + '/sundaze.mp4', { headers: { Range: 'bytes=0-4095' } })
+    assert.equal(mp4.status, 206)
+    assert.equal((await mp4.arrayBuffer()).byteLength, 4096)
+    const glb = await fetch(base + '/mare.glb')
+    assert.equal(new TextDecoder().decode((await glb.arrayBuffer()).slice(0, 4)), 'glTF')
+    const saved = unpack(await (await fetch(base + '/sundaze.gp')).text())
+    assert.equal(saved.a[0].ms, 68091)
+    const { p, snap } = await visit()
+    await snap('home')
+    assert.equal(await p.locator('#solo button').innerText(), 'Race my year')
+    await p.close()
+    console.log('Home, challenge, share image, GLB, media range OK')
+  }
+  if (selected('challenge')) {
+    const { p, snap, trigger } = await visit('/?example=1&night=1')
+    assert.match(await p.innerText('body'), /1:08\.091/)
+    await snap('target')
+    await p.keyboard.down('w')
+    await trigger('start')
+    await p.waitForSelector('.race-tools.go')
+    await p.waitForTimeout(2200)
+    await snap('night')
+    await p.keyboard.up('w')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[data-do=resume]')
+    await p.reload()
+    await p.waitForSelector('[data-do=start]')
+    assert.match(await p.innerText('body'), /1:08\.091/)
+    await p.close()
+    const mobile = await visit('/?reel=1', true)
+    await mobile.p.locator('[data-studio=race]').waitFor()
+    await mobile.p.waitForTimeout(3850)
+    await mobile.snap('film')
+    await mobile.p.locator('[data-studio=race]').click()
+    await mobile.p.waitForSelector('.race-tools')
+    await mobile.p.waitForTimeout(550)
+    await mobile.snap('mobile')
+    await mobile.p.waitForSelector('.race-tools.go')
+    await mobile.p.waitForTimeout(2500)
+    await mobile.snap('touch')
+    await mobile.p.close()
+    console.log('Challenge, night race, refresh and portrait film to ghost OK')
+  }
+  if (selected('profile')) {
+    const { p, snap } = await visit()
+    const login = process.env.GP_PROFILE || 'torvalds'
+    await p.fill('#user', login)
+    const request = p.waitForResponse((r) => r.url().includes('/api/calendar?'))
+    await p.click('#solo button')
+    const result = await request
+    assert.equal(result.status(), 200, 'Calendar returned status ' + result.status())
+    const { source, start, counts } = await result.json()
+    assert.equal(counts.length, 365)
+    assert.equal(start, new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10))
+    await p.waitForSelector('.race-tools')
+    await p.waitForTimeout(550)
+    await snap('year')
+    await p.waitForTimeout(2500)
+    await snap('rise')
+    await p.close()
+    console.log(
+      'Live calendar OK',
+      source,
+      start,
+      counts.reduce((a, b) => a + b, 0),
+      'contributions',
+    )
+  }
+  if (selected('room') || tests.includes('full')) {
+    const first = await visit()
+    await first.trigger('cup')
+    await first.p.check('[value=live]')
+    await first.trigger('demoCup')
+    await first.p.waitForSelector('#link')
+    const link = await first.p.inputValue('#link')
+    assert.match(link, /#room=[a-f0-9]{36}\.gp1\./)
+    const both = [first, await visit(link)]
+    for (const { p } of both)
+      await p.waitForFunction(() => document.querySelector('#presence')?.innerText.includes('Both drivers'))
+    await Promise.all(
+      both.map(async ({ p, trigger }) => {
+        await p.keyboard.down('w')
+        await trigger('ready')
+      }),
+    )
+    await Promise.all(both.map(({ p }) => p.waitForSelector('.race-tools.go')))
+    await first.p.waitForTimeout(2550)
+    await first.snap('room')
+    console.log('Two fresh browsers joined a room and reached lights out')
+    if (tests.includes('full')) {
+      await Promise.all(both.map(({ p }) => p.waitForSelector('[data-do=liveNext]', { timeout: 105000 })))
+      await first.snap('home-leg')
+      await Promise.all(
+        both.map(async ({ p, trigger }) => {
+          await p.keyboard.up('w')
+          await p.keyboard.down('w')
+          await trigger('liveNext')
+        }),
+      )
+      await Promise.all(both.map(({ p }) => p.waitForSelector('.scores', { timeout: 115000 })))
+      const boards = await Promise.all(both.map(({ p }) => p.innerText('.scores')))
+      console.log(boards)
+      await first.snap('score')
+      // Column labels swap by perspective. The recorded splits must agree.
+      const times = boards.map((table) => table.match(/\d+:\d\d\.\d{3}/g))
+      assert.equal(times[0]?.length, 6)
+      assert.deepEqual(times[0], times[1])
+    } else {
+      await both[1].p.close()
+      await first.p.waitForSelector('[data-do=pause]')
+      console.log('Disconnected peer continued asynchronously')
+    }
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await b.close()
+}

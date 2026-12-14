@@ -1,0 +1,758 @@
+import { gear } from './sound.ts'
+import { wordmark } from './identity.ts'
+import { Vector3 } from 'three'
+import { palette, clamp, smooth, ease, weekDays } from './calendar.ts'
+import { offset, U, type Course } from './course.ts'
+import { time, gap, HZ, type Car } from './drive.ts'
+import type { Practice } from './practice.ts'
+import { msAt, type Replay } from './replay.ts'
+import type { World } from './world.ts'
+import type { Ghost } from './car.ts'
+export const red = '#f33919',
+  ink = '#092922',
+  paper = '#f6f3e8',
+  acid = '#d2ff47'
+const mono = '"IBM Plex Mono", monospace',
+  cond = 'Anton,Impact,sans-serif',
+  sans = '"Inter Variable",sans-serif'
+const light = '#fffef3',
+  dim = '#69756b',
+  navy = 'rgba(4,24,24,.87)',
+  blue = '#8cecfe'
+const fmt = (v: number) => v.toLocaleString('en-US')
+export const source = (t: Course) =>
+  t.cal.data.origin === 'demo' ? 'Demo' : t.cal.data.origin === 'import' ? 'Import' : 'GitHub'
+export function meter(v: number) {
+  return (v / 1000).toFixed(2) + ' km'
+}
+export function fitLabel(s: string, n: number) {
+  return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + '…'
+}
+type View = 'home' | 'ready' | 'race' | 'podium' | 'watch' | 'map'
+export type Status = {
+  practice?: Practice
+  view: View
+  intro: number
+  outro: number
+  car: Car
+  elapsed: number
+  ghost?: Ghost
+  gap?: number
+  ghostName?: string
+  live?: boolean
+  badge?: string
+  history?: Replay
+  reduced: boolean
+  touch: boolean
+  hover: number
+  autogas: boolean
+  capture?: boolean
+  loop?: boolean
+  seekable?: boolean
+  gamepad?: boolean
+}
+function rounded(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  col: string,
+) {
+  g.beginPath()
+  g.roundRect(x, y, w, h, r)
+  g.fillStyle = col
+  g.fill()
+}
+export class Hud {
+  ctx: CanvasRenderingContext2D
+  world: World
+  W = 0
+  H = 0
+  mapBox = [0, 0, 0, 0]
+  constructor(canvas: HTMLCanvasElement, world: World) {
+    this.ctx = canvas.getContext('2d')!
+    this.world = world
+  }
+  resize(w: number, h: number, scale: number) {
+    const g = this.ctx
+    this.W = w
+    this.H = h
+    g.canvas.width = Math.round(w * scale)
+    g.canvas.height = Math.round(h * scale)
+    g.setTransform(scale, 0, 0, scale, 0, 0)
+  }
+  get geometry() {
+    const w = this.world.gridSize(),
+      u = w / 53
+    return { w, u, x: (this.W - w) / 2, y: (this.H - u * 7) / 2 }
+  }
+  hit(x: number, y: number) {
+    const rect = this.geometry
+    const u = (x - rect.x) / rect.u,
+      v = (y - rect.y) / rect.u
+    if (u < 0 || v < 0 || v >= 7 || u >= 53) return -1
+    return Math.floor(u) * 7 + Math.floor(v) - this.world.track.cal.pad
+  }
+  text(
+    s: string,
+    x: number,
+    y: number,
+    size: number,
+    col = ink,
+    align: CanvasTextAlign = 'left',
+    font = mono,
+    weight = 500,
+    max = 5000,
+  ) {
+    const g = this.ctx
+    g.fillStyle = col
+    g.textAlign = align
+    g.textBaseline = 'middle'
+    g.font = weight + ' ' + size + 'px ' + font
+    g.fillText(s, x, y, max)
+  }
+  rule(x: number, y: number, b: number, a: number, col: string, w = 1) {
+    const g = this.ctx
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(b, a)
+    g.strokeStyle = col
+    g.lineWidth = w
+    g.stroke()
+  }
+  grid(st: Status) {
+    const g = this.ctx,
+      t = this.world.track,
+      { w, u, x, y } = this.geometry,
+      H = this.H,
+      W = this.W
+    const cal = t.cal,
+      small = W < 640,
+      tiny = H < 520
+    const fs = clamp(W / 112, 10, 14),
+      sm = Math.max(10, fs - 1)
+    const home = st.view === 'home',
+      bottom = y + u * 7,
+      playing = st.view === 'race' || st.view === 'watch'
+    const n = cal.months.length,
+      move = st.intro > 1.47 && !st.outro && playing
+    const key = small ? 10 : fs
+    if (move) g.globalAlpha *= smooth(1.69, 1.48, st.intro)
+    const y1 = y - (tiny ? 34 : small ? 46 : 53)
+    const who = '@' + cal.data.handle
+    const label = source(t).toUpperCase()
+    const sw = label.length * (key * 0.613) + 16
+    rounded(g, x, y1 - 10, sw, 20, 3, home ? '#d6e1d4' : ink)
+    this.text(label, x + sw / 2, y1 + 0.55, key, home ? ink : paper, 'center')
+    const total = fmt(cal.total) + (cal.total === 1 ? ' contribution' : ' contributions')
+    const ttl = w * (tiny ? 0.298 : small ? 0.473 : 0.4)
+    const handleRoom = Math.max(1, tiny ? w * 0.34 - sw - 11 : Math.min(w * 0.49, w - ttl - sw - 19))
+    this.text(
+      fitLabel(who, Math.floor((handleRoom / (key + 2)) * 1.69)),
+      x + sw + 9,
+      y1 + 0.5,
+      key + 2,
+      ink,
+      'left',
+      sans,
+      720,
+      handleRoom,
+    )
+    this.text(total, x + w, y1 + 0.5, key + 2, ink, 'right', sans, 640, ttl)
+    if (tiny) this.text(cal.range, W * 0.5, y1 + 0.5, sm, dim, 'center', mono, 500, w * 0.316)
+    let prev = -90
+    cal.months.forEach((d, i) => {
+      if (!i && n > 12 && cal.months[1].w * u < fs * 2.8) return
+      const lx = x + (d.w + 0.06) * u
+      if (lx - prev < (small ? 18 : fs * 2.44)) return
+      this.text(
+        d.month.toUpperCase(),
+        lx,
+        y - (tiny ? 10 : small ? 14 : 17),
+        sm,
+        dim,
+        'left',
+        mono,
+        500,
+        small ? u * 3.66 : 90,
+      )
+      prev = lx
+    })
+    if (!small)
+      for (const r of [1, 3, 5])
+        this.text(weekDays[r].slice(0, W < 960 ? 1 : 3), x - 13, y + u * (r + 0.5), sm, dim, 'right')
+    if (!tiny) {
+      this.text(
+        cal.range,
+        x,
+        bottom + (small ? 19 : 24),
+        sm,
+        dim,
+        'left',
+        mono,
+        500,
+        w * (small ? 0.72 : 0.54),
+      )
+      const side = small ? 9 : clamp(u * 0.63, 10, 15)
+      if (st.seekable && W > 854) this.text('PICK A DAY TO REPLAY', W * 0.5, bottom + 24, sm, ink, 'center')
+      if (st.view === 'podium' && W <= 854 && H > Math.max(550, W + 60))
+        this.text('TAP A DAY TO REPLAY', W * 0.5, bottom + 49, sm, ink, 'center')
+      if (!small) this.text('Less', x + w - 5 * (side + 3) - 59, bottom + 24, sm, dim, 'right')
+      if (!small) this.text('More', x + w, bottom + 24, sm, dim, 'right')
+      palette.forEach((color, i) =>
+        rounded(
+          g,
+          x + w - (5 - i) * (side + 3) - (small ? 0 : 47),
+          bottom + (small ? 19 : 24) - side / 2,
+          side,
+          side,
+          2,
+          color,
+        ),
+      )
+    }
+    const d = cal.days[st.hover]
+    if (d && !playing) {
+      const ax = x + (d.w + 0.5) * u,
+        ay = y + (d.r + 0.5) * u
+      const stamp = st.seekable && st.history ? '  /  ' + time(st.history.timeAt(t.dayS(d.id))) : ''
+      const line = d.label + ' · ' + fmt(d.n) + (d.n === 1 ? ' contribution' : ' contributions') + stamp
+      g.strokeStyle = red
+      g.lineWidth = 2
+      g.beginPath()
+      g.roundRect(ax - u * 0.5, ay - u * 0.5, u, u, u * 0.16)
+      g.stroke()
+      const width = Math.min(W - 10, line.length * 7.4 + 26),
+        xx = clamp(ax, 5 + width / 2, W - 5 - width / 2)
+      rounded(g, xx - width / 2, ay - u * 0.52 - 39, width, 31, 4, ink)
+      this.text(line, xx, ay - u * 0.52 - 23, 12, paper, 'center', mono, 500, width - 12)
+    }
+  }
+  line(st: Status) {
+    const { ctx: g, world: world } = this,
+      { W, H } = this,
+      t = world.track
+    const proj = new Vector3(),
+      out = st.outro
+    const trail = out || st.view === 'podium' ? 1 : ease(0.07, 1.5, st.intro)
+    if (!trail) return
+    g.save()
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    g.globalAlpha *= out ? smooth(1.34, 2.31, out) : smooth(2.89, 2.24, st.intro)
+    const width = clamp(W / 442, 1.75, 4)
+    let tx = -10,
+      ty = -10
+    g.beginPath()
+    const mark = (p: { x: number; y: number; z: number }) => {
+      proj.copy(p).project(world.camera)
+      tx = ((proj.x + 1) * W) / 2
+      ty = ((1 - proj.y) * H) / 2
+      g.lineTo(tx, ty)
+    }
+    if (out && st.history) {
+      const frames = st.history.samples
+      for (let i = 0; i < frames.length; i += 6) {
+        const c = frames[i]
+        mark(offset(t.at(c.s), c.u))
+      }
+      mark(t.at(t.length))
+    } else {
+      for (let i = 0; i < t.knots.length; i += 4) {
+        const p = t.knots[i]
+        if (p.s > t.length * trail) break
+        mark(p)
+      }
+    }
+    g.strokeStyle = paper
+    g.lineWidth = width + 2
+    g.stroke()
+    g.strokeStyle = red
+    g.lineWidth = width
+    g.stroke()
+    g.fillStyle = red
+    g.strokeStyle = light
+    g.lineWidth = 1.5
+    g.beginPath()
+    g.arc(tx, ty, width * 1.58, 0, 2 * Math.PI)
+    g.fill()
+    g.stroke()
+    g.restore()
+  }
+  mini(st: Status, c: Car, t: Course, x: number, y: number, w: number, h: number, compact = false) {
+    const g = this.ctx,
+      u = w / 53,
+      v = h / 7
+    const day = t.dayAt(c.s)
+    const show = (s: string, x1: number, y1: number, align: CanvasTextAlign = 'left', col = light) =>
+      this.text(s, x1, y1, compact ? 10 : 12, col, align, mono, 500, w * 0.6)
+    const m = compact ? 9 : 13
+    rounded(g, x - m, y - m - 22, w + 2 * m, h + 2 * m + 22, 6, navy)
+    this.mapBox = [x - m, y - m - 22, w + 2 * m, h + 2 * m + 22]
+    show(day.label.toUpperCase(), x, y - 14)
+    show(
+      day.n ? fmt(day.n) + (day.n === 1 ? ' CONTRIBUTION' : ' CONTRIBUTIONS') : 'OPEN WATER',
+      x + w,
+      y - 14,
+      'right',
+      day.n ? acid : blue,
+    )
+    const guide = ['#25505a', '#6eaa68', '#439c5a', '#30894a', '#227754']
+    for (const d of t.cal.days) {
+      g.fillStyle = guide[d.level]
+      g.fillRect(x + u * d.w, y + v * d.r, Math.max(1, u - 0.9), Math.max(1, v - 0.93))
+    }
+    const point = (s: number) => {
+      const p = t.at(s)
+      return [x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5)]
+    }
+    g.beginPath()
+    for (let i = 0; i < t.knots.length; i += 15) {
+      const p = t.knots[i]
+      g.lineTo(x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5))
+    }
+    g.strokeStyle = light
+    g.lineWidth = 1.55
+    g.stroke()
+    g.beginPath()
+    for (let i = 0; i < t.knots.length; i += 15) {
+      const p = t.knots[i]
+      if (p.s > c.s) break
+      g.lineTo(x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5))
+    }
+    g.strokeStyle = '#ff5834'
+    g.lineWidth = 2.54
+    g.stroke()
+    const dot = (s: number, col: string, r: number) => {
+      const [a, b] = point(s)
+      g.beginPath()
+      g.arc(a, b, r, 0, Math.PI * 2)
+      g.fillStyle = col
+      g.fill()
+      g.strokeStyle = light
+      g.lineWidth = 1.5
+      g.stroke()
+    }
+    if (st.ghost) dot(st.ghost.s, blue, 3.5)
+    dot(c.s, red, 4.3)
+  }
+  timing(st: Status) {
+    const g = this.ctx,
+      t = this.world.track,
+      c = st.car,
+      W = this.W,
+      H = this.H
+    const small = W < 690,
+      short = H < 530,
+      portrait = W / H <= 1.1
+    const m = clamp(W * 0.028, 14, 50),
+      ui = clamp(Math.min(W / 1280, H / 810), 0.75, 1.45)
+    const tsize = clamp(41 * ui, small ? 26 : 34, 58)
+    const xx = m + 11,
+      yy = m + tsize * 0.59
+    const timeLabel =
+      st.view === 'watch'
+        ? st.ghostName === 'Demo'
+          ? 'DEMO  /  REPLAY'
+          : 'REPLAY'
+        : st.live
+          ? 'LIVE  ·  ' + (st.badge || 'DUEL')
+          : st.badge || 'TIME TRIAL'
+    g.save()
+    let grad = g.createLinearGradient(0, 0, 0, H)
+    grad.addColorStop(0, '#0015149c')
+    grad.addColorStop(0.25, '#00161404')
+    grad.addColorStop(0.53, '#07171100')
+    grad.addColorStop(1, '#010e1289')
+    g.fillStyle = grad
+    g.fillRect(0, 0, W, H)
+    rounded(g, m - 4, m - 6, tsize * 3.96 + 20, tsize * 1.5 + 11, 5, 'rgba(5,23,23,.59)')
+    rounded(g, m, m, 4, tsize * 1.5, 1, st.view === 'watch' ? blue : red)
+    g.shadowColor = '#0217177a'
+    g.shadowBlur = 7
+    this.text(time(st.practice?.elapsed ?? msAt(c)), xx, yy, tsize, light, 'left', cond, 400)
+    if (st.practice) rounded(g, m, m + tsize * 1.5 + 1, tsize * 3.96 * st.practice.progress, 3, 1, acid)
+    g.shadowBlur = 0
+    const detail = st.capture
+      ? source(t).toUpperCase() + ' / @' + fitLabel(t.cal.data.handle.toUpperCase(), 12)
+      : timeLabel
+    this.text(detail, xx, yy + tsize * 0.75, small ? 10 : 12, light, 'left', mono, 500, tsize * 3.96 - 5)
+    if (st.gap !== undefined) {
+      const delta = st.gap,
+        txt = gap(delta),
+        w = small ? 102 : 156
+      rounded(g, m, m + tsize * 1.5 + 9, w, small ? 24 : 31, 4, navy)
+      this.text(
+        (st.ghostName || 'GHOST').toUpperCase(),
+        m + 9,
+        m + tsize * 1.5 + (small ? 21 : 24.5),
+        small ? 9 : 11,
+        blue,
+        'left',
+        mono,
+        500,
+        w * 0.37,
+      )
+      this.text(
+        txt,
+        m + w - 9,
+        m + tsize * 1.5 + (small ? 21 : 24.5),
+        small ? 12 : 16,
+        delta <= 0 ? acid : '#ffb399',
+        'right',
+        mono,
+        600,
+        w * 0.5,
+      )
+    }
+    const end = st.practice?.exit ?? t.length
+    const corner = t.turns.find((a) => a.s > c.s - 18 && a.s < end),
+      left = end - c.s
+    if (left > 5) {
+      const finish = (left < 240 || !!st.practice) && !corner
+      const d = corner ? corner.s - c.s : left
+      const straight = d > 330 && !finish
+      const watchTight = st.view === 'watch' && W < 390
+      const scale = portrait ? (watchTight ? 0.73 : 0.78) : ui
+      const sx = portrait ? Math.max(174 + 22 * scale, W * 0.592) : W * 0.5,
+        sy = m + ui * 19
+      g.save()
+      g.translate(sx, sy)
+      g.scale(scale, scale)
+      rounded(g, -68, -19, 136, 49, 5, navy)
+      const dir = corner?.k && corner.k < 0 ? -1 : 1
+      const col = finish || straight ? acid : Math.abs(corner?.k ?? 0) > 0.008 ? '#ff9d64' : acid
+      g.save()
+      g.translate(-43, 6)
+      g.scale(dir, 1)
+      g.lineWidth = 3.5
+      g.lineJoin = 'round'
+      g.lineCap = 'round'
+      g.strokeStyle = col
+      if (!finish) {
+        g.beginPath()
+        if (straight || !corner) {
+          g.moveTo(0, 11)
+          g.lineTo(0, -10)
+          g.moveTo(-8, -3)
+          g.lineTo(0, -11)
+          g.lineTo(8, -3)
+        } else {
+          g.moveTo(-8, 11)
+          g.lineTo(-8, -1)
+          g.quadraticCurveTo(-8, -8, 0, -8)
+          g.lineTo(11, -8)
+          g.moveTo(4, -15)
+          g.lineTo(11, -8)
+          g.lineTo(4, -1)
+        }
+        g.stroke()
+      } else {
+        g.fillStyle = col
+        for (let j = 0; j < 4; j++)
+          for (let i = 0; i < 4; i++) if ((i + j) % 2 === 0) g.fillRect(i * 6 - 12, j * 6 - 12, 6, 6)
+      }
+      g.restore()
+      this.text(
+        finish
+          ? st.practice
+            ? 'SPLIT'
+            : 'FINISH'
+          : straight
+            ? 'STRAIGHT'
+            : corner
+              ? 'TURN ' + String(corner.id).padStart(2, '0')
+              : 'FINISH',
+        -19,
+        -5,
+        11,
+        light,
+      )
+      this.text(
+        d > 999 ? (d / 1000).toFixed(1) + ' KM' : d > 15 ? Math.round(d / 5) * 5 + ' M' : 'NOW',
+        -20,
+        14,
+        16,
+        col,
+        'left',
+        mono,
+        600,
+      )
+      g.restore()
+    }
+    const watching = st.view === 'watch' && !st.capture
+    const touch = st.touch && !st.capture && !watching
+    const compactWatch = watching && (W <= 780 || short)
+    if (portrait) {
+      const w = Math.min(W - 48, 272)
+      const clear = m + tsize * 1.5 + (st.gap !== undefined ? (small ? 70 : 78) : 43)
+      const toolbar = st.view === 'watch' && W <= 400 ? 134 : 0
+      this.mini(
+        st,
+        c,
+        t,
+        (W - w) * 0.5,
+        Math.max(clear, toolbar, Math.min(152, H * 0.191)),
+        w,
+        w / 8.2,
+        true,
+      )
+    } else if ((touch && short) || compactWatch) {
+      const width = Math.min(227, W * 0.292)
+      this.mini(
+        st,
+        c,
+        t,
+        m + 6,
+        m + tsize * 1.5 + (st.gap !== undefined ? 78 : 51),
+        width,
+        width / 8.2,
+        true,
+      )
+    } else {
+      const width = Math.min(W * (short ? 0.32 : 0.241), 330)
+      this.mini(st, c, t, m + 13, H - m - width / 7.92 - 12 - (touch ? 108 : 0), width, width / 7.92, short)
+    }
+    const x2 = portrait && !watching ? W / 2 : W - m,
+      y2 =
+        H -
+        m -
+        (touch ? (portrait ? 14 : short ? 105 : 123) : watching && (portrait || compactWatch) ? 60 : 5)
+    const kmh = Math.round(c.v * 3.6)
+    const gnum = gear(c.v)
+    const center = portrait && !watching
+    const scale =
+      watching && portrait
+        ? 0.48
+        : compactWatch
+          ? 0.62
+          : portrait
+            ? touch
+              ? clamp(W / 790, 0.39, 0.72)
+              : 0.8
+            : touch && short
+              ? 0.63
+              : ui
+    g.save()
+    g.translate(x2, y2)
+    g.scale(scale, scale)
+    if (center) g.translate(85, 0)
+    const accent = c.hit > 0 ? '#ff6543' : c.boost > 0 || c.charge > 0.56 ? acid : light
+    g.save()
+    g.transform(1, 0, -0.115, 1, 0, 0)
+    this.text(String(kmh).padStart(3, '0'), -54, -48, 71, light, 'right', cond, 400)
+    g.restore()
+    this.text('KM/H', -1, -31, 15, light, 'right')
+    rounded(g, -35, -82, 35, 38, 3, accent)
+    this.text(String(gnum), -17, -60, 26, ink, 'center', cond, 400)
+    const fill = c.charge ? clamp(c.charge / 0.56) : c.boost ? clamp(c.boost / 1.61) : clamp(c.v / 81)
+    for (let i = 0; i < 20; i++) {
+      g.fillStyle = i < fill * 20 ? (c.charge || c.boost ? acid : i < 16 ? light : red) : '#f4ffe740'
+      g.fillRect(-174 + 8.71 * i, -9, 6.5, 5.5)
+    }
+    const hint = c.hit
+      ? 'RAIL CONTACT'
+      : c.charge > 0.56
+        ? 'RELEASE FOR BOOST'
+        : c.charge
+          ? 'DRIFT'
+          : c.boost
+            ? 'EXIT BOOST'
+            : ''
+    if (hint) {
+      rounded(g, -174, -123, 172, 27, 4, c.hit ? red : acid)
+      this.text(hint, -88, -109, 13, c.hit ? light : ink, 'center', mono, 650)
+    }
+    g.restore()
+    // A very early streak or peak can sit right under the launch cue.
+    // The car only travels a few metres before the cue has faded.
+    if (!short && !st.practice?.countdown && (!portrait || (c.ticks >= 85 && c.dist > 0)))
+      this.landmark(st, c, t, portrait)
+    g.restore()
+  }
+  landmark(st: Status, c: Car, t: Course, portrait: boolean) {
+    const g = this.ctx,
+      cal = t.cal
+    const range = (i: number, n: number) =>
+      (cal.days[i].label + ' – ' + cal.days[i + n - 1].label).toUpperCase()
+    const streak = cal.streak
+    const events = [
+      ...t.crossings.map((b) => ({
+        s: b.s,
+        name: b.length + ' DAYS OFF',
+        info: range(b.first, b.length) + '   /   ' + Math.round(b.end - b.s) + ' M BRIDGE',
+        color: blue,
+      })),
+      ...(streak?.length >= 3
+        ? [
+            {
+              s: t.dayS(streak.start),
+              name: streak.length + '-DAY STREAK',
+              info: range(streak.start, streak.length) + '   /   ' + streak.length + ' ARCHES',
+              color: acid,
+            },
+          ]
+        : []),
+      ...(cal.peak >= 0
+        ? [
+            {
+              s: t.dayS(cal.peak),
+              name: fmt(cal.max) + (cal.max === 1 ? ' CONTRIBUTION' : ' CONTRIBUTIONS'),
+              info: cal.days[cal.peak].label.toUpperCase() + '   /   BUSIEST DAY',
+              color: acid,
+            },
+          ]
+        : []),
+    ]
+    const feature = events
+      .filter((e) => c.s > e.s - 69 && c.s < e.s + 125)
+      .sort((a, b) => Math.abs(c.s - a.s) - Math.abs(c.s - b.s))[0]
+    if (!feature) return
+    const delta = c.s - feature.s,
+      k = smooth(-69, -46, delta) * smooth(125, 96, delta)
+    const [x, y, w, h] = this.mapBox
+    const compact = portrait || w < 260
+    const height = compact ? 46 : 54,
+      sub = compact ? 10 : 11
+    const y0 = portrait ? y + h + 4 : y - height - 5
+    const top = y0 + (st.reduced ? 0 : (1 - k) * (portrait ? -7 : 7))
+    g.save()
+    g.globalAlpha *= k
+    rounded(g, x, top, w, height, 5, navy)
+    rounded(g, x + 8, top + 7, 3, height - 14, 1, feature.color)
+    this.text(
+      feature.name,
+      x + 20,
+      top + height * 0.34,
+      compact ? 17 : 21,
+      feature.color,
+      'left',
+      cond,
+      400,
+      w - 30,
+    )
+    this.text(feature.info, x + 20, top + height * 0.755, sub, light, 'left', mono, 500, w - 30)
+    g.restore()
+  }
+  draw(st: Status) {
+    const { ctx: g, world, W, H } = this,
+      t = world.track,
+      c = st.car
+    g.clearRect(0, 0, W, H)
+    g.save()
+    const race = st.view === 'race' || st.view === 'watch'
+    const intro = st.intro,
+      out = st.outro
+    if (st.view === 'podium') this.line(st)
+    if (!race || intro < 1.73 || out > 2.88) {
+      g.save()
+      if (out) g.globalAlpha *= smooth(2.88, 3.28, out)
+      this.grid(st)
+      if (race) {
+        const yes = out > 0 && !st.loop,
+          top = H * 0.223,
+          sm = W < 650
+        const sz = Math.min(sm ? W * 0.124 : W * 0.075, H * 0.116)
+        if (yes) this.text(time(c.finish), W / 2, top, sz, ink, 'center', cond, 400, W * 0.82)
+        else wordmark(g, W * 0.5, top, sz * 1.14, ink, red, true)
+        const km = meter(t.length).toUpperCase()
+        const year = t.cal.data.origin === 'import' ? '365 DAYS' : '365 DAYS ON GITHUB'
+        const note = yes
+          ? 'FINISH   /   ' + km
+          : st.loop
+            ? year + '   →   ' + km
+            : km + '    /    ' + t.cal.active + (t.cal.active === 1 ? ' TOWER' : ' TOWERS')
+        this.text(
+          note,
+          W * 0.5,
+          H * 0.74,
+          st.loop ? (sm ? 15 : 21) : sm ? 12 : 16,
+          ink,
+          'center',
+          mono,
+          500,
+          W * 0.93,
+        )
+      }
+      g.restore()
+    }
+    if (race) this.line(st)
+    if (race && intro >= 7.5 && out < 0.45) {
+      g.globalAlpha = smooth(0.45, 0.15, out)
+      this.timing(st)
+      const portrait = W / H <= 1.1
+      const mapBottom = this.mapBox[1] + this.mapBox[3]
+      if (st.practice?.countdown) {
+        const p = st.practice,
+          secs = p.countdown / HZ
+        const y = portrait ? Math.max(H * 0.36, mapBottom + 50) : H * 0.34
+        const w = Math.min(W - 32, 304)
+        rounded(g, W / 2 - w / 2, y - 36, w, 72, 7, navy)
+        this.text(String(Math.ceil(secs)), W / 2 - w / 2 + 31, y - 1, 46, acid, 'center', cond, 400)
+        this.text(p.label.toUpperCase(), W / 2 - w / 2 + 60, y - 13, 12, light, 'left', mono, 500, w - 72)
+        const throttle = st.gamepad ? 'RT' : st.touch || st.autogas ? 'AUTO' : 'HOLD W'
+        this.text(
+          throttle + '  /  BEAT ' + time(p.goal),
+          W / 2 - w / 2 + 60,
+          y + 11,
+          13,
+          acid,
+          'left',
+          mono,
+          500,
+          w - 72,
+        )
+        rounded(g, W / 2 - w / 2, y + 33, (w * secs) / (p.attempts === 1 ? 2 : 1), 3, 1, acid)
+      } else if (c.ticks < 85 && c.v > 1) {
+        g.globalAlpha *= smooth(85, 38, c.ticks)
+        g.shadowBlur = 15
+        g.shadowColor = '#0d2c23'
+        const size = portrait ? Math.min(65, H * 0.077) : Math.min(88, H * 0.1)
+        const y = portrait ? Math.max(H * 0.341, mapBottom + size * 0.73 + 7) : H * 0.28
+        this.text('GO', W / 2, y, size, acid, 'center', cond, 400)
+      }
+      if (!st.practice?.countdown && c.ticks > 145 && c.dist === 0 && st.view !== 'watch') {
+        const y = portrait ? Math.max(mapBottom + 6, H * 0.37) : H * 0.37
+        rounded(g, W * 0.5 - 99, y, 198, 38, 5, navy)
+        this.text(st.gamepad ? 'HOLD RT OR W' : 'HOLD  W  OR  ↑', W * 0.5, y + 19, 14, acid, 'center')
+      }
+    } else if (race && intro >= 5.2 && !out && !st.capture) {
+      g.globalAlpha = smooth(5.2, 5.7, intro)
+      const line =
+        st.view === 'watch'
+          ? 'REPLAY'
+          : st.gamepad
+            ? 'RT  THROTTLE   LT  BRAKE   A  DRIFT'
+            : st.touch
+              ? W < 480
+                ? 'AUTO GAS  /  TAP TO STEER'
+                : 'AUTO THROTTLE   /   TAP TO STEER'
+              : (st.autogas ? 'AUTO THROTTLE' : 'W  THROTTLE') +
+                '    A D  STEER    S  BRAKE    SPACE  DRIFT'
+      const short = W < 480
+      const w = Math.min(W - (st.live ? 24 : 124), line.length * (short ? 7.1 : 8.36) + 24)
+      const x = st.live ? W * 0.5 : Math.min(W * 0.5, W - w * 0.5 - 111)
+      const y = short ? Math.max(32, H * 0.032 + 21) : 31
+      rounded(g, x - w / 2, y - 18, w, 36, 5, navy)
+      this.text(line, x, y, short ? 11 : 13, light, 'center', mono, 500, w - 22)
+    }
+    if (st.capture && race && intro > 1.65 && intro < 7.5) {
+      const w = W < 800 ? 155 : 192
+      rounded(g, 24, 24, w, 31, 4, navy)
+      this.text(
+        source(t).toUpperCase() + '   /   @' + fitLabel(t.cal.data.handle, W < 800 ? 12 : 19),
+        24 + w / 2,
+        40,
+        13,
+        light,
+        'center',
+        mono,
+        500,
+        w - 12,
+      )
+    }
+    g.restore()
+  }
+}

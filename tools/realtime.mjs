@@ -1,0 +1,175 @@
+// A full wall-clock playtest. The controller reads telemetry at 20 Hz and
+// sends ordinary physical key events. The render loop and clock stay live.
+// Record only the two game canvases and the game's own compressor output.
+import { browser, base } from './browser.mjs'
+import { createWriteStream } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { strict as assert } from 'node:assert'
+import { setTimeout as delay } from 'node:timers/promises'
+import { course } from '../src/course.ts'
+import { demo } from '../src/calendar.ts'
+import { pilot } from '../src/drive.ts'
+import { pack, Replay } from '../src/replay.ts'
+const root = process.env.MOVIE || '.work/keyboard-drive'
+await mkdir('.work', { recursive: true })
+const stream = createWriteStream(root + '.webm')
+const b = await browser(),
+  errors = []
+try {
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'no-preference' })
+  p.on('pageerror', (e) => {
+    console.error(e)
+    errors.push(e.message)
+  })
+  await p.exposeFunction('writeFrameBytes', async (text) => {
+    if (!stream.write(Buffer.from(text, 'base64'))) await once(stream, 'drain')
+  })
+  await p.goto(base + '/?example=1')
+  await p.waitForFunction(() => window.gp?.view === 'ready')
+  await p.evaluate(async () => {
+    await gp.assets
+    const create = AudioContext.prototype.createDynamicsCompressor
+    AudioContext.prototype.createDynamicsCompressor = function () {
+      const comp = create.call(this)
+      const tap = this.createMediaStreamDestination()
+      comp.connect(tap)
+      window.outputAudio = tap.stream
+      return comp
+    }
+  })
+  await p.click('[data-do=sound]')
+  await p.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 1280
+    c.height = 720
+    const g = c.getContext('2d', { alpha: false })
+    const screen = document.querySelector('#screen'),
+      hud = document.querySelector('#hud')
+    const signal = c.captureStream(30)
+    signal.addTrack(window.outputAudio.getAudioTracks()[0])
+    const video = new MediaRecorder(signal, {
+      mimeType: 'video/webm;codecs=vp9,opus',
+      videoBitsPerSecond: 9800000,
+      audioBitsPerSecond: 160000,
+    })
+    let writes = Promise.resolve()
+    video.ondataavailable = (e) => {
+      writes = writes.then(async () => {
+        const text = await new Promise((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result.slice(reader.result.lastIndexOf(',') + 1))
+          reader.readAsDataURL(e.data)
+        })
+        await window.writeFrameBytes(text)
+      })
+    }
+    let active = false,
+      frames = 0,
+      last = performance.now(),
+      max = 0,
+      slow = 0
+    function capture(now) {
+      if (!active && gp.view === 'race') {
+        active = true
+        video.start(1000)
+        last = now
+      }
+      if (active) {
+        if (gp.view === 'podium') {
+          video.stop()
+          return
+        }
+        g.drawImage(screen, 0, 0)
+        g.drawImage(hud, 0, 0)
+        max = Math.max(now - last, max)
+        if (now - last > 34) slow++
+        frames++
+        last = now
+      }
+      requestAnimationFrame(capture)
+    }
+    requestAnimationFrame(capture)
+    window.shootDone = new Promise((resolve) => {
+      video.onstop = async () => {
+        await writes
+        resolve({ frames, max, slow })
+      }
+    })
+  })
+  const start = performance.now(),
+    t = course(demo())
+  const kb = p.keyboard
+  await kb.down('w')
+  await p.click('[data-do=start]')
+  await p.waitForFunction(() => gp.view === 'race')
+  let turn = 0,
+    onboard = false,
+    changes = 0
+  const key = (i) => (i > 0 ? 'd' : 'a')
+  const readings = []
+  while (performance.now() - start < 112000) {
+    const car = await p.evaluate(() => gp.car)
+    if (car.finish) break
+    const cmd = pilot(car, t)
+    const next = Math.abs(cmd.turn) > 0.431 ? Math.sign(cmd.turn) : 0
+    if (turn !== next) {
+      if (turn) await kb.up(key(turn))
+      if (!next) await kb.up('Space')
+      if (next) {
+        await kb.down(key(next))
+        if (!turn) await kb.down('Space')
+      }
+      turn = next
+      changes++
+    }
+    const cockpit = car.s > 1980 && car.s < 2890
+    if (cockpit !== onboard) {
+      await kb.press('v')
+      onboard = cockpit
+    }
+    readings.push([
+      Math.round(performance.now() - start),
+      car.ticks,
+      car.s,
+      turn,
+      car.hits,
+      car.boosts,
+      car.v,
+    ])
+    if (readings.length % 370 === 0)
+      console.log(
+        Math.round(car.s) + ' m',
+        Math.round(car.v * 3.6) + ' km/h',
+        car.hits + ' hits',
+        car.boosts + ' boosts',
+      )
+    await delay(48)
+  }
+  await kb.up('w')
+  await p.waitForFunction(() => gp.view === 'podium')
+  const { recording, cup } = await p.evaluate(async () => ({
+    recording: await window.shootDone,
+    cup: gp.cup,
+  }))
+  const result = new Replay(t, cup.b[0])
+  console.log('Written bytes:', stream.bytesWritten)
+  console.log(recording, 'changes', changes, 'real seconds', (performance.now() - start) / 1000)
+  console.log(
+    'Verified',
+    result.result.finish,
+    'vs',
+    cup.a[0].ms,
+    result.result.hits + ' hits',
+    result.result.boosts + ' boosts',
+    Math.round(result.result.peak * 3.6) + ' km/h',
+  )
+  await writeFile(root + '.gp', pack(cup))
+  await writeFile(root + '.json', JSON.stringify(readings))
+  await p.screenshot({ path: root + '.jpg' })
+  assert(stream.bytesWritten > 2e6)
+  assert.deepEqual(errors, [])
+} finally {
+  stream.end()
+  await b.close()
+}

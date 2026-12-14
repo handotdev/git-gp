@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f3e8" />
+    <meta
+      name="description"
+      content="Your last 365 days on GitHub become a 3D coastal racing city. Race your year, chase a ghost, or challenge a friend over two calendars."
+    />
+    <meta property="og:title" content="git.gp — Race your GitHub year" />
+    <meta
+      property="og:description"
+      content="A tower for every active day. A suspension bridge over that month you took off. Whose year is faster?"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The red 07 car races through the emerald towers of the Sundaze demo calendar."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="preload" href="/mare.glb" as="fetch" crossorigin />
+    <style>
+      html {
+        background: #f6f3e8;
+        color: #092922;
+      }
+      #boot {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        gap: 1rem;
+        font:
+          500 14px ui-monospace,
+          monospace;
+      }
+      #boot img {
+        margin: auto;
+      }
+    </style>
+    <title>git.gp — Race your GitHub year</title>
+  </head>
+  <body>
+    <canvas id="screen" aria-hidden="true"></canvas><canvas id="hud" aria-hidden="true"></canvas>
+    <main id="ui">
+      <div id="boot">
+        <img src="/icon.svg" width="56" height="56" alt="git.gp" /><noscript
+          >Enable JavaScript to drive. <a href="/sundaze.mp4">Watch the demo</a></noscript
+        >
+      </div>
+    </main>
+    <div id="overlay"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

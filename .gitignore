@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.work/
+*.log
+*.blend[0-9]*
+.DS_Store
+.env*
+!.env.example
+.vercel/
+__pycache__/
+*.pyc
+media/

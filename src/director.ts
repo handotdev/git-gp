@@ -1,0 +1,107 @@
+import * as T from 'three'
+import { clamp, mix, smooth, ease } from './calendar.ts'
+import { offset, type Course } from './course.ts'
+import type { Car } from './drive.ts'
+export function paperWidth(w: number, h: number) {
+  return Math.min(w * (w < 600 ? 0.923 : 0.858), h * 2.32)
+}
+type Pose = [number, number, number, number, number, number, number]
+/** Shape-preserving cubic Hermite interpolation. End tangents are zero. */
+function hermite(keys: Pose[], t: number) {
+  let i = 0
+  while (i + 2 < keys.length && keys[i + 1][0] < t) i++
+  const a = keys[i],
+    b = keys[i + 1],
+    len = b[0] - a[0],
+    u = clamp((t - a[0]) / len)
+  function coord(j: number) {
+    function slope(n: number) {
+      return (keys[n + 1][j] - keys[n][j]) / (keys[n + 1][0] - keys[n][0])
+    }
+    function tangent(n: number) {
+      if (n === 0 || n === keys.length - 1) return 0
+      const a = slope(n - 1),
+        b = slope(n)
+      return a * b > 0 ? (2 * a * b) / (a + b) : 0
+    }
+    return (
+      mix(a[j], b[j], u * u * (3 - 2 * u)) + u * (1 - u) * len * ((1 - u) * tangent(i) - u * tangent(i + 1))
+    )
+  }
+  return [new T.Vector3(coord(1), coord(2), coord(3)), new T.Vector3(coord(4), coord(5), coord(6))]
+}
+const worldUp = new T.Vector3(0, 1, 0)
+export function direct(
+  camera: T.PerspectiveCamera,
+  c: Car,
+  t: Course,
+  width: number,
+  height: number,
+  intro: number,
+  outro: number,
+  reduced: boolean,
+) {
+  const p = t.at(c.s),
+    speed = clamp(c.v / 78)
+  const asp = width / height,
+    v = clamp(1 / asp - 0.65),
+    fov = 53 + v * 12 + (reduced ? 0 : 8 * speed + 3 * smooth(0, 0.44, c.boost))
+  const back = 7.25 + 1.05 * speed + v * 1.9,
+    alt = 2.58 + 0.56 * speed + 0.46 * v
+  const q = t.at(c.s - back),
+    a = t.at(c.s + 12 + c.v * 0.13)
+  const pos = offset(q, c.u * 0.945, alt)
+  const look = offset(a, c.u * 0.78 + 1.22 * c.slip, 1.25 + v * 0.3)
+  const d0 = (53 * 88 * width) / paperWidth(width, height) / (2 * Math.tan((54 * Math.PI) / 360) * asp)
+  const roll = reduced ? 0 : -p.bank * 0.46
+  if (outro > 0 || intro < 5.8) {
+    const bx = t.at(0).x,
+      bz = t.at(0).z,
+      by = t.at(0).y
+    const ex = t.at(t.length).x,
+      ez = t.at(t.length).z,
+      ey = t.at(t.length).y
+    const overview: Pose = [1.45, 0, d0, 0, 0, 0, 0]
+    const chase: Pose = [5.8, pos.x, pos.y, pos.z, look.x, look.y, look.z]
+    const f = clamp((d0 / 3300) ** 0.46, 0.81, 1.64)
+    const opening: Pose[] = [
+      overview,
+      [2.12, -195, 2220 * f, 618 * f, -60, 0, 0],
+      [2.79, -1450, 985 * f, 932 * f, -803, 18, 0],
+      [3.35, bx - 99, 456 * f, 465 * f, -1605, 32, -6],
+      [3.82, bx - 192, 202 * f, 63, -1915, 32, -33],
+      [4.17, bx - 130, 78, bz + 2, -2074, 13, bz],
+      [4.61, bx - 59, by + 8, bz - 5.6, bx + 57, by + 2, bz - 3],
+      [4.99, bx - 26, by + 1.49, bz - 6.3, bx + 22, by + 0.85, bz],
+      [5.32, bx - 13, by + 2.04, bz - 2.75, bx + 15, by + 1.2, bz],
+      chase,
+    ]
+    const closing: Pose[] = [
+      [0, ...chase.slice(1)] as Pose,
+      [0.46, ex - 16, ey + 12, ez + 1, ex + 5, ey + 1, ez],
+      [1, ex - 48, ey + 194, ez + 27, ex - 36, ey, ez],
+      [1.58, ex - 262, 623 * f, 265 * f, ex - 421, 0, 0],
+      [2.32, 1202, 1360 * f, 596 * f, 1021, 0, 0],
+      [3.28, 0, d0, 0, 0, 0, 0],
+    ]
+    const [eye, target] = hermite(outro ? closing : opening, outro || intro)
+    camera.position.copy(eye)
+    // Blend the overhead 'north' direction into a level horizon.
+    const flat = outro ? ease(0.57, 1.25, outro) : ease(3.3, 1.75, intro)
+    camera.up.set(0, 1 - flat, -flat).normalize()
+    camera.lookAt(target)
+    const chaseAmount = outro ? ease(0.7, 0, outro) : ease(3.56, 5.8, intro)
+    camera.rotateZ(roll * chaseAmount)
+    camera.fov = mix(54, fov, chaseAmount)
+    camera.near = mix(0.115, 30, smooth(100, 1200, eye.y))
+  } else {
+    camera.position.copy(pos)
+    camera.up.copy(worldUp)
+    camera.lookAt(look.x, look.y, look.z)
+    camera.rotateZ(roll)
+    camera.fov = fov
+    camera.near = 0.115
+  }
+  camera.far = Math.max(11200, d0 * 1.7)
+  camera.updateProjectionMatrix()
+}

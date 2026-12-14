@@ -1,0 +1,9 @@
+node_modules/
+.vercel/
+.work/
+dist/
+review/
+art/
+media/
+public/
+package-lock.json

@@ -1,0 +1,221 @@
+import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
+import { year, type Year, clamp, mix } from './calendar.ts'
+import { course, GENERATOR, type Course } from './course.ts'
+import { start, tick, MAX_TICKS, HZ, type Input, type Car } from './drive.ts'
+export const MAX_REPLAY = 65536
+export const MAX_LINK = 24000
+const MAX_RAW = 405000
+export type Race = { ms: number; keys: string; demo?: true }
+export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
+export const event = (tracks: Year[]): Cup => ({ version: GENERATOR, tracks, a: [], b: [] })
+export const msAt = (c: Car) => c.finish || (1000 * c.ticks) / HZ
+export const binary = (b: Uint8Array) => {
+  let text = ''
+  for (let i = 0; i < b.length; i += 8192) text += String.fromCharCode(...b.subarray(i, i + 8192))
+  return btoa(text).replace(/=+$/, '').replaceAll('+', '-').replaceAll('/', '_')
+}
+function bytes(text: string, limit = MAX_REPLAY) {
+  if (typeof text !== 'string' || text.length > limit || !/^[A-Za-z0-9_-]+$/.test(text))
+    throw Error('Invalid data size or encoding.')
+  return Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
+}
+export function digest(str: string) {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619)
+  return (h >>> 0).toString(36)
+}
+export function id(y: Year) {
+  return 'gp.' + GENERATOR + '.' + digest(JSON.stringify([y.start, y.counts, y.levels]))
+}
+export const code = (v: Input) =>
+  Math.round(clamp(v.turn, -1, 1) * 7) +
+  7 +
+  (v.gas ? 16 : 0) +
+  (v.brake ? 32 : 0) +
+  (v.drift ? 64 : 0) +
+  (v.reset ? 128 : 0)
+export const keys = (b: number): Input => ({
+  turn: ((b & 15) - 7) / 7,
+  gas: !!(b & 16),
+  brake: !!(b & 32),
+  drift: !!(b & 64),
+  reset: !!(b & 128),
+})
+export class Recorder {
+  car = start()
+  inputs = new Uint8Array(MAX_TICKS)
+  recent: Car[] = []
+  track: Course
+  constructor(t: Course) {
+    this.track = t
+    this.recent[0] = { ...this.car }
+  }
+  trace = (tick: number) => this.recent[tick % 96]
+  step(input: Input) {
+    if (this.car.finish || this.car.ticks >= MAX_TICKS) return
+    const value = code(input)
+    this.inputs[this.car.ticks] = value
+    tick(this.car, this.track, keys(value))
+    this.recent[this.car.ticks % 96] = { ...this.car }
+  }
+  save(): Race {
+    if (!this.car.finish) throw Error('Cross the finish first.')
+    return { ms: this.car.finish, keys: binary(this.inputs.slice(0, this.car.ticks)) }
+  }
+}
+function readRace(r: Race) {
+  if (!r || !Number.isSafeInteger(r.ms) || r.ms < 42000 || r.ms > (MAX_TICKS * 1000) / HZ)
+    throw Error('Invalid race time.')
+  const inputs = bytes(r.keys, (MAX_TICKS * 4) / 3)
+  if (
+    inputs.length > MAX_TICKS ||
+    Math.abs((inputs.length * 1000) / HZ - r.ms) > 9 ||
+    inputs.some((v) => (v & 15) === 15)
+  )
+    throw Error('Bad replay length or steering.')
+  return inputs
+}
+export class Replay {
+  samples: Car[] = []
+  splits: Car[] = []
+  track: Course
+  result: Car
+  trace = (tick: number) => this.samples[tick]
+  constructor(track: Course, race: Race) {
+    this.track = track
+    const input = readRace(race)
+    const c = start()
+    this.samples.push({ ...c })
+    this.splits.push(this.samples[0])
+    for (const b of input) {
+      tick(c, track, keys(b))
+      const copy = { ...c }
+      this.samples.push(copy)
+      if (c.s > this.splits.at(-1)!.s) this.splits.push(copy)
+    }
+    if (c.finish !== race.ms || c.ticks !== input.length)
+      throw Error('The recorded inputs did not produce this finish time.')
+    this.result = c
+  }
+  at(ms: number) {
+    if (ms >= this.result.finish) return this.result
+    return this.samples[clamp(Math.floor((ms * HZ) / 1000), 0, this.samples.length - 1)]
+  }
+  // The last physics tick is generally only a fraction of a step. Sample
+  // continuous quantities at the actual timing beam for close finishes.
+  frame(ms: number) {
+    const a = this.at(ms),
+      b = this.samples[a.ticks + 1]
+    if (!b || ms <= msAt(a)) return a
+    const f = clamp((ms - msAt(a)) / (msAt(b) - msAt(a)))
+    if (f < 1e-6 || b.resets !== a.resets) return a
+    const state = { ...a }
+    for (const k of ['s', 'v', 'u', 'accel', 'turn', 'side', 'dist', 'slip'] as const)
+      state[k] = mix(a[k], b[k], f)
+    return state
+  }
+  timeAt(s: number) {
+    if (s <= 0) return 0
+    if (s >= this.track.length) return this.result.finish
+    let lo = 0,
+      hi = this.splits.length - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (this.splits[mid].s < s) lo = mid
+      else hi = mid
+    }
+    const a = this.splits[lo],
+      b = this.splits[hi]
+    return mix(msAt(a), msAt(b), (s - a.s) / (b.s - a.s))
+  }
+  gap(c: Car) {
+    return msAt(c) - this.timeAt(c.s)
+  }
+}
+export function pack(cup: Cup) {
+  const raw = JSON.stringify({
+    version: cup.version,
+    tracks: cup.tracks.map(year),
+    a: cup.a,
+    b: cup.b,
+    ...(cup.demo ? { demo: true } : {}),
+  })
+  if (raw.length > MAX_RAW) throw Error('The replay is too large.')
+  const text = binary(deflateSync(strToU8(raw), { level: 7 }))
+  if (text.length + 14 > MAX_REPLAY) throw Error('The replay is too large to share.')
+  return 'gp1.' + digest(text) + '.' + text
+}
+export function unpack(src: string): Cup {
+  if (typeof src !== 'string' || src.length > MAX_REPLAY) throw Error('Replay exceeds 64 KB.')
+  const [v, h, data, ...tail] = src.split('.')
+  if (v !== 'gp1' || tail.length || !data || h !== digest(data))
+    throw Error('Invalid replay. Copy the complete git.gp link or use the .gp file.')
+  const raw = inflateSync(bytes(data), { out: new Uint8Array(MAX_RAW + 1) })
+  if (raw.length > MAX_RAW) throw Error('Expanded replay exceeds the limit.')
+  const c = JSON.parse(strFromU8(raw))
+  if (c?.version !== GENERATOR || !Array.isArray(c.tracks) || ![1, 2].includes(c.tracks.length))
+    throw Error('Incompatible track version.')
+  const cup = event(c.tracks.map(year))
+  if (c.demo === true) cup.demo = true
+  if (
+    !Array.isArray(c.a) ||
+    !Array.isArray(c.b) ||
+    c.a.length > cup.tracks.length ||
+    c.b.length > cup.tracks.length ||
+    (c.b.length && c.a.length < cup.tracks.length)
+  )
+    throw Error('Invalid legs.')
+  for (const which of ['a', 'b'] as const) {
+    for (const [i, run] of c[which].entries()) {
+      const race: Race = { ms: run?.ms, keys: run?.keys }
+      // Carry automated provenance with the inputs when the driver moves
+      // from a two-car film to a solo challenge. Early gp1 files marked A.
+      if (run?.demo === true || (which === 'a' && cup.demo)) race.demo = true
+      new Replay(course(cup.tracks[i]), race)
+      cup[which].push(race)
+    }
+  }
+  if (cup.a[0]?.demo) cup.demo = true
+  return cup
+}
+export function totals(cup: Cup) {
+  const sum = (r: Race[]) => r.reduce((s, x) => s + x.ms, 0)
+  return { a: sum(cup.a), b: sum(cup.b), margin: sum(cup.b) - sum(cup.a) }
+}
+export function battle(cup: Cup) {
+  // Compare first passage times at equal progress. Search to sub-metre
+  // precision and keep the last decisive change of the aggregate lead.
+  let lead = 0,
+    delta = 0
+  let change: { leg: number; s: number; corner: number | undefined; day: string } | undefined
+  for (const [leg, data] of cup.tracks.entries()) {
+    if (!cup.a[leg] || !cup.b[leg]) break
+    const track = course(data),
+      a = new Replay(track, cup.a[leg]),
+      b = new Replay(track, cup.b[leg])
+    const diff = (s: number) => delta + b.timeAt(s) - a.timeAt(s)
+    let anchor = 0
+    for (let i = 1; i <= Math.ceil(track.length * 2); i++) {
+      const s = Math.min(i * 0.5, track.length),
+        d = diff(s)
+      if (Math.abs(d) < (s === track.length ? 0.5 : 1)) continue
+      if (lead && lead !== Math.sign(d)) {
+        let lo = anchor,
+          hi = s
+        for (let j = 0; j < 18; j++) {
+          const mid = (lo + hi) * 0.5
+          if (Math.sign(diff(mid)) === lead) lo = mid
+          else hi = mid
+        }
+        const turn = track.turns.find(
+          (turn) => hi >= turn.start && hi <= turn.end && Math.abs(track.at(hi).k) > 0.00135,
+        )
+        change = { leg, s: hi, corner: turn?.id, day: track.dayAt(hi).label }
+      }
+      lead = Math.sign(d)
+      anchor = s
+    }
+    delta += cup.b[leg].ms - cup.a[leg].ms
+  }
+  return change
+}
