@@ -142,34 +142,33 @@ export class Hud {
       move = st.intro > 1.47 && !st.outro && playing
     const key = small ? 10 : fs
     if (move) g.globalAlpha *= smooth(1.69, 1.48, st.intro)
-    const y1 = y - (tiny ? 34 : small ? 46 : 53)
-    const named = cal.data.origin === 'demo'
-    const who = circuitName(cal.data)
-    const label = source(t).toUpperCase()
-    const sw = named ? 0 : label.length * (key * 0.613) + 25
-    if (!named) {
-      rounded(g, x, y1 - 10, sw - 9, 20, 3, ink)
-      this.text(label, x + (sw - 9) / 2, y1 + 0.55, key, paper, 'center')
+    if (!home) {
+      const y1 = y - (tiny ? 34 : small ? 46 : 53)
+      const named = cal.data.origin === 'demo'
+      const who = circuitName(cal.data)
+      const label = source(t).toUpperCase()
+      const sw = named ? 0 : label.length * (key * 0.613) + 25
+      if (!named) {
+        rounded(g, x, y1 - 10, sw - 9, 20, 3, ink)
+        this.text(label, x + (sw - 9) / 2, y1 + 0.55, key, paper, 'center')
+      }
+      const total = fmt(cal.total) + (cal.total === 1 ? ' contribution' : ' contributions')
+      const ttl = w * (tiny ? 0.298 : small ? 0.473 : 0.4)
+      const handleRoom = Math.max(1, tiny ? w * 0.34 - sw - 2 : Math.min(w * 0.49, w - ttl - sw - 10))
+      this.text(
+        fitLabel(who, Math.floor((handleRoom / (key + 2)) * 1.69)),
+        x + sw,
+        y1 + 0.5,
+        key + 2,
+        ink,
+        'left',
+        sans,
+        720,
+        handleRoom,
+      )
+      this.text(total, x + w, y1 + 0.5, key + 2, ink, 'right', sans, 640, ttl)
+      if (tiny) this.text(cal.range, W * 0.5, y1 + 0.5, sm, dim, 'center', mono, 500, w * 0.316)
     }
-    const total =
-      home && named
-        ? meter(t.length) + '  ·  ' + t.turns.length + ' turns'
-        : fmt(cal.total) + (cal.total === 1 ? ' contribution' : ' contributions')
-    const ttl = w * (tiny ? 0.298 : small ? 0.473 : 0.4)
-    const handleRoom = Math.max(1, tiny ? w * 0.34 - sw - 2 : Math.min(w * 0.49, w - ttl - sw - 10))
-    this.text(
-      fitLabel(who, Math.floor((handleRoom / (key + 2)) * 1.69)),
-      x + sw,
-      y1 + 0.5,
-      key + 2,
-      ink,
-      'left',
-      sans,
-      720,
-      handleRoom,
-    )
-    this.text(total, x + w, y1 + 0.5, key + 2, ink, 'right', sans, 640, ttl)
-    if (tiny) this.text(cal.range, W * 0.5, y1 + 0.5, sm, dim, 'center', mono, 500, w * 0.316)
     let prev = -90
     cal.months.forEach((d, i) => {
       if (!i && n > 12 && cal.months[1].w * u < fs * 2.8) return

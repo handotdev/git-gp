@@ -133,12 +133,13 @@ body:has(#ui .home) :is(#hud, #screen) {
   transition: translate 0.2s;
 }
 .home .entry .link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #18463465;
+  text-underline-offset: 0.24em;
   font-size: clamp(14px, 1.12vw, 18px);
   font-weight: 560;
   letter-spacing: -0.014em;
-}
-.home .entry .playdemo .icon {
-  width: 1.2em;
 }
 .home footer {
   border: 0;

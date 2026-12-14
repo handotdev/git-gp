@@ -5,9 +5,7 @@ import type { Year } from './calendar.ts'
 import { time } from './drive.ts'
 
 const label = (y: Year) =>
-  y.origin === 'demo'
-    ? circuitName(y).replace(/ Circuit$/, '')
-    : y.handle + (y.origin === 'import' ? ' import' : '')
+  y.origin === 'demo' ? circuitName(y) : y.handle + (y.origin === 'import' ? ' import' : '')
 // Captions are optional. Omit @ so a copied challenge doesn't mention
 // a GitHub namesake on a different social network.
 export function caption(c: Cup, t: Course) {
@@ -35,7 +33,7 @@ export function caption(c: Cup, t: Course) {
     labelled = label(first)
   const place =
     first.origin === 'demo'
-      ? circuitName(first)
+      ? 'the demo track'
       : first.origin === 'github'
         ? labelled + '’s GitHub calendar'
         : 'the ' + labelled + ' calendar'

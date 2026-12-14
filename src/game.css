@@ -323,10 +323,6 @@ header .duo {
 .outline {
   border: 1.5px solid #a6b3a5;
 }
-.playdemo .icon {
-  color: var(--red);
-  width: 16px;
-}
 .entry .opponents {
   display: flex;
   gap: 7px;

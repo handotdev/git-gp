@@ -64,7 +64,7 @@ export function homePage(sound: boolean) {
     <div class="marque"><img src="/mare.webp" fetchpriority="high" width="1960" height="1058" draggable="false" alt="Red git.gp open-wheel racing car"><div class="inspect" role="slider" aria-label="Rotate car in degrees" aria-valuemin="0" aria-valuemax="359" aria-valuenow="54" tabindex="0"></div></div>
     <section class="entry">
       <form id="solo">${field('user')}<button class="btn race" type="submit">Race my year ${icon('arrow')}</button></form>
-      ${actions(button('example', 'Race Sundaze', 'flag', 'link playdemo'))}
+      ${actions(button('example', 'Race demo'))}
     </section>
     </div>
     <footer>${button('guide', 'How to drive', 'help')}</footer>
@@ -190,7 +190,7 @@ export function cupPage() {
       <p class="fine" id="rule">Drive both legs, then send your replays to a friend.</p>
       <button class="btn" type="submit">Build both circuits ${icon('arrow')}</button>
     </form>
-    ${actions(button('demoCup', 'Race Sundaze & Monsoon', 'play') + button('pairImport', 'Use two JSON files', 'up'))}
+    ${actions(button('demoCup', 'Race two demo tracks', 'play') + button('pairImport', 'Use two JSON files', 'up'))}
     <p class="tiny">Usernames label circuits. They don’t verify player identity.</p>`
 }
 export function guide() {
@@ -207,7 +207,7 @@ export function guide() {
     <p>Hold drift while steering into a corner. When the meter turns lime, release for a burst of speed. Stay off the rails.</p>
     <p class="fine">Touch uses auto-throttle. Tap or hold the arrows to steer. On a gamepad, use the left stick, RT to accelerate, LT to brake and A to drift.</p>
     <p class="fine">Pick a day on the finish calendar to replay it. In Race data, select a corner and choose Practice to try it again.</p>
-    ${actions(btn('close', 'Understood') + button('challenge', 'Challenge the Sundaze ghost', 'flag', 'outline'))}`
+    ${actions(btn('close', 'Understood') + button('challenge', 'Race the demo ghost', undefined, 'outline'))}`
 }
 export const pause = (
   watch: boolean,

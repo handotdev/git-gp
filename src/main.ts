@@ -59,8 +59,8 @@ function unavailable(reason: string) {
   overlay.innerHTML = modal(
     '<div class="overline">git.gp</div><h2>Off the grid</h2><p>' +
       reason +
-      '</p><video controls playsinline preload="metadata" poster="/og.jpg" src="/sundaze.mp4" aria-label="Sundaze Circuit film"></video>' +
-      actions(btn('retry', 'Try again', 'repeat') + '<a href="/sundaze.mp4">Open Sundaze film</a>'),
+      '</p><video controls playsinline preload="metadata" poster="/og.jpg" src="/sundaze.mp4" aria-label="Race film"></video>' +
+      actions(btn('retry', 'Try again', 'repeat') + '<a href="/sundaze.mp4">Open race film</a>'),
     true,
   )
   overlay.querySelector('button')!.onclick = () => location.reload()
@@ -210,7 +210,7 @@ function startGame() {
     const root = document.documentElement.style
     root.setProperty('--measure', width + 'px')
     root.setProperty('--calendar-shift', Math.round(center - H / 2) + 'px')
-    root.setProperty('--grid-label-top', center - half - (H < 520 ? 44 : W < 640 ? 56 : 63) + 'px')
+    root.setProperty('--grid-label-top', center - half - (H < 520 ? 29 : W < 640 ? 39 : 40) + 'px')
     world.high = pref.quality === 'High' || (pref.quality === 'Auto' && !touch && scale > 0.78)
     dirty = true
   }
@@ -578,7 +578,7 @@ function startGame() {
   async function photoFinish() {
     await assets
     const recorded = unpack((await (await fetch('/sundaze-race.gp')).text()).trim())
-    if (!recorded.demo || recorded.b.length !== 1) throw Error('Sundaze replay unavailable.')
+    if (!recorded.demo || recorded.b.length !== 1) throw Error('Race replay unavailable.')
     prep({ ...recorded, b: [] }, 'b', 0)
     play(false, recorded.b[0])
   }
@@ -846,13 +846,13 @@ function startGame() {
         signal: AbortSignal.timeout(15000),
       })
     } catch {
-      throw Error('Cannot reach GitHub. Import a calendar or race Sundaze.')
+      throw Error('Cannot reach GitHub. Try again or race the demo.')
     }
     let data
     try {
       data = await res.json()
     } catch {
-      throw Error('No calendar service here. Import JSON or race Sundaze.')
+      throw Error('No calendar service here. Try the demo.')
     }
     if (!res.ok) throw Error(data.error || 'Could not get this calendar.')
     return year(data)
@@ -1751,6 +1751,6 @@ try {
 } catch (error) {
   console.error('Could not start git.gp', error)
   unavailable(
-    'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch Sundaze Circuit here.',
+    'This game needs WebGL 2. Enable hardware acceleration or try a different browser. You can still watch the race here.',
   )
 }
