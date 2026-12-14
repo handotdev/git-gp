@@ -244,8 +244,13 @@ export class Hud {
       g.stroke()
       const width = Math.min(W - 10, line.length * 7.4 + 26),
         xx = clamp(ax, 5 + width / 2, W - 5 - width / 2)
-      rounded(g, xx - width / 2, ay - u * 0.52 - 39, width, 31, 4, ink)
-      this.text(line, xx, ay - u * 0.52 - 23, 12, paper, 'center', mono, 500, width - 12)
+      // Keep the track caption clear while inspecting the first few rows.
+      const compact = this.world.compact
+      const height = compact ? clamp(u * 3, 23, 31) : 31
+      let top = ay - u * 0.52 - height - (compact ? 5 : 8)
+      if (compact && top < y - 3) top = d.r < 4 ? ay + u * 0.52 + 5 : y - 3
+      rounded(g, xx - width / 2, top, width, height, 4, ink)
+      this.text(line, xx, top + (height + 1) / 2, 12, paper, 'center', mono, 500, width - 12)
     }
   }
   line(st: Status) {

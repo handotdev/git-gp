@@ -142,17 +142,15 @@ export function graphic(
     '  ·  ' +
     cal.total.toLocaleString('en-US') +
     (cal.total === 1 ? ' contribution' : ' contributions')
-  text(
-    both ? 'Combined time' : named ? name : stats,
-    size / 2,
-    photo + 68,
-    named ? 40 : 30,
-    named ? 545 : 475,
-    'center',
-    800,
-    named ? ink : '#46534d',
-  )
-  text(time(total), size / 2, photo + 185, 164, 565)
+  const gridY = 963
+  if (named && !both) {
+    text(time(total), size / 2, photo + 111, 164, 565)
+    text(name, size / 2, gridY - 42, 38, 545, 'center', 790, '#304139')
+  } else {
+    if (named) text('Combined time', size / 2, photo + 68, 40, 545)
+    else text(both ? 'Combined time' : stats, size / 2, photo + 68, 30, 475, 'center', 800, '#46534d')
+    text(time(total), size / 2, photo + 185, 164, 565)
+  }
   if (both) {
     const first = new Replay(course(cup.tracks[0]), player[0])
     ;[first, replay].forEach((r, i) => {
@@ -165,6 +163,6 @@ export function graphic(
       drawTrack(g, r, 0, 15, world.sheet)
       g.restore()
     })
-  } else drawTrack(g, replay, 963, 15, world.sheet)
+  } else drawTrack(g, replay, gridY, 15, world.sheet)
   return el
 }

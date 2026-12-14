@@ -26,18 +26,46 @@
   bottom: calc(50% + var(--air));
   letter-spacing: -0.023em;
 }
+.lap:has(.track-name) {
+  bottom: calc(50% + clamp(9px, 1.35vh, 15px));
+}
 .lap .lap-label {
+  width: fit-content;
   font: 480 clamp(17px, 1.36vw, 22px)/1.24 var(--body);
   margin-bottom: clamp(9px, 1.4vh, 16px);
 }
-.track-name {
-  color: #535f58;
-  overflow-wrap: anywhere;
+.lap-label:not(.record-badge) .icon {
+  display: none;
+}
+.lap .record-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.44em;
+  padding: 0.45em 0.9em 0.45em 0.78em;
+  border-radius: 100px;
+  color: #075333;
+  background: #d6f6df;
+  font-size: clamp(15px, 1.18vw, 19px);
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -0.014em;
+}
+.record-badge .icon {
+  width: 1.13em;
+  height: 1.13em;
+  stroke-width: 2;
+}
+.lap .track-name {
+  color: #304139;
+  font: 545 clamp(15px, 1.22vw, 19px)/1.2 var(--body);
+  letter-spacing: -0.018em;
+  margin-top: clamp(22px, 3.4vh, 40px);
 }
 .lap-status {
   white-space: nowrap;
 }
 .lap-label,
+.track-name,
 .lap-note {
   max-width: min(96%, 720px);
   margin-inline: auto;
@@ -68,40 +96,20 @@
 .lap-note:not(:empty) {
   margin-top: clamp(10px, 1.65vh, 18px);
 }
-/* A 39-character calendar and a different 39-character driver can share
-   a small screen. Keep each name together and clear of the home button. */
-.track-name.extended {
-  display: block;
-  margin-bottom: 0.18em;
-}
-.track-name.extended + .lap-divider {
-  display: none;
-}
 .lap-note {
   text-wrap: pretty;
 }
 @media (max-height: 650px) {
-  .lap .lap-label:has(.extended) {
+  .lap .track-name {
+    margin-top: 18px;
+  }
+  .lap .track-name.extended {
     font-size: 14px;
-    margin-bottom: 5px;
   }
   .lap .lap-note:not(:empty) {
     font-size: 13px;
     margin-top: 6px;
     line-height: 1.22;
-  }
-  .track-name.extended {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-@media (min-height: 540px) and (max-height: 650px) {
-  .track-name.extended {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
   }
 }
 .finish-controls {
@@ -194,7 +202,17 @@
   .lap .lap-label {
     font-size: 15px;
     margin-bottom: 6px;
-    max-width: calc(100vw - 244px);
+  }
+  .lap .record-badge {
+    font-size: 13px;
+    padding-block: 0.3em;
+  }
+  .lap:has(.track-name) {
+    bottom: calc(50% + 6px);
+  }
+  .lap .track-name {
+    font-size: 14px;
+    margin-top: clamp(7px, 2.6vh, 14px);
   }
   .lap .lap-note:not(:empty) {
     margin-top: 5px;

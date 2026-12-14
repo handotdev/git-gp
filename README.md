@@ -43,7 +43,7 @@ Tap a day on the finish calendar to watch that section. **Race data** compares m
 
 ## Race a friend
 
-The first driver on a GitHub track races alone. A first or faster lap offers **Sign in with GitHub**. Publishing adds your GitHub name, time and verified ghost to the track. Choose **Not now** to keep the run local. You can still choose **Publish record** from the results menu. [OAuth setup](docs/hosting.md#world-records) is required to publish from a self-hosted installation.
+The first driver on a GitHub track races alone. A first or faster lap earns the **New record** badge. Choose **Claim record** and sign in with GitHub to publish your username, time and verified ghost on the track. Choose **Not now** to keep the run local. You can still choose **Publish record** from the results menu. [OAuth setup](docs/hosting.md#world-records) is required to publish from a self-hosted installation.
 
 The first published record freezes the track, so tomorrow’s drivers race the same road. For an unranked run on a newer calendar, choose **Pause → Race tools → Race latest year**.
 

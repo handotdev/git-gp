@@ -4,6 +4,8 @@ import { course } from './course.ts'
 import { HANDLING, time } from './drive.ts'
 import type { Proof } from './claim.ts'
 
+export const NEW_RECORD = 'New record'
+
 // The track belongs to the calendar owner. The driver is the GitHub
 // identity returned by the server, absent on pre-sign-in records.
 type Entry = { track: Year; run: Race; driver?: string }
@@ -83,11 +85,11 @@ export class Championship {
     const best = this.best
     this.eligible = !best || run.ms < best.ms
     if (!best || this.eligible) {
-      if (this.clientId) this.result = 'New fastest lap'
+      if (this.clientId) this.result = NEW_RECORD
       else this.detail = 'Lap saved locally'
     } else if (best.ms === run.ms) {
       const tied = !won && run.keys !== best.keys
-      this.result = tied ? 'Fastest lap tied' : 'Fastest lap time'
+      this.result = won ? NEW_RECORD : tied ? 'Fastest lap tied' : 'Fastest lap time'
       const by = this.driver ? (tied ? 'Held by @' : 'Set by @') + this.driver : ''
       const faster = previous ? ((previous - run.ms) / 1000).toFixed(3) + ' s faster' : ''
       this.detail = [by, faster].filter(Boolean).join(' · ')

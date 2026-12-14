@@ -76,6 +76,20 @@ async function shot(p, what) {
   await p.evaluate(() => document.fonts.ready)
   return p.screenshot({ path: out + '/' + what + '.jpg', quality: 96, animations: 'disabled' })
 }
+async function checkCaption(p, name) {
+  const layout = await p.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect()
+    const owner = box('.track-name')
+    return {
+      name: document.querySelector('.track-name').innerText,
+      belowTime: owner.top > box('.lap h1').bottom,
+      gap: innerHeight / 2 - owner.bottom,
+      centered: Math.abs((owner.left + owner.right - innerWidth) / 2) < 1,
+    }
+  })
+  assert.equal(layout.name, '@' + name)
+  assert(layout.belowTime && layout.centered && layout.gap >= 5 && layout.gap <= 16, JSON.stringify(layout))
+}
 async function checkActions(p, imageAction = 'Share poster') {
   const choices = await p.locator('.share-choices :is(button,a):visible').allInnerTexts()
   assert.deepEqual(
@@ -105,7 +119,21 @@ async function checkSignIn() {
   await p.click('.finish .toggle')
   await p.click('[data-do=claim]')
   await p.waitForSelector('[data-do=signIn]')
+  assert.equal(await p.innerText('.record-badge'), 'New record')
+  assert.equal(await p.innerText('[data-do=signIn]'), 'Claim record')
+  await checkCaption(p, track.handle)
   await shot(p, 'sign-in')
+  await p.setViewportSize({ width: 320, height: 480 })
+  assert(
+    await p.locator('.record-badge').evaluate((badge) => {
+      const edge = badge.getBoundingClientRect()
+      const title = badge.querySelector('.lap-status').getBoundingClientRect()
+      return title.right < edge.right && title.left > edge.left && edge.top > 0
+    }),
+  )
+  await p.setViewportSize({ width: 390, height: 844 })
+  await checkCaption(p, track.handle)
+  await shot(p, 'sign-in-phone')
   await p.click('[data-do=signIn]')
   await p.waitForFunction(() => document.querySelector('#toast')?.innerText.includes('not published'))
   assert.equal(redirect.pathname, '/login/oauth/authorize')
@@ -158,6 +186,8 @@ try {
   await p.waitForSelector('.finish')
   const lap = await p.innerText('.lap')
   assert(lap.includes('@' + track.handle) && lap.includes('@' + player) && lap.includes(time(run.ms)), lap)
+  assert.equal(await p.locator('.record-badge').count(), 0)
+  await checkCaption(p, track.handle)
   await shot(p, 'verified')
   await p.click('[data-do=share]')
   await p.waitForSelector('.share-print img:visible')
@@ -276,6 +306,7 @@ try {
     await small.setViewportSize({ width, height })
     await small.waitForTimeout(160)
     await shot(small, 'long-' + width)
+    await checkCaption(small, longest)
     const data = await small.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect()
       return {

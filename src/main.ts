@@ -2,7 +2,7 @@ import { circuitName, fileStem } from './labels.ts'
 import { steeringStep } from './steering.ts'
 import { gridPhase, GO } from './grid.ts'
 import { pace } from './pace.ts'
-import { championship, Championship } from './records.ts'
+import { championship, Championship, NEW_RECORD } from './records.ts'
 import { resumeClaim, signIn } from './claim.ts'
 import { AtlasView } from './atlas.ts'
 import { raceData } from './timing.ts'
@@ -483,6 +483,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const note = ui.querySelector('.finish .lap-note')
     if (!ranked || !label || !note) return
     label.textContent = ranked.result || label.dataset.label!
+    label.closest('.lap-label')?.classList.toggle('record-badge', ranked.result === NEW_RECORD)
     const canClaim = ranked.eligible && !!ranked.clientId
     const offer = canClaim && !ranked.dismissed
     note.textContent = ranked.detail || (canClaim && !offer ? 'Saved locally' : '')

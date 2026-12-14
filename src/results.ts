@@ -5,7 +5,7 @@ import { svgMark } from './identity.ts'
 import { circuitName } from './labels.ts'
 import { navigation } from './navigation.ts'
 import { battle, totals, type Cup } from './replay.ts'
-import { button } from './shell.ts'
+import { button, icon } from './shell.ts'
 
 function outcome(diff: number) {
   if (!diff) return 'Dead heat'
@@ -16,9 +16,10 @@ function outcome(diff: number) {
 
 function lap(ms: number, label: string, note = '', track = '') {
   return `<div class="lap" role="status" aria-atomic="true">
-    <p class="lap-label">${track ? `<span class="track-name${track.length > 22 ? ' extended' : ''}" title="${track}">${track}</span><span class="lap-divider"> · </span>` : ''}<span class="lap-status" data-label="${label}">${label}</span></p>
+    <p class="lap-label">${icon('trophy')}<span class="lap-status" data-label="${label}">${label}</span></p>
     <h1>${time(ms)}</h1>
     <p class="lap-note">${note}</p>
+    ${track ? `<p class="track-name${track.length > 22 ? ' extended' : ''}" title="${track}">${track}</p>` : ''}
   </div>`
 }
 
@@ -81,8 +82,8 @@ export function results(
       ${
         ranked
           ? `<div class="finish-controls claim" hidden>
-        <p>Post your time and GitHub username to this track.</p>
-        <div>${button('signIn', 'Sign in with GitHub', undefined, 'primary')}${button('decline', 'Not now', undefined, 'secondary')}</div>
+        <p>Sign in with GitHub to claim your lap record.</p>
+        <div>${button('signIn', 'Claim record', undefined, 'primary')}${button('decline', 'Not now', undefined, 'secondary')}</div>
       </div>`
           : ''
       }
