@@ -64,6 +64,11 @@ try {
     const qr = await fetch(base)
     const html = await qr.text()
     assert.match(html, /git\.gp/)
+    for (const path of ['/Octocat', '/octocat/', '/a-2/?night=1', '/' + 'a'.repeat(39)]) {
+      const response = await fetch(base + path)
+      assert.equal(response.status, 200, 'Profile route ' + path)
+      assert.equal(await response.text(), html, 'Profile page ' + path)
+    }
     for (const file of ['icon.svg', 'favicon.ico', 'apple-touch-icon.png']) {
       assert(html.includes('href="/' + file))
       const icon = await fetch(base + '/' + file)

@@ -3,7 +3,10 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/:username([A-Za-z0-9][A-Za-z0-9-]{0,38})", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/:username([A-Za-z0-9][A-Za-z0-9-]{0,38})", "destination": "/index.html" },
+    { "source": "/:username([A-Za-z0-9][A-Za-z0-9-]{0,38})/", "destination": "/index.html" }
+  ],
   "functions": {
     "api/calendar.js": { "maxDuration": 15 },
     "api/record.js": { "maxDuration": 25 },
