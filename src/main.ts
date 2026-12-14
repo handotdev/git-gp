@@ -707,7 +707,6 @@ function startGame() {
       return
     }
     const car = driver.car
-    activeCover?.reading(hover >= 0)
     if (touch && view === 'race' && intro < 7.5) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
     }
@@ -1040,7 +1039,6 @@ function startGame() {
         else if (k === 'night') changeLight(field.checked)
         else {
           pref[k] = field.checked
-          if (k === 'motion') activeCover?.animate()
           save('gp.' + k, field.checked ? '1' : '0')
         }
       }

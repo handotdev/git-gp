@@ -33,6 +33,7 @@ try {
     const grip = p.locator('.inspect')
     assert.equal(await p.locator('.home header .word').count(), 1)
     assert.equal(await p.locator('.number').count(), 0)
+    assert.equal(await p.locator('.home .sprint, .home animateMotion, .home #wake').count(), 0)
     assert.equal(
       await p
         .locator('.home h1')
@@ -50,12 +51,15 @@ try {
     const x = box.x + box.width * 0.49,
       y = box.y + box.height * 0.48
     if (touch) await grip.tap()
-    else await p.mouse.move(x, y)
+    else {
+      await p.mouse.move(x, y)
+      assert.equal(await p.locator('.marque.loaded canvas').count(), 0)
+      await p.mouse.down()
+    }
     await p.locator('.marque.loaded canvas').waitFor()
     if (touch) await p.waitForFunction(() => document.querySelector('.inspect').ariaValueNow === '144')
     await shot('3d')
     if (!touch) {
-      await p.mouse.down()
       await p.mouse.move(x + box.width * 0.33, y + box.height * 0.48, { steps: 38 })
       await p.waitForTimeout(180)
       await p.mouse.up()
