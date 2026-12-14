@@ -18,7 +18,7 @@ Open [localhost:4267](http://127.0.0.1:4267). The first start installs locked de
 
 Enter a GitHub username or paste a profile or repository link, then choose **Race**. You can also open a track directly at `/username`. Your contribution calendar appears as the racing line starts to draw. The menu in the top right opens **Race a friend**, **How to drive** and **Settings**.
 
-Choose **Race demo** for a 5.31 km sprint with 23 turns. A 40-day streak lights up the first sector. The 37-day break becomes a 445 m bridge. Watch for the right-left combination after the crossing. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
+Choose **Race demo track** for a 5.31 km sprint with 23 turns. A 40-day streak lights up the first sector. The 37-day break becomes a 445 m bridge. Watch for the right-left combination after the crossing. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
 
 ## Drive
 

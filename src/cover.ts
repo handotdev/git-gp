@@ -21,7 +21,7 @@ function homePage() {
       </form>
       <div class="below">
         <p id="lookup-note" role="status"></p>
-        <button type="button" data-do="example">Race demo</button>
+        <button type="button" data-do="example">Race demo track</button>
         <span class="pending" role="status"></span>
       </div>
     </div>

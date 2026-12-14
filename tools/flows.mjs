@@ -192,7 +192,7 @@ try {
   }
   {
     const { p, click, state, advance, info, ready } = await session(true)
-    assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo'])
+    assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo track'])
     assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)
     assert.equal(await p.locator('[data-do=open],[data-do=import]').count(), 0)
     await click('example')

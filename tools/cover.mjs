@@ -70,7 +70,7 @@ try {
       await p.locator('.home canvas,.home img,.marque,.inspect,.home [data-do=example] svg').count(),
       0,
     )
-    assert.equal(await p.locator('.home [data-do=example]').innerText(), 'Race demo')
+    assert.equal(await p.locator('.home [data-do=example]').innerText(), 'Race demo track')
     assert.equal(await p.locator('#solo button').innerText(), 'Race')
     assert.equal(await p.locator('#user').getAttribute('placeholder'), 'GitHub username')
     assert.equal(await p.evaluate(() => window.gpuContexts), 0)
