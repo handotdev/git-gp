@@ -5,8 +5,8 @@ import { Recorder, event, pack, unpack, Replay, battle, totals } from '../src/re
 import { writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-export function drive(t, style = 0, fn) {
-  const rec = new Recorder(t)
+export function drive(t, style = 0, fn, handling) {
+  const rec = new Recorder(t, handling)
   while (!rec.car.finish && rec.car.ticks < 50000) {
     const c = rec.car,
       keys = pilot(c, t, typeof style === 'function' ? style(c) : style)
@@ -16,16 +16,21 @@ export function drive(t, style = 0, fn) {
 }
 // Same car, course, input codec and physics as the game. Driver B loses
 // 17 ticks on the lights and takes a wider approach. The two demo drivers
-// choose different corners to slide. Neither pace nor timing is scripted.
+// choose different corners to slide. Keep the film on its original v5 physics.
 export function photoFinish() {
   const y = demo(),
     t = course(y)
   const run = (line, delay, lift) =>
-    drive(t, line, (c, input) => {
-      if (c.ticks < delay) return idle()
-      if (lift.some((i) => Math.abs(c.s - t.turns[i - 1].s) < 90)) input.drift = false
-      return input
-    })
+    drive(
+      t,
+      line,
+      (c, input) => {
+        if (c.ticks < delay) return idle()
+        if (lift.some((i) => Math.abs(c.s - t.turns[i - 1].s) < 90)) input.drift = false
+        return input
+      },
+      5,
+    )
   const a = run(-2.42, 0, [5, 10, 17, 22]),
     b = run(1.81, 17, [21])
   return { ...event([y]), demo: true, a: [{ ...a, demo: true }], b: [{ ...b, demo: true }] }

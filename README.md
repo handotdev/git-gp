@@ -26,7 +26,7 @@ Choose **Race demo track** for a 5.31 km sprint with 23 turns. A 40-day streak l
 | --- | --- |
 | Accelerate, brake, steer | W S A D or arrows |
 | Reverse | Release the throttle and hold ↓ or S through a stop |
-| Drift | Hold either Shift key into a bend, release when the meter turns lime |
+| Drift | Hold either Shift key as you steer into a bend. Release on lime for a boost |
 | Restart once racing | R |
 | Pause, year map, photo mode | Esc or P, M, F |
 | Change camera, hold for rear view, switch light | V, B, N |
@@ -38,6 +38,8 @@ The mirror opens automatically in reverse. To look behind while racing, hold B, 
 When a recorded lap is available, its ghost appears by default. Toggle **Show ghost car** in the pause menu to hide it and keep the timing comparison. This browser remembers your choice.
 
 Look for 100 m and 50 m boards before the tighter turns. When the turn sign goes red, brake toward the speed shown. The car loses grip if you enter too fast. A graze scrubs speed while a hard angled impact rotates the car. Countersteer to leave the wall. Time trials set a bronze, silver and gold time for each calendar. On the demo aim for 1:30.000, 1:21.500 and 1:16.000.
+
+You can start a drift just before a bend. The white meter fills as you steer through the corner and turns lime when the boost is ready. Release Drift while it's lime, up to 0.3 seconds after the slide ends. Each continuous bend earns one boost. Keep the throttle down to carry it onto the straight. Hitting a wall cancels both the charge and an active boost.
 
 On touchscreens the car accelerates automatically. Slide one thumb between the arrows while the other moves from Brake to Drift. On a standard gamepad steer with the left stick, use RT and LT for throttle and brake, and A to drift. Sound starts muted. Settings include reduced motion, auto-throttle and graphics quality.
 

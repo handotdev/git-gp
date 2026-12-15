@@ -5,6 +5,7 @@ import { course } from '../src/course.ts'
 import { idle, pilot } from '../src/drive.ts'
 import { Recorder, Replay } from '../src/replay.ts'
 import { Practice } from '../src/practice.ts'
+import { drive } from '../tools/challenge.mjs'
 
 const t = course(demo()),
   r = new Recorder(t)
@@ -32,6 +33,18 @@ test('a practice run forks the exact car, then times the original line to the mi
   }
   assert.deepEqual(original.samples, reference)
 })
+test('practice can resume a charged drift from a pre-update lap without losing the boost', () => {
+  const brakeOnly = (c) => ({ ...pilot(c, t), drift: false })
+  const source = new Replay(t, drive(t, 0, brakeOnly, 5))
+  const full = source.samples.find((c) => c.charge > 0.56)
+  const p = new Practice(source, full.s + 211)
+  assert(p.driver.car.charge > 0.56)
+  while (p.countdown) p.advance(idle())
+  for (let i = 0; i < 200 && !p.driver.car.boost; i++) p.advance(brakeOnly(p.driver.car))
+  assert(p.driver.car.boost > 0)
+  assert.deepEqual(p.driver.car, source.samples[p.driver.car.ticks])
+})
+
 test('a stationary practice attempt expires and recovery restarts only the section', () => {
   const p = new Practice(original, 0)
   for (let i = 0; i < 5000; i++) p.advance(idle())

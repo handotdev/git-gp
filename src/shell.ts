@@ -111,7 +111,7 @@ export function guide(touch: boolean) {
   const phone = `<p>On touchscreens the car accelerates for you. Slide one thumb between the arrows to steer. Use the other for Brake and Drift. Hold the turn sign to look back.</p>`
   return `<h2>How to drive</h2>
     ${touch ? phone : keyboard}
-    <p>When a turn sign goes red, brake to the speed shown. Hold ${touch ? 'Drift' : 'Shift'} through the bend. Release when the meter turns lime for a boost.</p>
+    <p>Brake to the speed shown when a turn sign goes red. Hold ${touch ? 'Drift' : 'Shift'} as you steer into the bend. Once the meter turns lime, release as you straighten up for a boost.</p>
     <p>${touch ? 'Keep braking' : 'Release the throttle and keep braking'} through a stop to reverse. The mirror opens automatically.</p>
     <div class="instructions">
       <details><summary>${touch ? 'Keyboard' : 'Touch'} and gamepad</summary>

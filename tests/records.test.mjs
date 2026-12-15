@@ -118,6 +118,25 @@ test('rollout honors a same-day legacy winner on the original road, then retires
   assert.equal((await challenge('b', undefined, store)).record, null)
 })
 
+test('the v5 daily ghost keeps its original boosts until a quicker v6 lap replaces it', async (t) => {
+  const { store } = await disk(t)
+  // This driver earned boosts from the brake alone, which no longer charges Drift.
+  const run = drive(track, 0, (_, input) => ({ ...input, drift: false }), 5)
+  const entry = { track: track.cal.data, run, driver: 'First' }
+  assert(store.write('gp-3-h4-2026-12-14-a.json', entry))
+  const { record } = await challenge('a', undefined, store)
+  assert.deepEqual(record, entry)
+  const old = new Replay(track, record.run)
+  assert.equal(old.result.boosts, 10)
+  assert.equal(old.result.finish, 78871)
+  assert.throws(() => new Replay(track, { ...run, handling: 6 }), /finish time/)
+  const next = await challenge('a', submit(fast), store, () => assert.fail('changed road'), 'Next')
+  assert.equal(next.won, true)
+  assert.equal(next.previous, run.ms)
+  assert.equal(next.record.run.handling, HANDLING)
+  assert.deepEqual(next.record.track, entry.track)
+})
+
 test('different simultaneous challengers cannot overwrite the quicker verified run', async (t) => {
   const { store } = await disk(t)
   let clashes = 0

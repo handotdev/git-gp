@@ -1,6 +1,6 @@
 import { clamp, mix, rnd, smooth } from './calendar.ts'
 import { GO, LIGHT_ONE, LIGHT_STEP } from './grid.ts'
-import type { Car } from './drive.ts'
+import { BOOST_CHARGE, type Car } from './drive.ts'
 import type { Course } from './course.ts'
 export const boundaries = [0, 65, 106, 148, 186, 224, 260, 287, 318]
 export function gear(v: number) {
@@ -65,7 +65,7 @@ export class Synth {
   song: GainNode
   impact: AudioBuffer
   echo: DelayNode
-  last = { intro: -1, g: 1, boost: 0, hits: 0, s: 0, ticks: 0, on: false, beat: -1, finish: 0 }
+  last = { intro: -1, g: 1, charge: 0, boost: 0, hits: 0, s: 0, ticks: 0, on: false, beat: -1, finish: 0 }
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx
     const comp = ctx.createDynamicsCompressor()
@@ -203,6 +203,7 @@ export class Synth {
       last.intro = intro - 0.031
       last.g = g
       last.hits = c.hits
+      last.charge = c.charge
       last.boost = c.boost
       last.beat = -1
       last.finish = c.finish
@@ -234,6 +235,9 @@ export class Synth {
       this.hit(t, 680, 0.465 * impact, 0.538, 'noise', 189, Math.sign(c.u) * 0.61)
       this.hit(t, 103, 0.39 * impact, 0.269, 'sine', 41)
     }
+    // One quiet cue lets a driver keep looking at the exit as the meter turns lime.
+    if (c.chargeUntil && last.charge < BOOST_CHARGE && c.charge >= BOOST_CHARGE)
+      this.hit(t, 1319, 0.105, 0.18, 'sine', 1321)
     if (c.boost > last.boost + 0.45) {
       this.hit(t, 1440, 0.385, 0.55, 'noise', 7580)
       this.hit(t, 80, 0.19, 0.28, 'sine', 188)
@@ -279,6 +283,7 @@ export class Synth {
     Object.assign(last, {
       intro,
       g,
+      charge: c.charge,
       boost: c.boost,
       hits: c.hits,
       s: c.s,

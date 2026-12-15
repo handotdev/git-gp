@@ -1,21 +1,23 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { year, type Year, clamp, mix } from './calendar.ts'
 import { course, GENERATOR, DAILY_GENERATOR, generation, type Course } from './course.ts'
-import { start, tick, MAX_TICKS, HZ, HANDLING, type Input, type Car } from './drive.ts'
+import { start, tick, MAX_TICKS, HZ, HANDLING, type Handling, type Input, type Car } from './drive.ts'
 export const MAX_REPLAY = 65536
 export const MAX_LINK = 24000
 const MAX_RAW = 405000
+type RecordedHandling = Exclude<Handling, 1 | 2>
 export type Race = {
   ms: number
   keys: string
-  handling?: 3 | 4 | typeof HANDLING
+  handling?: RecordedHandling
   demo?: true
   reverse?: true
 }
-// The braking fix keeps the same courses and leaderboard. Existing
+// Handling updates keep the same courses and leaderboard. Existing
 // winners are played with the handling model that recorded their lap.
 export const RECORD_SERIES = 4
-export const rankedHandling = (version: unknown) => version === RECORD_SERIES || version === HANDLING
+export const rankedHandling = (version: unknown) =>
+  version === RECORD_SERIES || version === 5 || version === HANDLING
 export type Cup = { version: number; tracks: Year[]; a: Race[]; b: Race[]; demo?: boolean }
 export const event = (tracks: Year[]): Cup => ({
   version: tracks.length ? generation(tracks[0]) : GENERATOR,
@@ -62,8 +64,10 @@ export class Recorder {
   inputs = new Uint8Array(MAX_TICKS)
   recent: Car[] = []
   track: Course
-  constructor(t: Course) {
+  private readonly handling: RecordedHandling
+  constructor(t: Course, handling: RecordedHandling = HANDLING) {
     this.track = t
+    this.handling = handling
     this.recent[0] = { ...this.car }
   }
   trace = (tick: number) => this.recent[tick % 96]
@@ -71,7 +75,7 @@ export class Recorder {
     if (this.car.finish || this.car.ticks >= MAX_TICKS) return
     const value = code(input)
     this.inputs[this.car.ticks] = value
-    tick(this.car, this.track, keys(value))
+    tick(this.car, this.track, keys(value), this.handling)
     if (this.car.v < 0) this.usedReverse = true
     this.recent[this.car.ticks % 96] = { ...this.car }
   }
@@ -80,7 +84,7 @@ export class Recorder {
     const run: Race = {
       ms: this.car.finish,
       keys: binary(this.inputs.slice(0, this.car.ticks)),
-      handling: HANDLING,
+      handling: this.handling,
     }
     if (this.usedReverse) run.reverse = true
     return run
@@ -101,6 +105,7 @@ function readRace(r: Race) {
   return inputs
 }
 export class Replay {
+  readonly handling?: RecordedHandling
   samples: Car[] = []
   splits: Car[] = []
   private passes: { lo: number; hi: number }[] = []
@@ -110,6 +115,7 @@ export class Replay {
   constructor(track: Course, race: Race) {
     this.track = track
     const input = readRace(race)
+    this.handling = race.handling
     // Initial tapes had no version field. The first reverse-capable
     // release marked only runs which actually used that gear.
     const handling = race.handling ?? (race.reverse ? 2 : 1)

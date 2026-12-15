@@ -9,8 +9,14 @@ export const REVERSE_SPEED = 11.5
 // The pedal and grip revision is independent of course generation.
 // 1 is forward only. 2 adds reverse. 3 adds static grip. 4 resolves rail
 // impulses. 5 keeps the driver's line under braking and in reverse.
-export const HANDLING = 5
-export type Handling = 1 | 2 | 3 | 4 | typeof HANDLING
+// 6 gives a corner drift an entry window and a deliberate release.
+export const HANDLING = 6
+export type Handling = 1 | 2 | 3 | 4 | 5 | typeof HANDLING
+export const BOOST_CHARGE = 0.56
+export const BOOST_DURATION = 1.61
+const DRIFT_ENTRY = 0.18
+const DRIFT_EXIT_TICKS = Math.round(0.3 * HZ)
+const DRIFT_CURVATURE = 0.0015
 const REVERSE_HOLD = Math.round(0.22 * HZ)
 export type Input = { turn: number; gas: boolean; brake: boolean; drift: boolean; reset: boolean }
 export const idle = (): Input => ({ turn: 0, gas: false, brake: false, drift: false, reset: false })
@@ -36,6 +42,9 @@ export function start() {
     turn: 0,
     slip: 0,
     charge: 0,
+    chargeDirection: 0,
+    chargeUntil: 0,
+    boostedTurn: 0,
     chargedAt: -200,
     boost: 0,
     clean: 0,
@@ -129,6 +138,48 @@ function rails(c: Car, previous: number, dt: number) {
   // An impulse changes velocity immediately, never the heading itself.
   c.yawOffset = yaw - (rollingYaw(c) + c.slowYaw)
 }
+
+function clearCharge(c: Car) {
+  c.charge = c.chargeDirection = c.chargeUntil = 0
+}
+
+function cornerBoost(c: Car, t: Course, curvature: number, held: boolean, sliding: boolean) {
+  // Repeated releases in one continuous sweeper shouldn't beat a clean exit.
+  // A straight or a change of direction opens the next corner.
+  if (c.boostedTurn && curvature * c.boostedTurn < 0.0005) c.boostedTurn = 0
+  if (c.boostedTurn) return
+  // Test after rail resolution so even a strike on the release tick cancels it.
+  if (c.clean <= 0.61 || c.v <= 31 || c.s - c.chargedAt <= 65) {
+    clearCharge(c)
+    return
+  }
+  if (c.charge && c.ticks > c.chargeUntil) clearCharge(c)
+  if (!held) {
+    if (c.charge >= BOOST_CHARGE) {
+      c.boost = BOOST_DURATION
+      c.boosts++
+      c.chargedAt = c.s
+      c.boostedTurn = c.chargeDirection
+    }
+    clearCharge(c)
+    return
+  }
+
+  // Unwinding the wheel or briefly countersteering preserves the meter.
+  // Only releasing Drift spends it, even if the brake is still down.
+  if (!sliding) return
+  const inTurn = curvature * c.turn > DRIFT_CURVATURE
+  if (!inTurn && t.at(c.s + c.v * DRIFT_ENTRY).k * c.turn <= DRIFT_CURVATURE) return
+  const direction = Math.sign(c.turn)
+  if (direction !== c.chargeDirection) clearCharge(c)
+  // Preview credit alone can never arm a boost or prolong a full meter.
+  const limit = inTurn ? BOOST_CHARGE : BOOST_CHARGE * 0.4
+  if (!inTurn && c.charge >= limit) return
+  c.charge = Math.min(limit, c.charge + DT * Math.abs(c.turn) * 1.5)
+  c.chargeDirection = direction
+  c.chargeUntil = c.ticks + DRIFT_EXIT_TICKS
+}
+
 export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING) {
   if (c.finish || c.ticks >= MAX_TICKS) return
   if (input.reset) {
@@ -272,15 +323,20 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     c.clean = 0
     c.v = Math.sign(c.v) * Math.max(0, Math.abs(c.v) - 14 * dt)
   }
-  if (sliding && p.k * c.turn > 0.0015 && c.clean > 0.61 && c.s - c.chargedAt > 65)
-    c.charge += dt * Math.abs(c.turn) * 1.5
-  if (!sliding && c.charge > 0) {
-    if (c.charge > 0.56 && c.clean > 1 && Math.abs(c.u) < LIMIT - 0.75) {
-      c.boost = 1.61
-      c.boosts++
-      c.chargedAt = c.s
+  if (handling >= 6) {
+    cornerBoost(c, t, p.k, input.drift, sliding)
+  } else {
+    // Preserve the automatic release and brake-only charging on old tapes.
+    if (sliding && p.k * c.turn > 0.0015 && c.clean > 0.61 && c.s - c.chargedAt > 65)
+      c.charge += dt * Math.abs(c.turn) * 1.5
+    if (!sliding && c.charge > 0) {
+      if (c.charge > 0.56 && c.clean > 1 && Math.abs(c.u) < LIMIT - 0.75) {
+        c.boost = 1.61
+        c.boosts++
+        c.chargedAt = c.s
+      }
+      c.charge = 0
     }
-    c.charge = 0
   }
   // Convert tyre path length to centreline station, taking the inside line
   // seriously. Past a rail only the lost speed and elapsed time carry on.

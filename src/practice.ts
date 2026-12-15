@@ -32,7 +32,7 @@ export class Practice {
     const first = t.dayAt(this.entry).label,
       last = t.dayAt(this.exit).label
     this.label = (bend ? 'T' + String(bend.id).padStart(2, '0') + ' · ' : '') + first + ' – ' + last
-    this.driver = new Recorder(t)
+    this.driver = new Recorder(t, source.handling)
     this.reset()
   }
   reset() {

@@ -5,7 +5,18 @@ import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
 import { palette, clamp, smooth, ease, mix, weekDays } from './calendar.ts'
 import { offset, U, type Course } from './course.ts'
-import { time, gap, HZ, brakeMargin, GRID_BACK, REVERSE_SPEED, inReverse, type Car } from './drive.ts'
+import {
+  time,
+  gap,
+  HZ,
+  brakeMargin,
+  GRID_BACK,
+  REVERSE_SPEED,
+  inReverse,
+  BOOST_CHARGE,
+  BOOST_DURATION,
+  type Car,
+} from './drive.ts'
 import type { MirrorBox } from './mirror.ts'
 import type { Practice } from './practice.ts'
 import { msAt, type Replay } from './replay.ts'
@@ -620,7 +631,10 @@ export class Hud {
     g.translate(x2, y2)
     g.scale(scale, scale)
     if (center) g.translate(85, 0)
-    const accent = c.hit > 0 ? '#ff6543' : reversing || c.boost > 0 || c.charge > 0.56 ? acid : light
+    const ready = c.charge >= BOOST_CHARGE
+    const charging = c.charge > 0 && !ready
+    const lime = ready || (c.boost > 0 && !charging)
+    const accent = c.hit > 0 ? '#ff6543' : reversing || lime ? acid : light
     g.save()
     g.transform(1, 0, -0.115, 1, 0, 0)
     this.text(String(kmh).padStart(3, '0'), -54, -48, 71, light, 'right', cond, 400)
@@ -631,33 +645,37 @@ export class Hud {
     const fill = reversing
       ? clamp(-c.v / REVERSE_SPEED)
       : c.charge
-        ? clamp(c.charge / 0.56)
+        ? clamp(c.charge / BOOST_CHARGE)
         : c.boost
-          ? clamp(c.boost / 1.61)
+          ? clamp(c.boost / BOOST_DURATION)
           : clamp(c.v / 81)
+    const bars = charging ? Math.min(19, fill * 20) : fill * 20
     for (let i = 0; i < 20; i++) {
-      g.fillStyle = i < fill * 20 ? (c.charge || c.boost ? acid : i < 16 ? light : red) : '#f4ffe740'
+      g.fillStyle = i < bars ? (lime ? acid : charging || i < 16 ? light : red) : '#f4ffe740'
       g.fillRect(-174 + 8.71 * i, -9, 6.5, 5.5)
     }
     const room = Math.ceil(c.s - GRID_BACK)
-    const hint = c.hit
-      ? 'RAIL CONTACT'
-      : room <= 0
-        ? 'END OF GRID'
-        : reversing
-          ? room <= 15
-            ? 'GRID END  ' + room + ' M'
-            : 'REVERSE'
-          : c.charge > 0.56
-            ? 'RELEASE FOR BOOST'
-            : c.charge
-              ? 'DRIFT'
-              : c.boost
-                ? 'EXIT BOOST'
-                : ''
+    const compactDrift = touch && scale < 0.75 && (charging || lime)
+    let hint = ''
+    if (c.hit) hint = 'RAIL CONTACT'
+    else if (room <= 0) hint = 'END OF GRID'
+    else if (reversing) hint = room <= 15 ? 'GRID END  ' + room + ' M' : 'REVERSE'
+    else if (ready) hint = compactDrift ? 'RELEASE' : 'RELEASE FOR BOOST'
+    else if (charging) hint = 'DRIFT'
+    else if (c.boost) hint = compactDrift ? 'BOOST' : 'EXIT BOOST'
     if (hint) {
-      rounded(g, -174, -123, 172, 27, 4, c.hit ? red : acid)
-      this.text(hint, -88, -109, 13, c.hit ? light : ink, 'center', mono, 650)
+      const height = compactDrift ? 37 : 27
+      rounded(g, -174, -96 - height, 172, height, 4, c.hit ? red : charging ? light : acid)
+      this.text(
+        hint,
+        -88,
+        -96 - height / 2,
+        compactDrift ? 23 : 13,
+        c.hit ? light : ink,
+        'center',
+        mono,
+        650,
+      )
     }
     g.restore()
     // A very early streak or peak can sit right under the launch cue.
