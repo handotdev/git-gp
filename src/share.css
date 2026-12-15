@@ -81,6 +81,10 @@ body .veil[data-dialog='share'] article {
   border: 1px solid #d7dcd7;
   font-weight: 565;
 }
+.share-choices [data-share='link'] span {
+  /* Reserve the longer confirmation's width so the icon stays put. */
+  min-width: 5.3em;
+}
 .share-actions [data-share='x'] {
   color: #fff;
   background: #101b17;

@@ -13,7 +13,7 @@ export function shareSheet(link: boolean) {
       <h2>Share</h2>
       <div class="share-choices">
         <a data-share="x" target="_blank" rel="noopener noreferrer">${xLogo} Post on X</a>
-        ${link ? `<button data-share="link">${icon('link')} Share link</button>` : `<button data-do="file">${icon('down')} Save replay</button>`}
+        ${link ? `<button data-share="link">${icon('link')}<span aria-live="polite">Share link</span></button>` : `<button data-do="file">${icon('down')} Save replay</button>`}
         <hr>
         <button data-share="native" disabled>${icon('up')} Share poster</button>
         <button data-share="image" hidden>${icon('copy')} Copy image</button>
@@ -50,17 +50,27 @@ export async function mountShare(root: HTMLElement, options: Options) {
   intent.searchParams.set('text', message)
   input.value = options.link
   let file: File | undefined
+  let copyTimer: number | undefined
   async function copyLink() {
+    const label = find('[data-share=link] span')
     try {
       await navigator.clipboard.writeText(options.link)
-      capture('share_action', { method: 'link_copied' })
-      state.textContent = 'Link copied'
     } catch {
+      if (!root.isConnected) return
+      label.textContent = 'Share link'
       input.hidden = false
       input.focus()
       input.select()
       state.textContent = 'Select Copy to share this link.'
+      return
     }
+    capture('share_action', { method: 'link_copied' })
+    if (!root.isConnected) return
+    clearTimeout(copyTimer)
+    label.textContent = 'Link copied'
+    copyTimer = window.setTimeout(() => {
+      label.textContent = 'Share link'
+    }, 2000)
   }
   async function run(action: string) {
     state.textContent = ''

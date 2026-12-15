@@ -204,12 +204,22 @@ try {
   const message = `🏁 ${time(run.ms)} on orbit-22’s GitHub track\n\nCan you beat it?\n${base}/orbit-22`
   assert.equal(shared.text, message)
   await checkActions(p)
+  const linkButton = p.locator('[data-share=link]')
+  const shareLayout = () =>
+    p
+      .locator('[data-dialog=share] article, .share-print, [data-share=link], [data-share=link] .icon')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+  const beforeCopy = await shareLayout()
   await click('link')
   assert.equal(await p.evaluate(() => window.lastLink), base + '/orbit-22')
+  assert.equal(await linkButton.innerText(), 'Link copied')
+  assert.equal(await p.innerText('.share-status'), '')
+  assert.deepEqual(await shareLayout(), beforeCopy)
   await p.evaluate(() => (window.denyLink = true))
   await click('link')
   const fallback = p.locator('.share-actions input:visible')
   assert.equal(await fallback.inputValue(), base + '/orbit-22')
+  assert.equal(await linkButton.innerText(), 'Share link')
   assert(await fallback.evaluate((e) => e.selectionStart === 0 && e.selectionEnd === e.value.length))
   assert.equal(await p.locator('.share-actions button:visible').filter({ hasText: /link/i }).count(), 1)
   // Intercept the new tab's first navigation so the test cannot contact X.
