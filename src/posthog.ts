@@ -44,7 +44,9 @@ const allowed = new Set([
 export function connect(token: string, host: string, path: string) {
   const referrer = /^https?:\/\//.test(document.referrer) ? new URL(document.referrer) : undefined
   posthog.init(token, {
-    api_host: host,
+    ...(import.meta.env.VERCEL
+      ? { api_host: '/_gp-pitwall', ui_host: 'https://us.posthog.com' }
+      : { api_host: host }),
     defaults: '2026-08-30',
     opt_out_useragent_filter: import.meta.env.MODE === 'test',
     __extensionClasses: { webVitalsAutocapture: AnalyticsExtensions.webVitalsAutocapture },

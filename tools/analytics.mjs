@@ -19,8 +19,10 @@ const clientId = 'oauth-fixture-client'
 const secrets = [track.handle, 'private-code', 'private-query', 'private-input', 'private-winner', clientId]
 const server = createServer(async (req, res) => {
   if (req.url === '/done') return res.end('done')
-  if (!req.url.startsWith('/collect/')) return vite.middlewares(req, res)
+  if (!req.url.startsWith('/_gp-pitwall/')) return vite.middlewares(req, res)
   try {
+    assert.equal(req.method, 'POST')
+    assert.equal(new URL(req.url, base).pathname, '/_gp-pitwall/e/')
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const raw = Buffer.concat(chunks)
@@ -35,12 +37,14 @@ const server = createServer(async (req, res) => {
 }).listen(0, '127.0.0.1')
 await once(server, 'listening')
 const base = 'http://127.0.0.1:' + server.address().port
+// Exercise the Vercel branch with the existing direct host still configured.
+process.env.VERCEL = '1'
 const vite = await viteServer({
   mode: 'test',
   server: { middlewareMode: true, hmr: { server } },
   define: {
     'import.meta.env.VITE_POSTHOG_TOKEN': JSON.stringify(token),
-    'import.meta.env.VITE_POSTHOG_HOST': JSON.stringify(base + '/collect'),
+    'import.meta.env.VITE_POSTHOG_HOST': JSON.stringify('https://us.i.posthog.com'),
   },
 })
 const b = await browser()
