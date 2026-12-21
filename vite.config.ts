@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 // Cache the rendering engine independently of game and livery updates.
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
 export default defineConfig({
+  // Only Vercel serves the external rewrites in vercel.json.
+  define: { 'import.meta.env.VERCEL': process.env.VERCEL === '1' },
   plugins: [
     {
       name: 'git-gp-share-image',

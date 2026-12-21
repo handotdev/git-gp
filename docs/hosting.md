@@ -37,7 +37,11 @@ After a production release, run `GP_URL=https://git-gp.vercel.app node tools/res
 
 ## PostHog analytics
 
-Set `VITE_POSTHOG_TOKEN` to the public PostHog project token and `VITE_POSTHOG_HOST` to the project's ingestion host before building. For US Cloud use `https://us.i.posthog.com`. Never use a personal API key. Leave the token unset in development and previews to keep them out of production reports. See [.env.example](../.env.example).
+Set `VITE_POSTHOG_TOKEN` to the public PostHog project token and `VITE_POSTHOG_HOST` to `https://us.i.posthog.com` before building. Both values are required for analytics. Never use a personal API key. Leave the token unset in development and previews to keep them out of production reports. See [.env.example](../.env.example).
+
+On Vercel, keep [system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables) enabled. With `VERCEL=1`, the SDK sends requests to `/_gp-pitwall` on the game origin and links to `https://us.posthog.com`. The [rewrites](../vercel.json) send `/static/` and `/array/` under this prefix to the US asset host before forwarding other requests to US ingestion. Standalone Node and Vite runs use the configured host directly.
+
+The [Vercel proxy](https://posthog.com/docs/advanced/proxy/vercel) adds Edge Requests and Fast Data Transfer usage. External rewrites can forward cookies and authorization headers. The SDK uses local storage. Review the proxy before adding site-wide authentication cookies.
 
 The browser loads the SDK separately and skips it when Do Not Track or Global Privacy Control is active. Events use anonymous browser and session IDs. The game labels profile links as `/:username` and sends only the referring origin. It excludes raw paths, queries, fragments, player names, calendars, recordings and OAuth data. Session replay, automatic interaction recording and person profiles are disabled.
 
@@ -51,6 +55,8 @@ The browser loads the SDK separately and skips it when Do Not Track or Global Pr
 | `record_claim_started`, `record_claimed` | Leaving for GitHub and receiving a confirmed win from the record API. |
 
 Run `node tools/analytics.mjs` with Chrome installed to exercise the browser SDK against a disposable local collector. It supplies its own test token and simulates a GitHub callback.
+
+After a release, check that `/_gp-pitwall/static/array.js` serves JavaScript and `/_gp-pitwall/array/<project-token>/config` serves JSON. In an analytics-enabled session, check for successful same-origin POSTs to `/_gp-pitwall/e/` and confirm events arrive in PostHog. The game bundles its SDK and disables flag polling, so asset and `/flags/` requests may be absent during normal play.
 
 ## Import
 
