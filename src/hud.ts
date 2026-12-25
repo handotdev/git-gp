@@ -58,7 +58,7 @@ export type Status = {
   ghostName?: string
   recordTime?: number
   live?: boolean
-  friend?: { seat: 0 | 1; lead: number; warning: string; waiting: boolean }
+  friend?: { seat: 0 | 1; lead: number; hidden: boolean; warning: string; waiting: boolean }
   badge?: string
   history?: Replay
   reduced: boolean
@@ -888,7 +888,10 @@ export class Hud {
       }
       g.restore()
     }
-    if (race) this.line(st)
+    // Hide racing telemetry only. Keep grid ID, connection and finish
+    // notices, and leave the touch pedals and rear camera operational.
+    const hidden = st.friend?.hidden && intro >= GO
+    if (race && !hidden) this.line(st)
     // Reuse the same letterforms and match the first frame to the
     // measured SVG. This runs inside the normal calendar reveal.
     if (cover) {
@@ -904,7 +907,8 @@ export class Hud {
         true,
       )
     }
-    if (race && intro >= GO && out < 0.45) {
+    if (hidden) this.turnBox = undefined
+    else if (race && intro >= GO && out < 0.45) {
       g.globalAlpha = smooth(0.45, 0.15, out)
       this.timing(st)
       const portrait = W / H <= 1.1
@@ -991,7 +995,7 @@ export class Hud {
         g.globalAlpha = 1
         const text = warning || 'Finished. Waiting for your friend…'
         const width = Math.min(W - 24, text.length * 8 + 32)
-        const underMap = intro >= GO && W / H <= 1.1 ? this.mapBox[1] + this.mapBox[3] + 22 : 0
+        const underMap = !hidden && intro >= GO && W / H <= 1.1 ? this.mapBox[1] + this.mapBox[3] + 22 : 0
         const y = Math.max(90, H * 0.25, underMap)
         rounded(g, (W - width) / 2, y, width, 32, 6, navy)
         this.text(text, W / 2, y + 16, 13, warning ? acid : light, 'center', sans, 600, width - 12)

@@ -26,7 +26,7 @@ Choose **Race demo track** for a 5.31 km sprint with 23 turns. A 40-day streak l
 2. Use **Copy link** and send it privately. Your friend opens it and taps **Join race**. You drive red 07. They drive blue 24.
 3. When both drivers are ready, choose **Start race**. You can hold the throttle through all five lights. Touch drivers accelerate automatically.
 
-You share one road. Brake late and you can push the car ahead wide. Press the speaker in the lobby to hear contact. The race menu leaves the clock running. Reload the same tab to recover a lost connection within 15 seconds. After the finish, choose **Rematch** on both screens to swap lanes and race again on the same track.
+You share one road. Brake late and you can push the car ahead wide. Press the speaker in the lobby to hear contact. Press **H** or choose **Hide HUD** in the race menu for a clear view. The race menu leaves the clock running. Reload the same tab to recover a lost connection within 15 seconds. After the finish, choose **Rematch** on both screens to swap lanes and race again on the same track.
 
 This mode is unranked. There are no ghosts, solo bests, saved replays or record claims in a private race. Opening a profile directly still starts **Single player**. For the separate two-track challenge use **Home & Away**.
 

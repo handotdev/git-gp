@@ -76,6 +76,7 @@ export class Friend {
   private endpoint = ''
   running = false
   menuOpen = false
+  hideHud = false
   disconnected = false
   private abort = new AbortController()
 
@@ -406,7 +407,7 @@ export class Friend {
       `<div class="pit-heading"><h2 id="pit-title">Race menu</h2><p>The race is still running.</p></div>
       ${pitButton('resume', 'Resume')}
       <div class="pit-tools">${pitButton('camera', 'Camera', true)}${pitButton('sound', this.hooks.sound() ? 'Mute' : 'Sound on', true)}</div>
-      ${pitButton('recover', 'Recover car', true)}
+      <div class="pit-tools">${pitButton('hud', this.hideHud ? 'Show HUD' : 'Hide HUD', true)}${pitButton('recover', 'Recover car', true)}</div>
       ${pitButton('exit', 'Leave race', true)}`,
       'resume',
       false,
@@ -446,6 +447,7 @@ export class Friend {
         this.panel.button('sound')!.textContent = this.hooks.sound() ? 'Mute' : 'Sound on'
         return
       }
+      if (a === 'hud') this.hideHud = !this.hideHud
       if (a === 'camera') this.hooks.camera()
       if (a === 'recover') this.hooks.recover()
       this.menuOpen = false

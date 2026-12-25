@@ -964,6 +964,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       status.friend = {
         seat: match.seat,
         lead: match.lead,
+        hidden: friend.hideHud,
         warning: friend.warning,
         waiting: !!match.own.finish,
       }
@@ -1849,6 +1850,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (e.repeat) return
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault()
     if (e.code === 'KeyP') pauseRace()
+    else if (e.code === 'KeyH' && friend?.running) friend.hideHud = !friend.hideHud
     else if (e.code === 'KeyV' && !review) {
       onboard = !onboard
       dirty = true

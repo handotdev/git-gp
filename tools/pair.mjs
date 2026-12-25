@@ -307,6 +307,8 @@ async function run() {
     const round = 'r' + i
     await many(peers, (p) => p.waitForSelector('.race-tools:not(.go)'))
     const routes = line && opening[line]
+    const toggle = () => many(peers, (p) => p.keyboard.press('h'))
+    if (routes && options.has('road') && !i) await toggle()
     const held = peers.map((_, j) => (routes ? routes[(i + j) % 2][0][1] : 'w'))
     await many(peers, (p, j) => (held[j] ? key(p, 'w') : undefined))
     const control = async (j, next) => {
@@ -364,6 +366,7 @@ async function run() {
       })
       const finish = options.has('short') ? 13200 : 155000
       for (let target = 4700; target < finish && !sessions.every((s) => s.outcomes[i]); target += 100) {
+        if (target === 45100 && options.has('road') && !i) await at(target - 35, toggle)
         await at(target, () =>
           many(peers, (_, j) =>
             control(j, onTrack(frame[j], j, (i + j) % 2 ? 1 : -1, now() - go, options)),
