@@ -11,3 +11,5 @@ tests/
 .env*
 *.log
 .DS_Store
+server/compiled-arena.mjs
+server/compiled-records.mjs

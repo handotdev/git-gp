@@ -4,7 +4,12 @@ import { defineConfig } from 'vite'
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
 export default defineConfig({
   // Only Vercel serves the external rewrites in vercel.json.
-  define: { 'import.meta.env.VERCEL': process.env.VERCEL === '1' },
+  define: {
+    ...(process.env.VERCEL_ENV === 'preview' && { 'import.meta.env.VITE_POSTHOG_TOKEN': "''" }),
+    'import.meta.env.VERCEL': process.env.VERCEL === '1',
+    'import.meta.env.GP_PREVIEW_RACES':
+      process.env.VERCEL_ENV === 'preview' && process.env.GP_PREVIEW_RACES === '1',
+  },
   plugins: [
     {
       name: 'git-gp-share-image',

@@ -43,9 +43,9 @@ export function installRooms(server) {
     let same = false
     try {
       const url = new URL(req.headers.origin)
-      same =
-        (url.host === req.headers.host && ['https:', 'http:'].includes(url.protocol)) ||
-        url.origin === process.env.GP_ALLOWED_ORIGIN
+      same = process.env.GP_ALLOWED_ORIGIN
+        ? url.origin === process.env.GP_ALLOWED_ORIGIN
+        : url.host === req.headers.host && ['https:', 'http:'].includes(url.protocol)
     } catch {}
     if (!same || bus.clients.size >= 512) {
       sock.destroy()

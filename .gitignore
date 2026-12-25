@@ -11,3 +11,4 @@ __pycache__/
 media/
 .vercel
 server/compiled-records.mjs
+server/compiled-arena.mjs

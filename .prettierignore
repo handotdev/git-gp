@@ -8,3 +8,4 @@ media/
 public/
 package-lock.json
 server/compiled-records.mjs
+server/compiled-arena.mjs

@@ -1,3 +1,4 @@
+import { socketURL } from './socket.ts'
 import { digest } from './replay.ts'
 import type { Race } from './replay.ts'
 import { mix, clamp } from './calendar.ts'
@@ -83,7 +84,7 @@ export function remoteCar(a: Frame, b: Frame, ms: number, track: Course): Ghost 
   }
 }
 export class Room {
-  socket: WebSocket
+  socket?: WebSocket
   timer = 0
   lastFrame = -Infinity
   clock = 0
@@ -97,9 +98,17 @@ export class Room {
   private timing = new LiveTiming()
   seat: 'a' | 'b' = 'a'
   constructor(id: string, payload: string, events: Callbacks) {
-    const url =
-      import.meta.env.VITE_ROOM_URL ||
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/room'
+    this.connect(id, payload, events).catch(() => {
+      if (!this.closed) {
+        this.close()
+        events.lost('Live server unavailable.')
+      }
+    })
+  }
+  private async connect(id: string, payload: string, events: Callbacks) {
+    const url = await socketURL('/api/room')
+    if (this.closed) return
+    this.lastMessage = performance.now()
     this.socket = new WebSocket(url)
     const ping = () => this.send({ t: 'ping', stamp: performance.now() })
     const failed = (why = 'Live connection lost.') => {
@@ -177,14 +186,15 @@ export class Room {
     }
   }
   send(m: object) {
-    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m))
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m))
   }
   ready(leg: number) {
     this.send({ t: 'ready', leg })
   }
   frame(c: Car) {
     const now = performance.now()
-    if (this.closed || now - this.lastFrame < 49 || this.socket.bufferedAmount > 10000) return
+    if (this.closed || !this.socket || now - this.lastFrame < 49 || this.socket.bufferedAmount > 10000)
+      return
     this.lastFrame = now
     const f = [c.s, c.u, c.side, c.v, c.slip, c.turn, c.dist, (c.ticks * 1000) / HZ, visibleOffset(c)].map(
       (x) => Math.round(x * 1000) / 1000,
@@ -215,6 +225,6 @@ export class Room {
   close() {
     this.closed = true
     clearInterval(this.timer)
-    this.socket.close()
+    this.socket?.close()
   }
 }

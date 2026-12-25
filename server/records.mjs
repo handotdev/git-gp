@@ -153,4 +153,9 @@ export function makeRecordAPI(store, calendar = lookup, oauth = githubOAuth(), c
     }
   }
 }
-export const recordAPI = makeRecordAPI(process.env.VERCEL === '1' ? blobStore : localStore())
+// Preview tracks have a real UTC race day but no production leaderboard,
+// even if an integration accidentally supplies storage or OAuth variables.
+export const recordAPI =
+  process.env.VERCEL_ENV === 'preview'
+    ? makeRecordAPI({ read: () => null }, lookup, githubOAuth({ clientId: '', secret: '' }))
+    : makeRecordAPI(process.env.VERCEL === '1' ? blobStore : localStore())

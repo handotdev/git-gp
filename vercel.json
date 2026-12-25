@@ -23,7 +23,8 @@
   "functions": {
     "api/calendar.js": { "maxDuration": 15 },
     "api/record.js": { "maxDuration": 25 },
-    "api/room.js": { "maxDuration": 300 }
+    "api/room.js": { "maxDuration": 300 },
+    "api/arena.js": { "maxDuration": 30 }
   },
   "headers": [
     {
