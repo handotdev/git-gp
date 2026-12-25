@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { onTrack, opening } from './race-lines.mjs'
 import { measureLamps } from './lamp-check.mjs'
 import { key, useTouch } from './steer.mjs'
-import { network } from './pit-network.mjs'
+import { network, stats } from './pit-network.mjs'
 import { browser, base as source } from './browser.mjs'
 import { recorder, soundOn } from './duet.mjs'
 import { time } from '../src/drive.ts'
@@ -83,6 +83,7 @@ async function page(index) {
     openedAt: now(),
     socket: [],
     rounds: [],
+    echoes: [],
     received: 0,
     sent: 0,
     frames: 0,
@@ -139,10 +140,22 @@ async function page(index) {
     const u = new URL(ws.url())
     if (u.pathname != '/api/race') return
     info.socket.push(u.origin + u.pathname)
-    ws.on('framesent', (e) => (info.sent += Buffer.byteLength(e.payload)))
+    // Passive browser-observer timing, including event dispatch. Only
+    // correlate the existing heartbeat echoes. Never persist a ping ID.
+    const pings = new Map()
+    ws.on('framesent', (e) => {
+      info.sent += Buffer.byteLength(e.payload)
+      if (typeof e.payload !== 'string' || !e.payload.startsWith('{"t":"ping",')) return
+      if (pings.size > 16) pings.clear()
+      pings.set(JSON.parse(e.payload).stamp, performance.now())
+    })
     ws.on('framereceived', (e) => {
       info.received += Buffer.byteLength(e.payload)
       const m = JSON.parse(e.payload)
+      if (m.t === 'pong' && pings.has(m.stamp)) {
+        info.echoes.push(+(performance.now() - pings.get(m.stamp)).toFixed(3))
+        pings.delete(m.stamp)
+      }
       if (m.t === 'seat') {
         info.connected++
         if (m.seat !== index) errors.push('wrong seat')
@@ -302,7 +315,8 @@ async function run() {
   )
   if (options.has('lobby')) return
   await pit(a, 'ready').click()
-  const count = options.has('long') ? 4 : options.has('rematch') ? 2 : 1
+  // Finish a whole rematch *starting* after the five-minute boundary.
+  const count = options.has('long') ? 5 : options.has('rematch') ? 2 : 1
   for (let i = 0; i < count; i++) {
     const round = 'r' + i
     await many(peers, (p) => p.waitForSelector('.race-tools:not(.go)'))
@@ -438,6 +452,12 @@ async function run() {
   assert(sessions.every((s) => (line === 'clear' || line === 'thread' || s.impacts.length > 0) && !s.early))
   assert.deepEqual(...sessions.map((s) => s.impacts.map((hit) => hit.key)))
   assert.equal(new Set(sessions.flatMap((s) => s.socket)).size, 1)
+  if (options.has('long')) {
+    for (const s of sessions) {
+      assert(s.rounds.at(-1).grid - s.rounds[0].grid > 300000, 'need another full rematch after 5 min')
+      assert.equal(s.connected, 1, 'expected one continuous session')
+    }
+  }
   await pit(a, 'exit').click()
   await a.waitForSelector('.player-choice input[value=solo]:checked', { state: 'attached' })
   await pit(c, 'exit').click()
@@ -467,6 +487,7 @@ try {
   }
   await shoot('diagnose').catch(() => {})
 } finally {
+  for (const s of sessions) s.roundTrip = stats(s.echoes)
   if (out)
     await writeFile(
       out + '/summary.json',
