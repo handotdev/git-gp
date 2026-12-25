@@ -1,6 +1,6 @@
 // Optional draw readback on a normal release page. Do not mix these
 // measurements with frame pacing: sampling the GPU can force a flush.
-export function measureLamps() {
+export function measureLamps(rematch) {
   const image = document.getElementById('screen')
   const canvas = document.createElement('canvas')
   const w = (canvas.width = 208),
@@ -12,7 +12,7 @@ export function measureLamps() {
   window.lampCheck = new Promise((resolve) => {
     function inspect() {
       const t = performance.now()
-      if (t - first > 4600) {
+      if (t - first > (rematch ? 640 : 4600)) {
         const width = image.width,
           height = image.height
         // Only the gantry region. Keep red pixels, no images or URLs.

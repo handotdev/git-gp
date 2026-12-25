@@ -49,6 +49,9 @@ export function direct(
   compact = false,
   rival?: { s: number; u: number },
 ) {
+  // End the paired approach on a steady two-lane frame before the
+  // first lamp comes on. Solo camera and replay timelines stay intact.
+  if (rival && intro < 5.8 && !outro) intro += 0.54 * smooth(3.35, 5.26, intro)
   const p = t.at(c.s),
     speed = clamp(c.v / 78)
   const asp = width / height,

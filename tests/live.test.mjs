@@ -282,6 +282,8 @@ test('authoritative clocks, finish through disconnection, trace replay and remat
     b.send({ t: 'again', r: round - 1 })
     const status = await a.get('status', (s) => s.r === round && s.phase === 'grid')
     assert.equal(r.a.match.tick, 0)
+    assert.equal(status.duration - (status.launch - status.now), 4000)
+    assert(status.launch - status.now >= 5230 && status.launch - status.now <= 7040)
     assert.equal(Math.sign(r.a.match.cars[0].u), round % 2 ? 1 : -1)
     for (let i = 0; i < 2; i++) {
       await f.advance((status.launch - f.time()) / 2)

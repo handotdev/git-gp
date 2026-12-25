@@ -63,7 +63,9 @@ function launch(r, now, rematch = false) {
   r.phase = 'grid'
   r.lit = both()
   r.duration = randomInt(9230, 11041)
-  r.launch = now + r.duration + 600
+  // A rematch reuses the pinned track. Cut straight to the approach,
+  // leaving the complete five-light sequence and random hold intact.
+  r.launch = now + r.duration + 600 - (rematch ? 4600 : 0)
   r.previous = -1
   r.outcome = undefined
   r.again = both()

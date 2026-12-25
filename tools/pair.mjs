@@ -319,10 +319,10 @@ async function run() {
       for (const k of next) if (!last.includes(k)) await press(k, true)
     }
     if (film) await many(films, (f) => f.start())
-    if (options.has('pixels')) await many(peers, (p) => p.evaluate(measureLamps))
+    if (options.has('pixels')) await many(peers, (p) => p.evaluate(measureLamps, i > 0))
     await wait(1200)
     await shoot(round + '-open')
-    await wait(5000)
+    await wait(i ? 600 : 5000)
     await shoot(round + '-grid')
     await wait(1000)
     await shoot(round + '-lights')
