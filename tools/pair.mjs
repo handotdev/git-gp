@@ -4,12 +4,13 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { onTrack, opening } from './race-lines.mjs'
+import { measureLamps } from './lamp-check.mjs'
 import { key, useTouch } from './steer.mjs'
 import { network } from './pit-network.mjs'
 import { browser, base as source } from './browser.mjs'
 import { recorder, soundOn } from './duet.mjs'
 import { time } from '../src/drive.ts'
-import { webkit } from 'playwright-core'
+import { webkit, firefox } from 'playwright-core'
 import { unpackMatch } from '../src/race.ts'
 
 const options = new Set(process.argv.slice(2))
@@ -38,7 +39,12 @@ if (line)
   )
 if (film)
   assert(
-    out && !track && !options.has('webkit') && !options.has('rematch') && !options.has('long'),
+    out &&
+      !track &&
+      !options.has('webkit') &&
+      !options.has('firefox') &&
+      !options.has('rematch') &&
+      !options.has('long'),
     'record only a single synthetic demo with a local OUT',
   )
 const films = []
@@ -66,13 +72,13 @@ async function page(index) {
     deviceScaleFactor: touch ? 2 : 1,
     ...(!index && { permissions: ['clipboard-read', 'clipboard-write'] }),
   })
-  const chromium = !index || !options.has('webkit')
+  const chromium = !index || (!options.has('webkit') && !options.has('firefox'))
   if (touch && chromium) await useTouch(p)
   const info = {
     index,
     viewport,
     input: touch && chromium ? 'touch' : 'keyboard',
-    engine: chromium ? 'chromium' : 'webkit',
+    engine: chromium ? 'chromium' : options.has('firefox') ? 'firefox' : 'webkit',
     independentProcess: owner !== b,
     openedAt: now(),
     socket: [],
@@ -240,22 +246,55 @@ async function run() {
   await shot(a, 'invite')
   sessions[0].copiedAt = now()
   tell('Host copied a private invite on this deployment')
+  // Model a phone suspending its host tab while the link is being
+  // shared. No heartbeat or script runs on the host during this wait.
+  let suspended
+  if (options.has('suspend')) {
+    await a.waitForSelector('.pit-state:has-text("Ready")')
+    suspended = await a.context().newCDPSession(a)
+    await suspended.send('Debugger.enable')
+    const paused = new Promise((resolve) => suspended.once('Debugger.paused', () => resolve()))
+    await suspended.send('Debugger.pause')
+    await paused
+    sessions[0].pausedAt = now()
+  }
   if (options.has('delay')) await wait(309000)
+  else if (suspended) await wait(61000)
   // Start the second engine only now. A delayed visitor has never
   // visited this origin or even had a browser when the room was made.
-  engine = options.has('webkit')
-    ? await webkit.launch({ headless: true })
-    : options.has('separate') || options.has('delay')
-      ? await browser()
-      : b
+  engine = options.has('firefox')
+    ? await firefox.launch({ headless: true })
+    : options.has('webkit')
+      ? await webkit.launch({ headless: true })
+      : options.has('separate') || options.has('delay')
+        ? await browser()
+        : b
   const c = await page(1)
   await c.goto(invite)
   await check(c, 'join')
   await shot(c, 'join')
   assert.equal(sessions[1].connected, 0)
   await pit(c, 'join').click()
+  if (suspended) {
+    try {
+      await check(c, 'audio')
+      await c.waitForSelector('dialog:has-text("host to reconnect")')
+      await shot(c, 'host-away')
+      assert(!sessions.some((s) => s.rounds.length))
+    } finally {
+      sessions[0].resumedAt = now()
+      await suspended.send('Debugger.resume')
+      await suspended.detach()
+    }
+  }
   await check(a, 'ready')
   await a.waitForSelector('[data-pit=ready]:enabled')
+  if (suspended) {
+    assert.equal(sessions[0].connected, 2)
+    assert(a.url() === invite)
+  }
+  assert.equal(new Set(sessions.flatMap((s) => s.socket)).size, 1)
+  assert(!errors.length)
   await shoot('ready')
   tell(
     'Prepared both seats',
@@ -280,6 +319,7 @@ async function run() {
       for (const k of next) if (!last.includes(k)) await press(k, true)
     }
     if (film) await many(films, (f) => f.start())
+    if (options.has('pixels')) await many(peers, (p) => p.evaluate(measureLamps))
     await wait(1200)
     await shoot(round + '-open')
     await wait(5000)
@@ -292,6 +332,18 @@ async function run() {
     })
     const go = now() - (Date.now() - Math.max(...sessions.map((s) => s.rounds[i].go)))
     tell('Lights out skew', i, Math.abs(sessions[0].rounds[i].go - sessions[1].rounds[i].go))
+    if (options.has('pixels')) {
+      const pixels = await many(peers, (p) => p.evaluate(() => window.lampCheck))
+      for (const [seat, report] of pixels.entries()) sessions[seat].rounds[i].pixels = report
+      tell(
+        'Five red lights, rendered cut in ms',
+        Math.abs(pixels[0].visual - pixels[1].visual),
+        pixels.map((p) => p.transitions),
+      )
+      for (const p of pixels) {
+        assert(p.visual && Math.abs(p.offset) < 55, JSON.stringify(p))
+      }
+    }
     if (options.has('starts')) {
       await wait(650)
       tell(
@@ -380,9 +432,9 @@ async function run() {
       await pit(a, 'again').click()
     }
   }
-  assert(sessions.every((s) => (line === 'clear' || s.impacts.length > 0) && !s.early))
+  assert(sessions.every((s) => (line === 'clear' || line === 'thread' || s.impacts.length > 0) && !s.early))
   assert.deepEqual(...sessions.map((s) => s.impacts.map((hit) => hit.key)))
-  assert.deepEqual(sessions[0].socket, sessions[1].socket)
+  assert.equal(new Set(sessions.flatMap((s) => s.socket)).size, 1)
   await pit(a, 'exit').click()
   await a.waitForSelector('.player-choice input[value=solo]:checked', { state: 'attached' })
   await pit(c, 'exit').click()

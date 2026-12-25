@@ -58,6 +58,7 @@ export class Friend {
   private ticket?: Welcome
   private synced = false
   private loaded = false
+  private sleeping = false
   private retryAt = 0
   private helloAt = 0
   private heard = 0
@@ -192,13 +193,17 @@ export class Friend {
     this.connected = false
     this.disconnected = true
     if (this.running) this.sim?.loseControl()
+    clearTimeout(this.retryTimer)
+    if (document.hidden && this.state?.phase === 'lobby' && this.panel.seat === 0) {
+      this.sleeping = true
+      return
+    }
     const now = performance.now()
     if (!this.retryAt) this.retryAt = now
     if (!this.panel.ticket || now - this.retryAt >= REJOIN) return this.fail('connection')
-    const rematch = this.panel.button('again')
-    if (rematch) rematch.disabled = true
+    const start = this.panel.button('again') ?? this.panel.button('ready')
+    if (start) start.disabled = true
     this.panel.note('Reconnecting…')
-    clearTimeout(this.retryTimer)
     this.retryTimer = window.setTimeout(() => void this.open(), now - this.retryAt < 2000 ? 300 : 1000)
   }
   private heartbeat() {
@@ -258,6 +263,11 @@ export class Friend {
   }
   private visibility = () => {
     if (!document.hidden) {
+      if (this.sleeping) {
+        this.sleeping = false
+        this.retryAt = 0
+        return this.reconnect()
+      }
       this.prepare()
       this.heartbeat()
     } else if (this.state) {

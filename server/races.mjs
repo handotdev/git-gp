@@ -91,7 +91,14 @@ export function installRaces(server, options = {}) {
   const bus = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 16384 })
   const stats = { maxBehind: 0, maxQueue: 0, ticks: 0 }
   const grace = options.grace ?? REJOIN
-  let timer
+  let timer,
+    cadence = 0
+  function schedule(ms) {
+    if (cadence === ms) return
+    cadence = ms
+    clearInterval(timer)
+    if (ms) timer = setInterval(pump, ms).unref()
+  }
   function complete(r, outcome, time) {
     if (r.phase === 'result') return
     r.phase = 'result'
@@ -126,14 +133,20 @@ export function installRaces(server, options = {}) {
   }
   function pump() {
     const time = now()
+    let driving = false
     for (const r of pool.values()) {
       if (time >= r.expires) {
         close(r, 'expired')
         continue
       }
-      const missing = r.missing.findIndex(
-        (t) => t !== null && time - t > (r.phase === 'lobby' ? Math.max(grace, 45000) : grace),
-      )
+      const missing = r.missing.findIndex((t, i) => {
+        if (t === null) return false
+        // A phone can suspend the host as soon as they copy the invite.
+        // Keep an acknowledged link until its original lobby deadline.
+        // Explicit Leave and the in-race grace period are unaffected.
+        if (r.phase === 'lobby' && i === 0 && r.offered) return false
+        return time - t > (r.phase === 'lobby' ? Math.max(grace, 45000) : grace)
+      })
       if (missing >= 0) {
         depart(r, missing)
         continue
@@ -148,6 +161,7 @@ export function installRaces(server, options = {}) {
         r.phase = 'race'
         status(r, time)
       }
+      if (r.phase === 'grid' || r.phase === 'race') driving = true
       if (r.phase !== 'race') continue
       const to = r.a.target(time - r.launch)
       const start = r.a.match.tick
@@ -166,10 +180,9 @@ export function installRaces(server, options = {}) {
     for (const s of bus.clients) {
       if (time - s.heard > (s.joined ? 8500 : 6500)) s.terminate()
     }
-    if (!pool.size && !bus.clients.size) {
-      clearInterval(timer)
-      timer = undefined
-    }
+    // The lobby and results need only a watchdog. Resume the physics
+    // cadence during the countdown, well before the first moving tick.
+    schedule(driving ? 8 : pool.size || bus.clients.size ? 250 : 0)
   }
   bus.on('connection', (s, ip) => {
     let r, seat
@@ -177,7 +190,7 @@ export function installRaces(server, options = {}) {
       since = now()
     s.heard = since
     s.on('error', () => s.terminate())
-    if (!timer) timer = setInterval(pump, 8).unref()
+    if (!cadence) schedule(250)
     s.on('close', () => {
       if (!r || r.clients[seat] !== s || !pool.has(r.id)) return
       const time = now()
@@ -207,6 +220,7 @@ export function installRaces(server, options = {}) {
           id: invite(key()),
           keys: [key(), null],
           clients: [s, null],
+          offered: false,
           missing: [null, null],
           created: time,
           expires: time + (options.lobby ?? 15 * minute),
@@ -282,6 +296,7 @@ export function installRaces(server, options = {}) {
       if (!r) return enter(m, time)
       if (!pool.has(r.id) || r.clients[seat] !== s) return
       if (time >= r.expires) return close(r, 'expired')
+      if (seat === 0 && r.phase === 'lobby' && (m.t === 'ping' || m.t === 'prepared')) r.offered = true
       if (m.t === 'ping' && Number.isFinite(m.stamp))
         return send(s, { t: 'pong', stamp: m.stamp, now: time })
       if (m.t === 'leave') return depart(r, seat)
@@ -352,7 +367,7 @@ export function installRaces(server, options = {}) {
     bus.handleUpgrade(req, sock, head, (s) => bus.emit('connection', s, ip))
   }
   server.on('close', () => {
-    clearInterval(timer)
+    schedule(0)
     for (const s of bus.clients) s.terminate()
     pool.clear()
     rates.clear()
