@@ -4,8 +4,10 @@ import { Prediction, RaceClock } from '../src/prediction.ts'
 import { Authority, TICK_MS, controls, NEUTRAL } from '../src/race.ts'
 import { course } from '../src/course.ts'
 import { demo } from '../src/calendar.ts'
+import { keys, code } from '../src/replay.ts'
+import { steeringStep } from '../src/steering.ts'
 import { bodyYaw, idle } from '../src/drive.ts'
-import { outline } from '../src/footprint.ts'
+import { outline, reach } from '../src/footprint.ts'
 import { penetration } from '../src/contact.ts'
 
 const road = course(demo())
@@ -571,4 +573,147 @@ test('a batched rear axle update cannot move the strike to a later tick on just 
     driver.drive(at(78), gas, 1)
     assert.equal(driver.strike, strike)
   }
+})
+
+test('a stalled socket preserves two different knocks while grouping the trailing axle', () => {
+  const a = new Authority(road, 0)
+  const p = new Prediction(road, 0, 0)
+  const q = new Prediction(road, 1, 0)
+  // Same offsets as the 3,116 / 3,139 / 3,162 / 3,179 burst at 30 Hz.
+  function send(tick, strength) {
+    advance(a, tick)
+    a.match.touch = { tick, s: 3, u: 1, strength, side: -1, scrub: 1 }
+    for (const d of [p, q]) {
+      d.receive(frame(a))
+      d.receive(frame(a))
+    }
+  }
+  send(16, 2.84)
+  for (const d of [p, q]) {
+    d.drive(at(37), gas, 0)
+    assert.equal(d.strike.tick, 16)
+  }
+  send(39, 3.69)
+  p.drive(at(50), gas, 0)
+  assert.equal(p.strike.tick, 39)
+  send(62, 1)
+  p.drive(at(72), gas, 0)
+  assert.equal(p.strike.tick, 62)
+  // The guest got both confirmations in a single frame.
+  q.drive(at(93), gas, 0)
+  const hard = q.strike
+  assert.equal(hard.tick, 39)
+  assert.equal(hard.strength, 3.69)
+  assert(hard.audioOnly)
+  send(79, 0.96)
+  q.drive(at(100), gas, 0)
+  assert.equal(q.strike, hard)
+  q.drive(at(101), gas, 0)
+  const soft = q.strike
+  assert.equal(soft.tick, 62)
+  assert.equal(soft.pan, -p.strike.pan)
+  assert(soft.audioOnly)
+  for (const d of [p, q]) {
+    const last = d.strike
+    d.drive(at(114), gas, 0)
+    assert.equal(d.strike, last)
+    d.drive(at(170), gas, 0)
+    assert.equal(d.strike, undefined)
+  }
+})
+
+test('delayed contact never drains old sounds after an outage', () => {
+  const a = new Authority(road, 0)
+  for (const seat of [0, 1]) {
+    const p = new Prediction(road, seat, 0)
+    const start = a.match.tick
+    for (let i = 1; i <= 12; i++) {
+      const tick = start + i * 21
+      advance(a, tick)
+      a.match.touch = { tick, s: 3, u: -1, strength: 2, side: 1, scrub: 1 }
+      p.receive(frame(a))
+    }
+    const now = a.match.tick + 45
+    p.drive(at(now), gas, 0)
+    const last = p.strike
+    assert.equal(last.tick, a.match.tick - 21)
+    assert(last.audioOnly)
+    if (seat === 0) p.loseControl()
+    p.drive(at(now + (seat === 0 ? 10 : 29)), gas, 0)
+    assert.equal(p.strike, last)
+  }
+})
+
+// One ordered stall delayed the touch driver's release until tick 288.
+// Recreate the two steering sweeps and the two command batches on the demo.
+function* sideRelease(seat, stride) {
+  const a = new Authority(road, 0)
+  const other = 1 - seat
+  const p = new Prediction(road, seat, 0, 231)
+  const wheel = [0, 0]
+  for (let t = 1; t <= 231; t++) {
+    for (const s of [0, 1]) {
+      const n = t - (s ? 145 : 143)
+      const demand = n < 0 || n >= 88 ? 0 : n < 60 ? 1 : -1
+      wheel[s] = steeringStep(wheel[s], s ? -demand : demand, a.match.cars[s].v)
+      a.last[s] = [t, t, code({ ...gas(), turn: wheel[s] })]
+    }
+    a.advance(t)
+  }
+  // Rack positions after the driver releases steering, with throttle held.
+  const post = (t, s) => (s ? (t < 234 ? 30 : t === 234 ? 25 : 23) : t === 232 ? 21 : 23)
+  p.receive(frame(a))
+  p.drive(at(231), gas, 0)
+  let self = 231
+  for (let tick = 232; tick <= 340; tick += stride) {
+    if (tick >= 288 && tick < 288 + stride) {
+      p.receive({
+        t: 'input',
+        r: 0,
+        seat: other,
+        commands: [232, 233, 234, 235, 260, 280].map((t) => [t, t, post(t, other)]),
+      })
+    } else if (tick > 288) {
+      while (a.match.tick < tick - 20) {
+        const t = a.match.tick + 1
+        for (const s of [0, 1]) a.last[s] = [t, t, post(t, s)]
+        a.advance(t)
+      }
+      p.receive(frame(a))
+    }
+    const before = p.rival.u
+    const m = p.drive(at(tick), () => keys(post(++self, seat)), 0)
+    const d = m.cars[seat],
+      r = m.cars[other]
+    yield { tick, before, m, p, d, r }
+  }
+}
+
+test('a stalled steering release returns across an empty lane without a sideways jump', () => {
+  for (const seat of [0, 1])
+    for (const stride of [1, 2, 4]) {
+      let caught = false
+      for (const { tick, before, m, p, r, d } of sideRelease(seat, stride)) {
+        if (tick < 246) continue
+        // The 60 Hz capture moved the blue car 1.33 m in one draw.
+        if (seat === 0 && stride === 2) {
+          if (tick === 286) assert(Math.abs(r.u - 3.59841) < 0.001)
+          if (tick === 288) assert(Math.abs(r.u - 2.26568) < 0.001)
+        }
+        const correction = p.rival.u - before - (r.side * stride) / 120
+        assert(Math.abs(correction) < 0.12 * stride)
+        assert.equal(penetration(road, p.own, p.rival), 0)
+        assert.equal(m.touch.tick, 195)
+        assert(Math.abs(p.own.u - d.u) < 1e-6)
+        const offset = Math.abs(p.rival.u - r.u)
+        if (offset > 1e-6) {
+          assert(tick >= 256 && tick < 301 && offset < 1)
+          const clearance =
+            Math.abs(p.own.u - p.rival.u) - reach(bodyYaw(p.own), 1) - reach(bodyYaw(p.rival), -1)
+          assert(clearance > 1)
+          caught = true
+        }
+      }
+      assert(caught)
+    }
 })

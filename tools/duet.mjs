@@ -12,6 +12,14 @@ export async function recorder(p, index, folder) {
   })
   if (!index)
     await p.addInitScript(() => {
+      // Capture cue times without reading private game data. The dry
+      // 2860 Hz attack is shared with the delayed-impact browser test.
+      window.duetCues = []
+      const set = AudioParam.prototype.setValueAtTime
+      AudioParam.prototype.setValueAtTime = function (hz, at) {
+        if (hz === 2860) window.duetCues.push(performance.timeOrigin + performance.now())
+        return set.call(this, hz, at)
+      }
       const create = AudioContext.prototype.createDynamicsCompressor
       AudioContext.prototype.createDynamicsCompressor = function () {
         const comp = create.call(this)
@@ -72,6 +80,7 @@ export async function recorder(p, index, folder) {
               threeCount,
               frameMs: data,
               withSound,
+              cueMs: window.duetCues?.map((t) => +(t - window.lamps[0]).toFixed(2)),
             })
           }
         })

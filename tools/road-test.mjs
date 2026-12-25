@@ -16,8 +16,8 @@ const duration = Number(process.env.DURATION || 55)
 const line = process.env.LINE
 if (line)
   assert(
-    (line === 'quarter' || line === 'brush') && process.env.PHONE !== '1',
-    'Use the quarter or brush line with two manual throttles',
+    ['quarter', 'brush', 'double'].includes(line) && process.env.PHONE !== '1',
+    'Use the quarter, brush or double line with two manual throttles',
   )
 const hz = Number(process.env.HZ || 60)
 const rate = Number(process.env.CPU || 1)
@@ -513,6 +513,17 @@ async function measure(name) {
           data[0].hits.map((h) => h[0]),
         )
         assert.deepEqual(data[1].audioTicks, [])
+        if (line === 'double') {
+          const [a, b] = paired.impactTicks
+          assert(b - a >= 21 && b - a <= 34, 'expected two close but distinct impacts')
+          for (const d of data) {
+            assert.deepEqual(
+              d.hits.slice(0, 2).map(([tick]) => tick),
+              [a, b],
+            )
+            assert(d.hits[1][1] - d.hits[0][1] >= 7, 'allow both attacks to play')
+          }
+        }
       }
       assert.equal(gateway.length, 2)
       assert(gateway.every((g) => !g.drops && g.maxRate <= 45 && g.driving.rtt.n > 0))

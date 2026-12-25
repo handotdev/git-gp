@@ -35,6 +35,15 @@ function thread(brush) {
   ]
 }
 export const opening = {
+  // Steer together, separate, then come back together before a held
+  // first confirmation is released. Both throttles stay down.
+  double: ['d', 'a'].map((toward, seat) => [
+    [0, 'w'],
+    [1190, 'w' + toward],
+    [1433, seat ? 'wd' : 'wa'],
+    [1575, 'w' + toward],
+    [1775, 'w'],
+  ]),
   thread: thread(false),
   brush: thread(true),
   // A traffic-free pass, then the red car moves behind the blue. The lead
