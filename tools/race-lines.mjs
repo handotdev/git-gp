@@ -6,7 +6,37 @@ import { BOOST_CHARGE, brakeMargin } from '../src/drive.ts'
 import { simulate, unpackMatch } from '../src/race.ts'
 
 export const road = course(demo())
+// After a short move towards the other lane, a few hundredths of a
+// second on the wheel decide whether we pass cleanly. Measure the
+// clearance on each run since these are real keyboard events.
+function thread(brush) {
+  return [
+    [
+      [0, 'w'],
+      [350, 'wd'],
+      [651, 'w'],
+      [1160, 's'],
+      [1455, 'w'],
+      ...(brush
+        ? [
+            [2070, 'wd'],
+            [2160, 'w'],
+          ]
+        : []),
+      [2650, 'wa'],
+      [2770, 'w'],
+    ],
+    [
+      [0, ''],
+      [365, 'w'],
+      [3730, 's'],
+      [4190, 'w'],
+    ],
+  ]
+}
 export const opening = {
+  thread: thread(false),
+  brush: thread(true),
   // A traffic-free pass, then the red car moves behind the blue. The lead
   // driver taps the brake just short of turn one. Both turn in afterwards.
   quarter: [

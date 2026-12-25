@@ -21,7 +21,7 @@ export function reach(yaw: number, side: number) {
   return width
 }
 
-const outline = [...flank.map(({ x, z }) => ({ x, z: -z })), ...flank.slice().reverse()]
+export const outline = [...flank.map(({ x, z }) => ({ x, z: -z })), ...flank.slice().reverse()]
 const edges = outline.map((p, i) => {
   const q = outline[(i + 1) % outline.length]
   const length = Math.hypot(q.x - p.x, q.z - p.z)
