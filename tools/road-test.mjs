@@ -16,8 +16,8 @@ const duration = Number(process.env.DURATION || 55)
 const line = process.env.LINE
 if (line)
   assert(
-    line === 'quarter' && process.env.PHONE !== '1',
-    'The rear-quarter start requires two manual throttles',
+    (line === 'quarter' || line === 'brush') && process.env.PHONE !== '1',
+    'Use the quarter or brush line with two manual throttles',
   )
 const hz = Number(process.env.HZ || 60)
 const start = performance.now()
@@ -156,6 +156,7 @@ function instrument(hz) {
         m.buffer,
         m.predicted.rub,
         f.warning === 'Weak connection' ? 1 : 0,
+        m.lead,
       ])
     }
   }
@@ -254,6 +255,27 @@ function agreement(data) {
   function compare(x, y) {
     return Math.max(Math.hypot(x[0] - y[0], x[1] - y[1]), Math.hypot(x[2] - y[2], x[3] - y[3]))
   }
+  // Compare position calls on the same authority tick. Use the most
+  // recent draw within one frame, never infer a position through a stall.
+  const heads = [0, 0]
+  const calls = { sampled: 0, opposed: 0, incorrect: 0, level: 0, maxLevelGap: 0 }
+  function measureLead(tick, gap) {
+    const views = data.map(({ samples }, i) => {
+      while (samples[heads[i] + 1]?.[0] <= tick) heads[i]++
+      const row = samples[heads[i]]
+      if (row[0] > tick || tick - row[0] > Math.ceil(120 / hz)) return
+      return (i ? -1 : 1) * row[22]
+    })
+    const [x, y] = views
+    if (x === undefined || y === undefined) return
+    calls.sampled++
+    if (x * y < 0) calls.opposed++
+    if (Math.abs(gap) >= 0.05 && (x * gap < 0 || y * gap < 0)) calls.incorrect++
+    if (!x || !y) {
+      calls.level++
+      calls.maxLevelGap = Math.max(calls.maxLevelGap, round(Math.abs(gap)))
+    }
+  }
   const impacts = [[], []],
     difference = [],
     during = [],
@@ -270,6 +292,7 @@ function agreement(data) {
     const a = pose(0, tick),
       b = pose(1, tick)
     if (!a || !b || Math.abs(actual[0] - actual[2]) >= 10) continue
+    measureLead(tick, actual[0] - actual[2])
     for (const [i, sample] of [a, b].entries()) truth[i].push(compare(sample, actual))
     const distance = compare(a, b)
     difference.push(distance)
@@ -287,6 +310,7 @@ function agreement(data) {
   )
   const after = data.map((d) => d.samples.find((r) => r[16] === first)?.[0])
   return {
+    calls,
     impactTicks: common[0],
     firstCueTicks: cues.map((h) => h[0][1]),
     firstAcknowledgedAt: after,

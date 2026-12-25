@@ -961,10 +961,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
         (view === 'podium' || view === 'ready') && !!(cup[slot][leg] || cup[slot === 'a' ? 'b' : 'a'][leg]),
     }
     if (match && friend) {
-      const lead = match.predicted.cars[match.seat].s - match.predicted.cars[match.other].s
       status.friend = {
         seat: match.seat,
-        lead,
+        lead: match.lead,
         warning: friend.warning,
         waiting: !!match.own.finish,
       }

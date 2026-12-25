@@ -123,6 +123,7 @@ export class Prediction {
   // it only well clear of contact. At fighting distance both visible cars
   // are sampled from exactly the same tick as both collision footprints.
   buffer = 0
+  lead = 0
   constructor(track: Course, seat: Seat, round: number, previousSeq = 0) {
     this.track = track
     this.seat = seat
@@ -311,6 +312,11 @@ export class Prediction {
     const rival = m.cars[this.other],
       driver = m.cars[this.seat]
     const ahead = rival.s - driver.s
+    // Treat two nearly level noses as side by side. Require half a metre
+    // to call a pass, then keep the position down to a quarter metre.
+    // Tiny alternating corrections should never flip P1 and P2.
+    const lead = -ahead
+    this.lead = Math.abs(lead) >= (lead * this.lead > 0 ? 0.25 : 0.5) ? lead : 0
     const inside =
       gap > 6 && gap < 12 ? this.track.at((driver.s + rival.s) * 0.5).k * (driver.u + rival.u) * 0.5 : 0
     const room = gap - 6 - clamp(inside, 0, 0.17) * 6.6

@@ -230,3 +230,29 @@ test('a sustained scrub requires known pressure, fades on silence and stops on a
     assert.equal(p.rubbing, 0)
   }
 })
+
+test('avoid alternating position calls when two noses are level on a jittery link', () => {
+  const a = new Authority(road, 0)
+  const views = [0, 1].map((seat) => new Prediction(road, seat, 0))
+  for (const [gap, shown] of [
+    [0.18, 0],
+    [-0.24, 0],
+    [0.48, 0],
+    [0.51, 0.51],
+    [0.29, 0.29],
+    [0.23, 0],
+    [-0.48, 0],
+    [-0.51, -0.51],
+    [-0.26, -0.26],
+    [0.28, 0],
+    [1.83, 1.83],
+  ]) {
+    a.match.cars[0].s = gap
+    for (const view of views) {
+      view.receive(frame(a))
+      view.drive(0, idle, 12)
+      assert.equal(view.lead, shown && (view.seat ? -shown : shown))
+      assert.equal(view.predicted.cars[0].s - view.predicted.cars[1].s, gap)
+    }
+  }
+})

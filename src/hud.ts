@@ -409,7 +409,7 @@ export class Hud {
     const timeLabel = duel
       ? duel.waiting
         ? 'FINISHED'
-        : Math.abs(duel.lead) < 0.05
+        : duel.lead === 0
           ? 'SIDE BY SIDE'
           : (duel.lead > 0 ? 'P1  +' : 'P2  −') +
             Math.abs(duel.lead).toFixed(Math.abs(duel.lead) < 100 ? 1 : 0) +
