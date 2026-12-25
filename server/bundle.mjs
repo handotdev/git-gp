@@ -3,6 +3,7 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { arenaOrigins } from './hosting.mjs'
 await build({
   entryPoints: ['server/records.mjs'],
   outfile: 'server/compiled-records.mjs',
@@ -13,10 +14,10 @@ await build({
   packages: 'external',
 })
 
-// Only opt-in previews need the self-contained socket host. The artifact
-// stays in the server function and is never served from Vite's public tree.
+// Ship the socket host only to deployments that use it. Keep the archive
+// in the server function, outside Vite's public tree.
 let archive = ''
-if (process.env.GP_PREVIEW_RACES === '1' && process.env.VERCEL_ENV === 'preview') {
+if (arenaOrigins(process.env).length) {
   await mkdir('.work', { recursive: true })
   await build({
     entryPoints: ['server/arena.mjs'],

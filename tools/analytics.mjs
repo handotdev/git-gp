@@ -146,6 +146,18 @@ try {
   await received('$pageleave', 3)
   await p.close()
 
+  const guest = await page()
+  const privateInvite = 'abcdef' + 'private-invite'.padEnd(26, 'x')
+  secrets.push(privateInvite)
+  await guest.goto(base + '/#race=' + privateInvite)
+  await guest.waitForSelector('[data-pit=join]')
+  assert.equal((await received('$pageview', 4)).$pathname, '/room')
+  await guest.unrouteAll()
+  await guest.context().unrouteAll()
+  await guest.goto(base + '/done')
+  await received('$pageleave', 4)
+  await guest.close()
+
   const blocked = await page()
   await blocked.route('**/src/posthog.ts*', (r) => r.abort())
   await blocked.goto(base)
@@ -172,7 +184,7 @@ try {
   for (const { properties } of events) {
     assert.equal(properties.$process_person_profile, false)
     assert.equal(properties.$current_url, base + properties.$pathname)
-    assert(['/', '/:username', '/results'].includes(properties.$pathname))
+    assert(['/', '/:username', '/results', '/room'].includes(properties.$pathname))
   }
   console.log('Local analytics verified', events.map((e) => e.event).join(', '))
 } finally {

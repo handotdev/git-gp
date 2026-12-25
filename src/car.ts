@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { redCar, blueCar, numberFor } from './livery.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { offset, type Course } from './course.ts'
@@ -95,22 +94,6 @@ function contact() {
   m.renderOrder = 1
   return m
 }
-function wingNumber(seat: 0 | 1) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 160
-  const g = canvas.getContext('2d')!
-  g.fillStyle = seat === 0 ? redCar : blueCar
-  g.fillRect(0, 0, 256, 160)
-  g.fillStyle = '#fffdf1'
-  g.font = 'italic 900 150px Arial, sans-serif'
-  g.textAlign = 'center'
-  g.fillText(numberFor(seat), 122, 134)
-  const map = new T.CanvasTexture(canvas)
-  map.anisotropy = 4
-  map.colorSpace = T.SRGBColorSpace
-  return new T.MeshBasicMaterial({ map, toneMapped: false })
-}
 export function createCars() {
   const vehicle = new T.Group(),
     ghost = new T.Group(),
@@ -119,11 +102,6 @@ export function createCars() {
   const solid = new T.Group()
   const shade = contact(),
     otherShade = shade.clone()
-  const numbers = [wingNumber(0), wingNumber(1)]
-  const plate = new T.Mesh(new T.PlaneGeometry(0.34, 0.213), numbers[0])
-  plate.rotation.set(0, -Math.PI / 2, -0.189, 'ZYX')
-  plate.position.set(-2.536, 1.041, 0.7)
-  const second = plate.clone()
   vehicle.add(playerRig, shade)
   ghost.add(ghostRig, solid, otherShade)
   const lamp = { value: 1 },
@@ -310,10 +288,6 @@ export function createCars() {
       q.renderOrder = 3
       const live = p.clone()
       live.material = rivalMat
-      if (name === 'Coach') {
-        p.add(plate)
-        live.add(second)
-      }
       playerRig.add(p)
       ghostRig.add(q)
       solid.add(live)
@@ -365,9 +339,6 @@ export function createCars() {
     const seat = other?.seat === 0 ? 1 : 0
     paint.value = physical ? seat + 1 : 0
     rivalPaint.value = 2 - seat
-    plate.visible = physical
-    plate.material = numbers[seat]
-    second.material = numbers[1 - seat]
     ghostRig.visible = !physical
     solid.visible = otherShade.visible = physical
     // Load both suspensions from the same physical tick. Steering and

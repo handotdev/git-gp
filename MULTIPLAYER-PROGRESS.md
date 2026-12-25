@@ -1,6 +1,10 @@
 # git.gp private racing
 
-Feature worktree `.work/git-gp-multiplayer`, branch `codex/git-gp-multiplayer`. Run `git rev-parse HEAD` for the exact revision. Leave the original checkout with the unfinished sound and UI changes alone. Stop at preview. URLs, private traces and retest details live only in the sibling `git-gp-multiplayer-review` folder.
+Feature worktree `.work/git-gp-multiplayer`, branch `codex/git-gp-multiplayer`. Run `git rev-parse HEAD` for the exact revision. The original checkout with the unfinished sound and UI changes is separate. URLs, private traces and retest details live only in the sibling `git-gp-multiplayer-review` folder.
+
+## Production release
+
+Approved preview `7a4fce3`. The release uses Red and Blue throughout the lobby, cars, grid, reconnect and results. Both production addresses share a race server. The origin checks, invite privacy test and two-browser tests cover the release configuration. For a live retest set `GP_URL=https://www.git.gp` and run `node tools/pair.mjs separate pixels rematch` or add `GP_PROFILE=handotdev` and run `node tools/pair.mjs phone separate pixels`. The test browsers opt out of analytics and private races are unranked.
 
 ## December 25 UTC
 

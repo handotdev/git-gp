@@ -1,4 +1,4 @@
-import { blueCar, redCar, numberFor } from './livery.ts'
+import { blueCar, redCar, colorFor } from './livery.ts'
 import { circuitName, trackLabel, TODAYS_RECORD } from './labels.ts'
 import { gear } from './sound.ts'
 import { GO } from './grid.ts'
@@ -982,14 +982,14 @@ export class Hud {
           y = clamp((H * (1 - anchor.y)) / 2 - 10, 76, H - 45)
         g.globalAlpha = smooth(5.2, 5.62, intro)
         const colour = seat ? blueCar : '#cf3213'
-        rounded(g, x - 39, y - 14, 78, 28, 6, colour)
+        rounded(g, x - 26, y - 14, 52, 28, 6, colour)
         g.beginPath()
         g.moveTo(x - 6, y + 13)
         g.lineTo(x, y + 20)
         g.lineTo(x + 6, y + 13)
         g.fillStyle = colour
         g.fill()
-        this.text('YOU  ' + numberFor(seat), x, y, 13, light, 'center', mono, 500)
+        this.text('YOU', x, y, 13, light, 'center', sans, 600)
       }
       if (st.friend.cover) {
         // Beyond the last trustworthy frame the road and the old order
@@ -1001,8 +1001,8 @@ export class Hud {
         g.globalAlpha = smooth(0.24, 1, fade)
         const x = W / 2,
           y = H / 2
-        rounded(g, x - 22, y - 58, 44, 28, 6, seat ? blueCar : '#cf3213')
-        this.text(numberFor(seat), x, y - 44, 15, light, 'center', mono, 500)
+        rounded(g, x - 30, y - 58, 60, 28, 6, seat ? blueCar : '#cf3213')
+        this.text(colorFor(seat), x, y - 44, 15, light, 'center', sans, 600)
         this.text('Reconnecting…', x, y + 3, 24, paper, 'center', sans, 600)
         this.text('Your seat is reserved.', x, y + 34, 15, '#b6c5c1', 'center', sans, 500)
       } else if (warning || waiting) {

@@ -1,30 +1,17 @@
 import { getVercelOidcTokenSync } from '@vercel/oidc'
 import archive from '../server/compiled-arena.mjs'
+import { acceptsDiscovery, arenaOrigins } from '../server/hosting.mjs'
 import { provision, routingWindow } from '../server/preview.mjs'
 
-// The immutable deployment URL is the only client origin. No inputs,
+// One owner serves the trusted origins of a single deployment. No inputs,
 // credentials, room IDs, commands or destinations come from this request.
 const starting = new Map()
 export default async function handler(req, res) {
-  const { VERCEL_ENV, VERCEL_URL, VERCEL_DEPLOYMENT_ID, GP_PREVIEW_RACES } = process.env
+  const deployment = process.env.VERCEL_DEPLOYMENT_ID
+  const origins = arenaOrigins(process.env)
   res.setHeader('Cache-Control', 'private, no-store')
-  if (
-    !archive ||
-    GP_PREVIEW_RACES !== '1' ||
-    VERCEL_ENV !== 'preview' ||
-    !VERCEL_URL ||
-    !VERCEL_DEPLOYMENT_ID
-  )
-    return res.writeHead(404).end()
-  const origin = 'https://' + VERCEL_URL
-  if (
-    req.method !== 'POST' ||
-    req.headers.host !== VERCEL_URL ||
-    req.headers.origin !== origin ||
-    req.headers['x-gp-rooms'] !== '1' ||
-    (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
-  )
-    return res.writeHead(403).end()
+  if (!archive || !origins.length || !deployment) return res.writeHead(404).end()
+  if (!acceptsDiscovery(req, origins)) return res.writeHead(403).end()
   const header = req.headers['x-gp-window']
   const window = routingWindow(header)
   if (!window) return res.writeHead(410).end()
@@ -35,8 +22,8 @@ export default async function handler(req, res) {
       starting.set(
         key,
         provision({
-          origin,
-          deployment: VERCEL_DEPLOYMENT_ID,
+          origin: origins.join(','),
+          deployment,
           token: getVercelOidcTokenSync(),
           archive,
           window,

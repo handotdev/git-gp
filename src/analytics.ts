@@ -26,7 +26,7 @@ type Events = {
 // A path segment can be a GitHub login and a fragment can contain a whole race.
 export function entryPath({ pathname, hash, searchParams }: URL) {
   if (hash.startsWith('#world=') || pathname !== '/') return '/:username'
-  if (hash.startsWith('#room=')) return '/room'
+  if (hash.startsWith('#room=') || hash.startsWith('#race=')) return '/room'
   if (hash.startsWith('#gp=')) return '/challenge'
   if (/^#(record|finish)=/.test(hash)) return '/results'
   if (hash || searchParams.has('film') || searchParams.has('reel')) return '/replay'

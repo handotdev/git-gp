@@ -103,6 +103,8 @@ async function page(index) {
     if (info.rounds[i] && !info.rounds[i].observed) info.rounds[i].observed = now()
   })
   await p.addInitScript(() => {
+    // Keep automated races out of the production analytics project.
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })
     window.lamps = []
     window.lampStats = []
     const times = []
@@ -243,6 +245,15 @@ async function check(p, key) {
   if (await p.locator('dialog[data-page=error]').count())
     throw Error('UI: ' + (await p.locator('#pit-title').textContent()))
 }
+async function checkColors(p, local, order = [0, 1]) {
+  const colors = ['Red', 'Blue']
+  assert.deepEqual(
+    await p.locator('.pit-driver strong').allTextContents(),
+    order.map((seat) => colors[seat]),
+  )
+  assert.equal(await p.locator('.pit-driver:has-text("(you)") strong').innerText(), colors[local])
+  assert.equal(await p.locator('.pit-driver').filter({ hasText: /\d/ }).count(), 0)
+}
 async function run() {
   const a = await page(0)
   await a.goto(base + (options.has('night') ? '/?night=1' : '/'))
@@ -287,6 +298,7 @@ async function run() {
   const c = await page(1)
   await c.goto(invite)
   await check(c, 'join')
+  assert.equal(await c.locator('.pit-welcome p').innerText(), 'You’ll drive the blue car.')
   // Grid-sized native dialogs in WebKit can expand a button to hundreds
   // of pixels, even though it still receives the click.
   const join = await pit(c, 'join').boundingBox()
@@ -309,6 +321,8 @@ async function run() {
   }
   await check(a, 'ready')
   await a.waitForSelector('[data-pit=ready]:enabled')
+  await c.waitForSelector('.pit-driver strong')
+  await many(peers, (p, j) => checkColors(p, j))
   if (suspended) {
     assert.equal(sessions[0].connected, 2)
     assert(a.url() === invite)
@@ -482,6 +496,7 @@ async function run() {
       const result = sessions[j].outcomes[i]
       assert(result?.times.every(Boolean) && result.why === 'finish', 'Did not both finish')
       const first = result.winner ?? 0
+      await checkColors(p, j, [first, 1 - first])
       const reported = await p.locator('.pit-drivers > div > strong').allTextContents()
       assert.deepEqual(
         reported,

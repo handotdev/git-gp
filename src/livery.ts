@@ -1,6 +1,6 @@
 export const redCar = '#f13c20'
 export const blueCar = '#2260ec'
-export const numberFor = (i: number) => (i === 0 ? '07' : '24')
+export const colorFor = (seat: number) => (seat === 0 ? 'Red' : 'Blue')
 // Tiny plan view of the open-wheel car. These paths also label the seats
 // in the invite and result without loading the model on the home page.
 function shape(blue: boolean, x: number, y: number) {

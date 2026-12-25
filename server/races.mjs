@@ -1,4 +1,5 @@
 import { invite } from './invite.mjs'
+import { acceptsSocket } from './hosting.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { course } from '../src/course.ts'
@@ -365,14 +366,8 @@ export function installRaces(server, options = {}) {
     })
   })
   const upgrade = (req, sock, head) => {
-    let allowed = false
-    try {
-      const origin = new URL(req.headers.origin)
-      allowed = process.env.GP_ALLOWED_ORIGIN
-        ? origin.origin === process.env.GP_ALLOWED_ORIGIN
-        : origin.host === req.headers.host && ['http:', 'https:'].includes(origin.protocol)
-    } catch {}
-    if (req.url !== '/api/race' || !allowed || bus.clients.size >= 160) return sock.destroy()
+    if (req.url !== '/api/race' || !acceptsSocket(req.headers) || bus.clients.size >= 160)
+      return sock.destroy()
     const ip = (process.env.GP_ALLOWED_ORIGIN && req.headers['x-real-ip']) || req.socket.remoteAddress
     bus.handleUpgrade(req, sock, head, (s) => bus.emit('connection', s, ip))
   }

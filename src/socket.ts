@@ -5,7 +5,7 @@ export async function socketURL(path: '/api/room' | '/api/race', invite?: string
     if (path === '/api/race') configured.pathname = configured.pathname.replace(/\/room$/, '/race')
     return configured.href
   }
-  if (import.meta.env.GP_PREVIEW_RACES) {
+  if (import.meta.env.GP_MANAGED_ROOMS) {
     // Every invite from one window shares the same public prefix. Do not
     // put the secret part, the calendar or seat ticket into an HTTP request.
     const shard = invite?.slice(0, 6)

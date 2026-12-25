@@ -197,7 +197,7 @@ async function invitations() {
   assert.equal(await c.getAttribute('[data-pit=audio]', 'aria-pressed'), 'true')
   assert.equal(await a.getAttribute('[data-pit=audio]', 'aria-pressed'), 'false')
   await c.tap('[data-pit=audio]')
-  assert.equal(await c.locator('.pit-driver:has-text("You"):has-text("24")').count(), 1)
+  assert.equal(await c.locator('.pit-driver:has-text("(you)") strong').innerText(), 'Blue')
   const third = await b.newPage()
   await third.goto(link)
   await third.click('[data-pit=join]')

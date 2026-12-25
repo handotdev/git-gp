@@ -1,4 +1,4 @@
-import { miniature, numberFor } from './livery.ts'
+import { miniature, colorFor } from './livery.ts'
 import type { Seat } from './contact.ts'
 import type { Status } from './race.ts'
 import './garage.css'
@@ -9,7 +9,7 @@ const shareIcon = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" strok
 export const pitButton = (name: string, text: string, secondary = false) =>
   `<button type="button" class="pit-action${secondary ? ' light' : ''}" data-pit="${name}">${text}</button>`
 export const driverBadge = (seat: number, me: number) =>
-  `<span class="pit-driver">${miniature(seat ? 'blue' : 'one')}<strong>${seat === me ? 'You' : 'Friend'}</strong><b class="${seat ? 'cobalt' : 'flame'}">${numberFor(seat)}</b></span>`
+  `<span class="pit-driver">${miniature(seat ? 'blue' : 'one')}<strong>${colorFor(seat)}</strong>${seat === me ? '<span>(you)</span>' : ''}</span>`
 
 // Native top layer keeps the modal above WebGL, traps focus, and leaves
 // the underlying form intact while the game and calendar load.
@@ -124,7 +124,7 @@ export class Garage {
     else if (id && !this.ticket) {
       this.open(
         'join',
-        `<div class="pit-welcome">${miniature('blue')}<h2 id="pit-title">Join your friend</h2><p>You’ll drive the blue car, 24.</p></div>${pitButton('join', 'Join race')}`,
+        `<div class="pit-welcome">${miniature('blue')}<h2 id="pit-title">Join your friend</h2><p>You’ll drive the blue car.</p></div>${pitButton('join', 'Join race')}`,
         'join',
       )
     } else start()

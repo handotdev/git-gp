@@ -1,4 +1,5 @@
 import { invite } from './invite.mjs'
+import { acceptsSocket } from './hosting.mjs'
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes, randomInt } from 'node:crypto'
 // A room exists only while the host is connected. All durable race data
@@ -42,14 +43,7 @@ export function installRooms(server, races) {
       sock.destroy()
       return
     }
-    let same = false
-    try {
-      const url = new URL(req.headers.origin)
-      same = process.env.GP_ALLOWED_ORIGIN
-        ? url.origin === process.env.GP_ALLOWED_ORIGIN
-        : url.host === req.headers.host && ['https:', 'http:'].includes(url.protocol)
-    } catch {}
-    if (!same || bus.clients.size >= 512) {
+    if (!acceptsSocket(req.headers) || bus.clients.size >= 512) {
       sock.destroy()
       return
     }

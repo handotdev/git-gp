@@ -192,16 +192,10 @@ body:has(.home) .gp-room::backdrop,
 .pit-driver strong {
   font-weight: 560;
 }
-.pit-driver b {
-  font-size: 13px;
-  font-weight: 680;
-  font-variant-numeric: tabular-nums;
-}
-.pit-driver .flame {
-  color: #c12f12;
-}
-.pit-driver .cobalt {
-  color: #1e54ce;
+.pit-driver > span {
+  font-size: 14px;
+  color: #55615c;
+  margin-left: -3px;
 }
 .pit-driver .tiny-car {
   width: 47px;

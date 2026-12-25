@@ -38,6 +38,10 @@ async function visit(path = '', phone = false) {
       : { viewport: { width: 1440, height: 900 } },
   )
   p.setDefaultTimeout(22000)
+  // Exercise the deployed site without generating analytics for test visits.
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })
+  })
   p.on('pageerror', (e) => {
     errors.push(e.message)
     console.error(e.message)
