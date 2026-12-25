@@ -28,7 +28,9 @@ const pit = (p, key) => p.locator('[data-pit=' + key + ']')
 const b = await browser()
 let engine = b
 const film = options.has('film')
+const dropout = options.has('dropout')
 const line = Object.keys(opening).find((k) => options.has(k))
+if (dropout) assert(!line && !film && !options.has('long') && !options.has('rematch'))
 const frame = []
 const net = process.env.NETWORK && (await network(source, process.env.NETWORK))
 const base = net?.origin ?? source
@@ -98,7 +100,7 @@ async function page(index) {
   }
   sessions.push(info)
   await p.exposeFunction('observedStart', (i) => {
-    if (info.rounds[i]) info.rounds[i].observed = now()
+    if (info.rounds[i] && !info.rounds[i].observed) info.rounds[i].observed = now()
   })
   await p.addInitScript(() => {
     window.lamps = []
@@ -416,6 +418,48 @@ async function run() {
         at(8750, () => shoot(round + '-mirror')),
         at(9100, () => a.keyboard.up('b')),
       ])
+    if (dropout) {
+      // A real reload of the in-progress driver must reclaim the car
+      // through sessionStorage without another join click or grid.
+      const before = frame[1].tick
+      assert(before > 600)
+      await key(c, 'w', false)
+      await c.reload()
+      await c.waitForSelector('.race-tools.go', { timeout: 15000 })
+      assert(c.url() === invite)
+      assert.equal(sessions[1].connected, 2)
+      const after = frame[1].tick
+      assert(after > before && frame[1].r === i && frame[0].r === i)
+      assert.equal(new Set(sessions.flatMap((s) => s.socket)).size, 1)
+      await key(c, 'w')
+      await wait(1000)
+      await shoot('restored')
+      await key(c, 'w', false)
+      const leave = now()
+      await c.close()
+      await wait(1250)
+      await shot(a, 'waiting')
+      const during = frame[0].tick
+      assert(during > after && !sessions[0].outcomes[i])
+      await a.waitForSelector('dialog[data-page=result]:has-text("Driver left")', { timeout: 23000 })
+      const elapsed = now() - leave
+      assert(elapsed >= 14500 && elapsed < 24000)
+      assert.equal(sessions[0].outcomes[i].why, 'left')
+      assert.equal(sessions[0].outcomes[i].winner, 0)
+      assert.equal(await pit(a, 'again').count(), 0)
+      await shot(a, 'departed')
+      await pit(a, 'exit').click()
+      await a.waitForSelector('.player-choice input[value=solo]:checked', { state: 'attached' })
+      assert(
+        await a.evaluate(
+          () => !location.hash && !Object.keys(localStorage).some((k) => /^gp\..+\./.test(k)),
+        ),
+      )
+      assert.equal(errors.length, 0)
+      sessions[0].dropout = { before, after, during, elapsed }
+      tell('Guest rejoined before leaving, host kept racing', sessions[0].dropout)
+      return
+    }
     if (options.has('short')) {
       if (film) await many(films, async (f, j) => (sessions[j].film = await f.stop()))
       if (errors.length) throw Error(errors[0])

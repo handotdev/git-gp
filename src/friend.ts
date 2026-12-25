@@ -245,9 +245,16 @@ export class Friend {
       this.course = t
       this.hooks.prepare(t, m.seat).then(
         () => {
+          if (this.ended) return
+          // Compiling shaders can block the first echoes for a second
+          // on a phone. Measure the start offset and connection quality
+          // from fresh round trips after both graphics passes have drawn.
           this.loaded = true
-          this.prepare()
-          this.update()
+          this.synced = false
+          this.helloAt = performance.now()
+          this.clock.measureFrom(this.helloAt)
+          this.pingAt = 0
+          this.heartbeat()
         },
         () => this.fail('graphics'),
       )

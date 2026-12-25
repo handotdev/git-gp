@@ -227,6 +227,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
     readyToPrime = true
     dirty = true
   }
+  // Auto can switch from the lens buffer to the canvas on a slow
+  // device. Those shaders have different colour output. Warm them with
+  // the actual driving materials here, before the first braking zone.
+  function primeCanvas() {
+    if (world.high && pref.quality === 'Auto') world.renderer.render(world.scene, world.camera)
+  }
   // A fresh calendar replaces materials and
   // their GPU programs. Prepare those passes once per world, including
   // the direct road, shadow, reflection and rear-facing paths.
@@ -235,6 +241,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const car = start()
     const ghost = { ...car, s: -12 }
     world.frame(car, 6.99, 0, pref.motion, ghost)
+    if (!friend) primeCanvas()
     mirror(world, car, ghost, true)
     if (world.high) world.frame(car, 2.41)
     world.frame(car, 2.08)
@@ -866,7 +873,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     if (intro <= 1 && !outro) prime()
     const match = friend?.sim
-    world.strike = match?.strike
+    world.strike = match?.strike?.audioOnly ? undefined : match?.strike
     world.traffic = match
       ? { car: match.rival, trace: match.rivalTrace, touch: match.predicted.touch }
       : undefined
@@ -2102,9 +2109,11 @@ export function startGame(landing: () => void, physical: Set<string>) {
           const launch = { ...cars[seat], v: 8, accel: 17, boost: 1 }
           world.traffic = { car: launch, trace: () => launch }
           world.frame(launch, GO, 0, false, rival, () => launch)
+          primeCanvas()
           world.traffic = undefined
         }
         world.frame(cars[seat], 6.9, 0, pref.motion, rival)
+        if (pref.motion) primeCanvas()
         mirror(world, cars[seat], rival, true)
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),

@@ -25,14 +25,21 @@ export class RaceClock {
   private goal = 0
   private offset = 0
   private previous = -Infinity
+  private since = -Infinity
   rtt = 0
   jitter = 0
   reset(server: number, local: number) {
-    this.samples = []
+    this.measureFrom(local)
     this.previous = -Infinity
     this.offset = this.goal = server - local
   }
+  measureFrom(local: number) {
+    this.since = local
+    this.samples = []
+    this.rtt = this.jitter = 0
+  }
   pong(sent: number, received: number, server: number) {
+    if (sent < this.since) return
     const rtt = received - sent
     if (rtt < 0 || rtt > 2000) return
     this.jitter = mix(this.jitter, this.rtt ? Math.abs(this.rtt - rtt) : 0, 0.2)
@@ -55,7 +62,7 @@ export class RaceClock {
 type Offset = { s: number; u: number }
 const zero = () => ({ s: 0, u: 0 })
 const distance = (a: Car, b: Car) => Math.hypot(a.s - b.s, a.u - b.u)
-export type Strike = Touch & { age: number; pan: number; power: number; speed: number }
+export type Strike = Touch & { age: number; pan: number; power: number; speed: number; audioOnly: boolean }
 export type Correction = {
   tick: number
   base: number
@@ -207,12 +214,12 @@ export class Prediction {
     }
     this.revision = true
   }
-  private take(at: number, c: number) {
+  private take(at: number, c: number, confirm = false) {
     // Close racing benefits from a short confirmed input horizon even on
     // a straight. Seal held controls regularly, still using the same batch cap.
     const [a, b] = this.predicted.cars
     const interval = Math.abs(a.s - b.s) < 15 ? 4 : 11
-    if (c === this.previous && at - this.sampled < interval) return
+    if (!confirm && c === this.previous && at - this.sampled < interval) return
     this.previous = c & 127
     this.sampled = at
     const item: Command = [++this.seq, at, c]
@@ -308,6 +315,21 @@ export class Prediction {
       this.restoring = false
     }
     this.predicted = m
+    // The owner can settle a tick as soon as both sequences extend
+    // past it. After a predicted hit, send a held control on the very
+    // next draw instead of waiting for the usual four ticks. It goes
+    // through the same rate limit and never reports a collision.
+    const hit = m.touch?.tick
+    if (
+      hit &&
+      hit > anchor &&
+      hit < m.tick &&
+      this.sampled > 0 &&
+      this.sampled <= hit &&
+      !this.coasting &&
+      !m.cars[this.seat].finish
+    )
+      this.take(m.tick, this.previous, true)
     // Only a tick that was resolved by the owner can fire a one-shot.
     // Coalesce successive axle contacts into one sound and camera cue.
     if (this.strike) {
@@ -315,15 +337,20 @@ export class Prediction {
       if (this.strike.age > 0.46) this.strike = undefined
     }
     const contact = base?.touch
-    if (contact && contact.tick > this.knock && m.tick - contact.tick < 43) {
-      if (contact.tick - this.knock >= 21) {
+    if (contact && contact.tick > this.knock) {
+      // A blocked stream can deliver an entire impact late. Give it a
+      // quieter sound, without a second camera kick or sparks in empty
+      // air. Use elapsed time even when prediction has hit its tick cap.
+      const delay = ms - contact.tick * TICK_MS
+      if (contact.tick - this.knock >= 21 && delay <= 600) {
         const speed = (m.cars[0].v + m.cars[1].v) * 0.5
         this.strike = {
           ...contact,
           speed,
           age: 0,
           pan: contact.side * (this.seat ? -1 : 1),
-          power: Math.sqrt(clamp((contact.strength - 0.17) / 6.8)),
+          audioOnly: delay > 250,
+          power: Math.sqrt(clamp((contact.strength - 0.17) / 6.8)) * (1 - 0.62 * smooth(210, 500, delay)),
           s: contact.s + clamp((speed * (m.tick - contact.tick)) / 120, -3, 15),
         }
       }

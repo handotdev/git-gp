@@ -20,6 +20,9 @@ if (line)
     'Use the quarter or brush line with two manual throttles',
   )
 const hz = Number(process.env.HZ || 60)
+const rate = Number(process.env.CPU || 1)
+const night = process.env.NIGHT === '1'
+assert(rate >= 1 && rate <= 12 && (rate === 1 || process.env.PHONE === '1'))
 const start = performance.now()
 const b = await browser()
 const log = (...args) => console.log(Math.round((performance.now() - start) / 1000) + 's', ...args)
@@ -123,7 +126,14 @@ function instrument(hz) {
         ])
       if (m.strike && lastHit !== m.strike) {
         lastHit = m.strike
-        d.hits.push([m.strike.tick, m.predicted.tick, m.strike.strength])
+        d.hits.push([
+          m.strike.tick,
+          m.predicted.tick,
+          m.strike.strength,
+          m.strike.audioOnly,
+          !!world.strike,
+          m.strike.power,
+        ])
       }
       const actual = m.predicted.cars[m.seat],
         rival = m.predicted.cars[m.other]
@@ -238,9 +248,10 @@ function summarize(data, gateway) {
     backward: stats(wrong),
     weakFrames: seats.filter((r) => r[21]).length,
     strikes: data.hits.length,
+    soft: data.hits.filter((r) => r[3]).length,
     rtt: gateway?.roundTrip,
-    downBps: gateway && Math.round((gateway.rx * 1000) / running),
-    upBps: gateway && Math.round((gateway.tx * 1000) / running),
+    downBps: gateway && Math.round((gateway.driving.rx * 1000) / gateway.driving.ms),
+    upBps: gateway && Math.round((gateway.driving.tx * 1000) / gateway.driving.ms),
     suppressed: gateway?.skipped,
     transportDrops: gateway?.drops,
   }
@@ -343,7 +354,13 @@ async function measure(name) {
         isMobile: touch,
         hasTouch: touch,
       })
-      if (touch) await useTouch(p)
+      if (touch) {
+        await useTouch(p)
+        if (rate > 1) {
+          const client = await p.context().newCDPSession(p)
+          await client.send('Emulation.setCPUThrottlingRate', { rate })
+        }
+      }
       p.on('websocket', (ws) => {
         if (!ws.url().endsWith('/api/race')) return
         ws.on('framereceived', ({ payload }) => {
@@ -356,16 +373,28 @@ async function measure(name) {
       p.on('pageerror', (e) => errors.push(e.name))
       p.setDefaultTimeout(20000)
       await p.addInitScript(instrument, hz)
+      if (name === 'late')
+        await p.addInitScript(() => {
+          // One filter attack per confirmed knock, separate from engine
+          // and rail sounds. Observe scheduling without recording any audio.
+          const set = AudioParam.prototype.setValueAtTime
+          window.audioTicks = []
+          AudioParam.prototype.setValueAtTime = function (hz, at) {
+            if (hz === 2860) window.audioTicks.push(window.gp?.friend?.sim?.strike?.tick)
+            return set.call(this, hz, at)
+          }
+        })
       pages.push(p)
     }
     const [a, c] = pages
-    await a.goto(net.origin)
+    await a.goto(net.origin + (night ? '/?night=1' : ''))
     await a.waitForFunction(() => !!window.gp)
     if (!solo) await a.locator('.player-choice label').nth(1).click()
     await a.click('[data-do=example]')
     if (!solo) {
       await c.goto(await a.locator('dialog input').inputValue())
       await c.click('[data-pit=join]')
+      if (name === 'late') await a.click('[data-pit=audio][aria-pressed=false]')
       await a.click('[data-pit=ready]:enabled')
     }
     await many(async (p, i) => {
@@ -413,13 +442,15 @@ async function measure(name) {
       }
     })
     await wait(duration * 1000)
-    const data = await many((p) => p.evaluate(() => meters))
+    const data = await many((p) => p.evaluate(() => ({ ...meters, audioTicks: window.audioTicks })))
     const gateway = net.clients.map((c) => c.report)
     const summary = data.map((d, i) => summarize(d, gateway[i]))
     for (const [i, d] of data.entries()) d.state = states[i]
     const paired = solo ? undefined : agreement(data)
     const report = {
       case: name,
+      touchCpuFactor: rate,
+      night,
       line: line ?? 'rub',
       duration,
       hz,
@@ -469,13 +500,44 @@ async function measure(name) {
     if (process.env.PHONE === '1') assert.equal(data.at(-1).method, 'touch')
     assert(data.every((d) => !d.early && d.input.length >= 0.9 * d.events && d.events > 5))
     if (!solo) {
+      if (name === 'late') {
+        assert(gateway.every((g) => g.down.stalls === 1))
+        for (const d of data) {
+          const [tick, shown, , soft, visual] = d.hits[0]
+          assert.equal(tick, paired.impactTicks[0])
+          assert(soft && !visual && shown - tick > 30)
+          assert.equal(new Set(d.hits.map((h) => h[0])).size, d.hits.length)
+        }
+        assert.deepEqual(
+          data[0].audioTicks,
+          data[0].hits.map((h) => h[0]),
+        )
+        assert.deepEqual(data[1].audioTicks, [])
+      }
       assert.equal(gateway.length, 2)
-      assert(gateway.every((g) => !g.drops && g.maxRate <= 45))
+      assert(gateway.every((g) => !g.drops && g.maxRate <= 45 && g.driving.rtt.n > 0))
       assert(summary.every((d) => d.fighting.max < 0.00001 && d.strikes))
-      for (const d of summary) {
-        if (d.openLane.n && name !== 'ordinary' && name !== 'clean')
-          assert(d.openLane.min >= 1 && d.atReach.max <= 1.55)
-        else assert(d.atReach.max === 0)
+      for (const [seat, d] of summary.entries()) {
+        if (!d.openLane.n || name === 'clean') {
+          assert(d.atReach.max === 0)
+          continue
+        }
+        assert(d.openLane.min >= 1 && d.atReach.max <= 1.55)
+        if (name !== 'ordinary') continue
+        // When a draw repeats a physics tick and a late brake arrives
+        // between draws, don't force the car to reverse on screen. Only
+        // allow it to hold its previous place in a completely separate
+        // lane and require exact spacing on the next simulated step.
+        const rows = data[seat].samples
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i]
+          if (!r[23]) continue
+          const prev = rows[i - 1]
+          assert(prev && r[0] === prev[0])
+          assert(Math.abs(r[12] - prev[12]) < 1e-6 && r[4] < 0.25)
+          const next = rows.slice(i + 1).find((x) => x[0] > r[0])
+          assert(next && next[4] != null && next[4] < 1e-6)
+        }
       }
       // In the extra four metres before contact, a correction can use
       // spare room to keep the leading car rolling forwards under braking.

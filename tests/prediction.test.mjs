@@ -34,6 +34,36 @@ test('race clock rejects queue spikes, estimates the midpoint and never rewinds 
   assert(Math.abs(c.time(4010) - 4710) < 9)
 })
 
+test('lobby compilation cannot label a healthy race weak, or mask a later network stall', () => {
+  const c = new RaceClock()
+  c.reset(120, 0)
+  // A slow graphics setup blocks the browser from dispatching the
+  // server's first replies. Their wire time alone would have been 80 ms.
+  c.pong(0, 1180, 160)
+  c.pong(95, 1184, 255)
+  c.pong(190, 1188, 350)
+  assert(c.synchronized)
+  assert(c.rtt > 205)
+  c.measureFrom(1200)
+  c.pong(420, 1215, 580)
+  assert.equal(c.rtt, 0)
+  assert(!c.synchronized)
+  for (let t = 1300; t < 4000; t += 900) c.pong(t, t + 80, t + 160)
+  assert.equal(c.rtt, 80)
+  assert.equal(c.jitter, 0)
+  assert(c.synchronized)
+  assert(Math.abs(c.time(4100) - 4220) < 1)
+  for (let t = 4200; t < 7500; t += 910) c.pong(t, t + 350, t + 295)
+  assert(c.rtt > 205)
+  const before = c.time(8000)
+  c.measureFrom(8010)
+  assert(c.time(7995) >= before)
+  c.reset(0, 8200)
+  assert(!c.synchronized)
+  assert.equal(c.rtt, 0)
+  assert.equal(c.jitter, 0)
+})
+
 test('hold through red, predict the first local tick and replay unacknowledged commands', () => {
   for (const seat of [0, 1]) {
     const a = new Authority(road, 0),
@@ -356,5 +386,69 @@ test('a late brake into a squeeze keeps both views on the exact collision footpr
         if ((Math.abs(rival.s - driver.s) <= 6 && air <= 1) || m.rub) assert(error < 1e-6)
         assert(penetration(road, p.own, p.rival) < 0.002)
       }
+    }
+})
+
+test('release the first impact tick to the owner without predicting a knock', () => {
+  for (const side of [0, 1]) {
+    const owner = new Authority(road, 0)
+    Object.assign(owner.match.cars[side], { s: 0, u: 0, v: 82 })
+    Object.assign(owner.match.cars[1 - side], { s: 5.25, u: 0, v: 40 })
+    const pair = [0, 1].map((i) => new Prediction(road, i, 0))
+    for (const p of pair) {
+      p.drive(-500, gas, 0)
+      owner.accept(p.seat, p.drain(0).commands)
+    }
+    const start = frame(owner)
+    for (const p of pair) {
+      p.receive(start)
+      const m = p.drive(at(2), gas, 0)
+      assert.equal(m.touch?.tick, 1)
+      assert.equal(p.strike, undefined)
+      const batch = p.drain(500 + at(2))
+      assert.deepEqual(batch?.commands, [[2, 2, 23]])
+      owner.accept(p.seat, batch.commands)
+    }
+    // Both drivers held the same throttle on the following tick.
+    // No extra server timeout is necessary to establish the hit.
+    assert.equal(owner.target(at(2)), 1)
+    owner.advance(1)
+    assert.equal(owner.match.touch.tick, 1)
+    for (const p of pair) {
+      p.receive(frame(owner))
+      p.drive(at(3), turn, 0)
+      const cue = p.strike
+      assert.equal(cue?.tick, 1)
+      assert(p.drain(500 + at(3)).commands.at(-1)[2] !== 23)
+      p.receive(frame(owner))
+      p.drive(at(4), turn, 0)
+      assert.equal(cue, p.strike)
+    }
+  }
+})
+
+test('an impact held up by a network stall plays one soft knock without a delayed visual kick', () => {
+  const owner = new Authority(road, 0)
+  advance(owner, 80)
+  const atHit = 80
+  owner.match.touch = { tick: atHit, s: 5, u: -1, strength: 6.97, side: -1, scrub: 1 }
+  for (const lag of [90, 180, 300, 458, 576, 614, 1230])
+    for (const seat of [0, 1]) {
+      const p = new Prediction(road, seat, 0)
+      p.receive(frame(owner))
+      const time = at(atHit) + lag
+      p.drive(time, gas, 0)
+      const cue = p.strike
+      if (lag > 600) assert.equal(cue, undefined)
+      else {
+        assert.equal(cue.tick, atHit)
+        assert.equal(cue.audioOnly, lag > 250)
+        assert(cue.power > 0 && cue.power <= 1)
+        if (lag < 200) assert(cue.power > 0.99)
+        if (lag > 300) assert(cue.power < 0.5)
+      }
+      p.receive(frame(owner))
+      p.drive(time + 20, gas, 0)
+      assert.equal(p.strike, cue)
     }
 })

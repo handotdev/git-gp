@@ -11,6 +11,7 @@ const cases = {
   difficult: [150, 30, 250],
   asymmetric: [150, 30, 250],
   skipped: [80, 15, 0, 4],
+  late: [150, 30, 0, 0, 250],
 }
 const round = (n) => +n.toFixed(3)
 export function stats(points) {
@@ -111,13 +112,17 @@ export async function network(url, name) {
         down = channel(params, 'down', index)
       const pings = new Map(),
         latencies = [],
+        racing = [],
         inputDelay = [],
         upTimes = []
       const metrics = { index, params, rx: 0, tx: 0, frames: 0, skipped: 0, drops: 0, sent: 0 }
       const server = new WebSocket(target.origin.replace('http:', 'ws:') + '/api/race', {
         origin: target.origin,
       })
-      let nextUp = 220,
+      // Separate cold room setup and light synchronization from traffic
+      // after the first moving snapshot actually reached this socket.
+      let moving,
+        nextUp = 220,
         nextDown = 446,
         hold = false,
         lastTouch,
@@ -176,6 +181,8 @@ export async function network(url, name) {
             nextDown += 1439 - index * 93
           }
           const hit = m.touch?.tick
+          // Block the first confirmed hit itself, keeping later packets in order.
+          if (params[4] && hit && !lastTouch) wait = params[4]
           if (params[3] && m.tick > 0 && hit === lastTouch && metrics.frames % params[3] === 0) {
             metrics.skipped++
             return
@@ -183,9 +190,14 @@ export async function network(url, name) {
           lastTouch = hit
         }
         down.push(() => {
+          if (!moving && m.t === 'frame' && m.tick > 0)
+            moving = { start: performance.now(), rx: metrics.rx, tx: metrics.tx }
           metrics.rx += bytes.length
           if (m.t === 'pong' && pings.has(m.stamp)) {
-            latencies.push(performance.now() - pings.get(m.stamp))
+            const stamp = pings.get(m.stamp)
+            const elapsed = performance.now() - stamp
+            latencies.push(elapsed)
+            if (moving && stamp >= moving.start) racing.push(elapsed)
             pings.delete(m.stamp)
           }
           deliver(client, bytes)
@@ -212,6 +224,12 @@ export async function network(url, name) {
             up: up.report,
             down: down.report,
             roundTrip: stats(latencies),
+            driving: moving && {
+              ms: round(performance.now() - moving.start),
+              rx: metrics.rx - moving.rx,
+              tx: metrics.tx - moving.tx,
+              rtt: stats(racing),
+            },
             inputDelay: stats(inputDelay),
             maxRate,
           }
