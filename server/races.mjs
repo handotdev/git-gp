@@ -105,6 +105,17 @@ export function installRaces(server, options = {}) {
         client.close(1000)
       }
   }
+  function depart(r, seat) {
+    if (r.phase !== 'race' || !r.a.match.cars[seat].finish) return close(r, 'left', seat)
+    // The first driver has banked a finish. A departure must not turn
+    // the other driver's lap into a DNF. Leave the ordinary finish clock
+    // running, with no opportunity to join or rematch the empty seat.
+    const client = r.clients[seat]
+    r.clients[seat] = r.keys[seat] = r.missing[seat] = null
+    r.retired = true
+    client?.close(1000)
+    status(r, now())
+  }
   function pump() {
     const time = now()
     for (const r of pool.values()) {
@@ -116,7 +127,7 @@ export function installRaces(server, options = {}) {
         (t) => t !== null && time - t > (r.phase === 'lobby' ? Math.max(grace, 45000) : grace),
       )
       if (missing >= 0) {
-        close(r, 'left', missing)
+        depart(r, missing)
         continue
       }
       // A background tab or a blocked renderer may still have a healthy
@@ -138,8 +149,10 @@ export function installRaces(server, options = {}) {
       const first = r.a.firstFinish
       const outcome = r.a.advance(to, options.trace ? (value) => r.tape.push(value) : undefined)
       stats.ticks += r.a.match.tick - start
-      if (outcome) complete(r, outcome, time)
-      else if (event !== r.a.match.touch || first !== r.a.firstFinish) snapshot(r, time, true)
+      if (outcome) {
+        complete(r, outcome, time)
+        if (r.retired) close(r, 'left')
+      } else if (event !== r.a.match.touch || first !== r.a.firstFinish) snapshot(r, time, true)
       else if (r.a.match.tick - r.previous >= 5) snapshot(r, time)
     }
     for (const s of bus.clients) {
@@ -223,7 +236,8 @@ export function installRaces(server, options = {}) {
         r.missing[seat] = null
         if (former) reject(former, 'replaced')
         if (r.phase === 'grid' && time < r.launch) resetStart(r, time)
-        if (r.phase === 'lobby') r.prepared[seat] = r.ready[seat] = false
+        // Refresh always replaces the old tab's vote and readiness.
+        r.prepared[seat] = r.ready[seat] = r.again[seat] = false
       } else return reject(s, 'bad')
       s.joined = true
       send(s, {
@@ -261,13 +275,13 @@ export function installRaces(server, options = {}) {
       if (!pool.has(r.id) || r.clients[seat] !== s) return
       if (m.t === 'ping' && Number.isFinite(m.stamp))
         return send(s, { t: 'pong', stamp: m.stamp, now: time })
-      if (m.t === 'leave') return close(r, 'left', seat)
+      if (m.t === 'leave') return depart(r, seat)
       if (m.r !== r.a.round) return
       switch (m.t) {
         case 'prepared':
         case 'ready': {
           if (m.tag !== r.tag) return reject(s, 'version')
-          if (r.phase !== 'lobby' && r.phase !== 'result') return
+          if (r.phase === 'grid' || (r.phase !== 'lobby' && m.t === 'ready')) return
           if (m.t === 'prepared') r.prepared[seat] = true
           if (m.t === 'ready' && r.prepared[seat] && r.phase === 'lobby') r.ready[seat] = true
           if (r.ready.every(Boolean) && r.clients.every(Boolean) && r.phase === 'lobby') {
@@ -296,7 +310,7 @@ export function installRaces(server, options = {}) {
           else status(r, time)
           break
         case 'again':
-          if (r.phase !== 'result') return
+          if (r.phase !== 'result' || !r.prepared[seat]) return
           r.again[seat] = true
           if (r.again.every(Boolean) && r.clients.every(Boolean)) {
             r.expires = r.created + 35 * minute

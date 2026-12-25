@@ -142,8 +142,46 @@ async function reconnect() {
   }
 }
 
+// Real-clock check. Leave on purpose after the first finish, while
+// the other driver's steering and timer must still be live.
+async function leaveAtFinish() {
+  const out = process.env.OUT || '.work/two-drivers'
+  const { a, c, join, both, finished, close, screenshot } = await drivers(b)
+  try {
+    await join()
+    await a.click('[data-pit=ready]')
+    await both((p) => p.waitForSelector('.race-tools'))
+    await a.keyboard.down('w')
+    await c.waitForFunction(() => gp.car.ticks >= 960, {}, { timeout: 30000 })
+    await c.keyboard.down('w')
+    await a.waitForFunction(() => gp.friend.sim.own.finish > 0, null, { timeout: 150000 })
+    await a.waitForTimeout(500)
+    await screenshot(a, 'first-finish')
+    await a.keyboard.press('Escape')
+    await a.click('[data-pit=exit]')
+    await a.waitForSelector('.home')
+    await c.waitForFunction(() => gp.friend.state.phase === 'race' && !gp.friend.state.connected[0])
+    await screenshot(c, 'still-racing')
+    await c.waitForSelector('dialog[data-page=result]', { timeout: 45000 })
+    const score = finished[1].at(-1)
+    assert.equal(score.why, 'finish')
+    assert(score.margin > 1000 && score.winner === 0 && score.times.every(Boolean))
+    assert.equal(score.times[1] - score.times[0], score.margin)
+    await c.waitForSelector('[data-pit=again]', { state: 'hidden' })
+    await screenshot(c, 'both-times')
+    await c.click('[data-pit=exit]')
+    await c.waitForSelector('.home')
+    assert.deepEqual(await both((p) => p.evaluate(() => scoreKeys())), [[], []])
+    await writeFile(out + '/late.json', JSON.stringify(score))
+    console.log('Finish preserved after the winner left', score)
+  } finally {
+    await close()
+  }
+}
+
 try {
-  if (process.argv.includes('friend')) await reconnect()
+  if (process.argv.includes('finish')) await leaveAtFinish()
+  else if (process.argv.includes('friend')) await reconnect()
   else
     for (const stage of ['home', 'waiting', 'intermission', 'away']) {
       const { a, challenger, link } = await create()

@@ -259,6 +259,7 @@ test('authoritative clocks, finish through disconnection, trace replay and remat
   await f.driveTo(r.a.match.tick + 125, players)
   assert(r.a.match.cars[index].finish)
   players[index] = await f.enter({ t: 'join', id: p.seat.id, ticket: p.seat.ticket })
+  players[index].send({ t: 'prepared', tag: p.seat.tag, r: 0 })
   await f.driveTo(19000, players)
   const outcomes = await Promise.all(players.map((p) => p.get('status', (m) => m.phase === 'result')))
   assert.deepEqual(outcomes[0].outcome, outcomes[1].outcome)
@@ -452,4 +453,67 @@ test('a live socket without a rendered red grid cannot forfeit the start', async
   assert(r.a.match.cars[0].u < 0)
   await f.start([a, b], held.r)
   assert.equal(r.phase, 'race')
+})
+
+test('the leader can leave after finishing without costing the second driver a time', async (t) => {
+  for (const deliberate of [true, false]) {
+    const f = await fixture(t, { grace: 650 })
+    const seats = await f.pair()
+    const index = deliberate ? 0 : 1,
+      done = seats[index],
+      chasing = seats[1 - index]
+    await f.start(seats)
+    const room = f.service.pool.get(done.seat.id)
+    for (const [i, c] of room.a.match.cars.entries()) {
+      c.s = room.a.track.length - (i === index ? 0.2 : 132)
+      c.v = 48
+    }
+    await f.advance(180)
+    const first = room.a.match.cars[index].finish
+    assert(first)
+    if (deliberate) done.send({ t: 'leave' })
+    else done.s.terminate()
+    await chasing.get('status', (s) => !s.connected[index] && s.phase === 'race')
+    await f.advance(800)
+    assert.equal(room.phase, 'race')
+    const attempt = await f.open({ t: 'join', id: done.seat.id, ticket: done.seat.ticket })
+    assert.equal((await attempt.get('error')).why, 'seat')
+    await f.driveTo(800, seats)
+    const { outcome } = await chasing.get('status', (m) => m.phase === 'result')
+    assert.equal(outcome.winner, index)
+    assert.equal(outcome.why, 'finish')
+    assert.equal(outcome.times[index], first)
+    assert.equal(outcome.margin, outcome.times[1 - index] - first)
+    assert(outcome.margin > 650)
+    assert.equal((await chasing.get('error')).why, 'left')
+    assert(!f.service.pool.size)
+  }
+})
+test('a reload on the result sheet clears the old vote and requires fresh preparation', async (t) => {
+  const f = await fixture(t)
+  const [a, b] = await f.pair()
+  await f.start([a, b])
+  const room = f.service.pool.get(a.seat.id)
+  for (const c of room.a.match.cars) {
+    c.s = room.a.track.length - 0.2
+    c.v = 54
+  }
+  await f.advance(181)
+  await b.get('status', (m) => m.phase === 'result')
+  b.send({ t: 'again', r: 0 })
+  await a.get('status', (m) => m.phase === 'result' && m.again[1])
+  const replacement = await f.enter({ t: 'join', id: b.seat.id, ticket: b.seat.ticket })
+  const status = await replacement.get('status', (m) => m.phase === 'result')
+  assert.deepEqual(status.again, [false, false])
+  assert.deepEqual(status.prepared, [true, false])
+  a.send({ t: 'again', r: 0 })
+  replacement.send({ t: 'again', r: 0 })
+  replacement.send({ t: 'ping', stamp: 4 })
+  await replacement.get('pong')
+  assert.equal(room.phase, 'result')
+  replacement.send({ t: 'prepared', tag: b.seat.tag, r: 0 })
+  await replacement.get('status', (m) => m.prepared[1])
+  assert.equal(room.phase, 'result')
+  replacement.send({ t: 'again', r: 0 })
+  await a.get('status', (m) => m.phase === 'grid' && m.r === 1)
 })

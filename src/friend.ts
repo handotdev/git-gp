@@ -9,6 +9,9 @@ import {
   PROTOCOL,
   CHECK_LIGHTS,
   COMMIT_START,
+  TICK_MS,
+  LAST_CAR,
+  RACE_LIMIT,
   raceYear,
   signature,
   REJOIN,
@@ -58,6 +61,7 @@ export class Friend {
   private retryAt = 0
   private helloAt = 0
   private heard = 0
+  private weakUntil = 0
   private pingAt = 0
   private ended = false
   private sequence = 0
@@ -179,6 +183,8 @@ export class Friend {
     const now = performance.now()
     if (!this.retryAt) this.retryAt = now
     if (!this.panel.ticket || now - this.retryAt >= REJOIN) return this.fail('connection')
+    const rematch = this.panel.button('again')
+    if (rematch) rematch.disabled = true
     this.panel.note('Reconnecting…')
     clearTimeout(this.retryTimer)
     this.retryTimer = window.setTimeout(() => void this.open(), now - this.retryAt < 2000 ? 300 : 1000)
@@ -297,8 +303,21 @@ export class Friend {
       const ready = s.again[this.panel.seat],
         other = s.again[this.panel.seat === 0 ? 1 : 0]
       const again = this.panel.button('again')
-      if (again) again.disabled = ready
-      this.panel.note(ready ? 'Waiting for your friend…' : other ? 'Your friend wants a rematch.' : '')
+      const prepared = s.prepared[this.panel.seat] && this.connected && this.synced
+      if (again) again.disabled = ready || !prepared
+      this.panel.note(
+        !this.connected
+          ? 'Reconnecting…'
+          : !prepared
+            ? 'Preparing your car…'
+            : !s.connected[1 - this.panel.seat]
+              ? 'Friend reconnecting…'
+              : ready
+                ? 'Waiting for your friend…'
+                : other
+                  ? 'Your friend wants a rematch.'
+                  : '',
+      )
     } else if (this.synced && this.loaded && this.sim && s.r !== this.statusRound) {
       this.statusRound = s.r
       this.running = true
@@ -309,11 +328,18 @@ export class Friend {
   }
   get warning() {
     if (this.disconnected || performance.now() - this.heard > 1200) return 'Reconnecting…'
-    if (this.state?.connected.some((v) => !v)) return 'Friend reconnecting…'
+    const rivalFinished = this.sim?.rival.finish
+    if (!rivalFinished && this.state?.connected.some((v) => !v)) return 'Friend reconnecting…'
     // Between the lights there are only heartbeat messages, up to one second apart.
     if (this.state?.phase !== 'race') return ''
-    if (this.clock.rtt > 205 || this.clock.jitter > 70 || performance.now() - this.heard > 490)
-      return 'Weak connection'
+    if (this.sim && !this.sim.own.finish) {
+      const ticks =
+        Math.min(RACE_LIMIT, rivalFinished ? Math.ceil(rivalFinished / TICK_MS) + LAST_CAR : Infinity) -
+        this.sim.predicted.tick
+      const left = Math.ceil((ticks * TICK_MS) / 1000)
+      if (left > 0 && left <= 10) return left + ' s to finish'
+    }
+    if (performance.now() < this.weakUntil) return 'Weak connection'
     return ''
   }
   drive(input: () => Input) {
@@ -324,6 +350,16 @@ export class Friend {
     const time = this.clock.time(now) - s.launch
     // Keep all five lamps on if the confirmation is still in flight.
     const ms = s.phase === 'grid' && !s.armed ? Math.min(-1, time) : time
+    // A jammed queue can hide several commands in a row without moving
+    // the smoothed ping. Hold the message long enough to be readable.
+    if (
+      s.phase === 'race' &&
+      (this.clock.rtt > 205 ||
+        this.clock.jitter > 70 ||
+        now - this.heard > 235 ||
+        ms - (sim.base?.tick ?? 0) * TICK_MS > 335)
+    )
+      this.weakUntil = now + 1200
     sim.drive(ms, this.menuOpen || document.hidden ? idle : input, this.clock.jitter)
     if (!this.disconnected && (this.socket?.bufferedAmount ?? 0) < 8192) {
       const batch = sim.drain(now)
@@ -372,7 +408,14 @@ export class Friend {
     if (a === 'ready' && this.ticket && !document.hidden && s.phase === 'lobby' && this.connected) {
       this.panel.button('ready')!.disabled = true
       this.send({ t: 'ready', tag: this.ticket.tag, r: s.r })
-    } else if (a === 'again' && s.phase === 'result') {
+    } else if (
+      a === 'again' &&
+      s.phase === 'result' &&
+      !document.hidden &&
+      this.connected &&
+      this.synced &&
+      s.prepared[this.panel.seat]
+    ) {
       this.panel.button('again')!.disabled = true
       this.send({ t: 'again', r: s.r })
     } else if (this.menuOpen) {
