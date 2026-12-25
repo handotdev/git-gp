@@ -4,7 +4,7 @@ import { base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir } from 'node:fs/promises'
 
-export async function drivers(b, { phone = false, origin = base, night = false, init } = {}) {
+export async function drivers(b, { phone = false, origin = base, night = false, init, soloRead } = {}) {
   const errors = [],
     opened = [[], []],
     finished = [[], []]
@@ -20,6 +20,7 @@ export async function drivers(b, { phone = false, origin = base, night = false, 
     })
     p.setDefaultTimeout(18000)
     p.on('request', (r) => {
+      if (r.method() === 'GET' && new URL(r.url()).pathname === '/api/record' && soloRead?.(i)) return
       if (new URL(r.url()).pathname.match(/^\/api\/(record|oauth|claim)/))
         errors.push('unexpected record request')
     })

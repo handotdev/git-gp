@@ -365,7 +365,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       requestAnimationFrame(animate)
     }
   }
-  function home() {
+  function home(updateLocation = true) {
     clearTimeout(rollover)
     league = undefined
     rankedGhost = undefined
@@ -393,7 +393,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     driver = new Recorder(track)
     landing()
     dirty = true
-    route()
+    if (updateLocation) route()
     markNight()
   }
   function best(t = track): Race | undefined {
@@ -2135,7 +2135,8 @@ export function startGame(landing: () => void, physical: Set<string>) {
       exit() {
         friend = undefined
         if (world) world.strike = world.traffic = undefined
-        if (view !== 'home') home()
+        // Garage manages history. Back or another invite may already have a new destination.
+        if (view !== 'home') home(false)
         else {
           setTrack(cup.tracks[0])
           remap()

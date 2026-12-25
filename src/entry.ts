@@ -129,8 +129,13 @@ else {
   if (import.meta.env.DEV) void game().catch(failed)
 }
 window.addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#race=')) privateRace(undefined, location.hash.slice(6) || '-')
-  else if (location.hash || !ui.querySelector('.home')) openLink()
+  if (location.hash.startsWith('#race=')) {
+    // Pasting an invite over an active race can be a same-document navigation.
+    // Finish any pending solo load or dialog by starting with a fresh document.
+    if (!ui.querySelector('.home') || ui.inert || ui.querySelector('[aria-busy=true]'))
+      return location.reload()
+    privateRace(undefined, location.hash.slice(6) || '-')
+  } else if (location.hash || !ui.querySelector('.home')) openLink()
 })
 
 // A link should replace the handle even if the field already contains one.

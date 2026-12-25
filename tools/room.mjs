@@ -211,6 +211,66 @@ async function invitations() {
   )
 }
 
+// A pasted link can replace only the fragment, keeping the old page alive.
+// Only Join should open a second socket, even with a solo lookup in flight.
+async function links() {
+  for (const from of ['home', 'busy', 'solo', 'friend']) {
+    let reads = 0,
+      release
+    const { a, c, host, close, opened } = await drivers(b, {
+      soloRead: (i) => i === 1 && from === 'busy' && ++reads === 1,
+    })
+    const link = await host()
+    await c.goto(base)
+    if (from === 'busy') {
+      const slow = new Promise((resolve) => (release = resolve))
+      await c.route('**/api/calendar?**', async (r) => {
+        await slow
+        await r.fulfill({ json: { ...demo(), origin: 'github' } }).catch(() => {})
+      })
+      await c.route('**/api/record?**', (r) => r.fulfill({ status: 503 }))
+      const both = Promise.all(['calendar', 'record'].map((k) => c.waitForRequest('**/api/' + k + '?**')))
+      await c.fill('#user', 'sample')
+      await c.press('#user', 'Enter')
+      await both
+      assert.equal(reads, 1)
+    }
+    if (from === 'solo') {
+      await c.click('[data-do=example]')
+      await c.waitForSelector('.race-tools')
+    }
+    let other
+    if (from === 'friend') {
+      other = await b.newPage()
+      await other.goto(base)
+      await other.locator('.player-choice label').nth(1).click()
+      await other.click('[data-do=example]')
+      await c.goto(await other.locator('dialog input').inputValue())
+      await c.click('[data-pit=join]')
+      await other.click('[data-pit=ready]:enabled')
+      await c.waitForSelector('.race-tools')
+    }
+    await c.goto(link, { waitUntil: 'commit' })
+    await c.waitForSelector('dialog[data-page=join]')
+    release?.()
+    if (from === 'home' || from === 'solo') {
+      await c.goBack({ waitUntil: 'commit' })
+      await c.waitForSelector('.gp-room', { state: 'detached' })
+      await c.waitForSelector(from === 'home' ? '.home' : '[data-do=start],.race-tools')
+      await c.goForward({ waitUntil: 'commit' })
+      await c.waitForSelector('dialog[data-page=join]')
+    }
+    assert(c.url() === link)
+    assert.deepEqual(opened, [[0], from === 'friend' ? [1] : []])
+    await c.click('[data-pit=join]')
+    await a.waitForSelector('[data-pit=ready]:enabled')
+    assert.deepEqual(opened, [[0], from === 'friend' ? [1, 1] : [1]])
+    await other?.close()
+    await close()
+    console.log('Same-tab invite passed from ' + from)
+  }
+}
+
 // A synthetic visibility signal exercises the app switch. The second
 // interruption actually suspends a renderer, without notifying the game,
 // changing its clock or blocking the peer or the room owner.
@@ -280,7 +340,8 @@ async function latePhone() {
 }
 
 try {
-  if (process.argv.includes('hidden')) await latePhone()
+  if (process.argv.includes('links')) await links()
+  else if (process.argv.includes('hidden')) await latePhone()
   else if (process.argv.includes('friend')) await invitations()
   else {
     const pair = await connect()
