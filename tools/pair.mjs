@@ -287,6 +287,11 @@ async function run() {
   const c = await page(1)
   await c.goto(invite)
   await check(c, 'join')
+  // Grid-sized native dialogs in WebKit can expand a button to hundreds
+  // of pixels, even though it still receives the click.
+  const join = await pit(c, 'join').boundingBox()
+  assert(join && join.height >= 44 && join.height <= 64, 'check the invite button height')
+  assert(join.y >= 0 && join.y + join.height <= c.viewportSize().height, 'join without scrolling')
   await shot(c, 'join')
   assert.equal(sessions[1].connected, 0)
   await pit(c, 'join').click()

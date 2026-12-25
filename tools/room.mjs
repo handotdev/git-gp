@@ -172,6 +172,22 @@ async function invitations() {
   lift()
   await a.waitForSelector('[data-pit=ready]:enabled')
   assert.deepEqual(opened, [[0, 0], [1]])
+  const original = a.viewportSize()
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [844, 390],
+  ]) {
+    await a.setViewportSize({ width, height })
+    const visible = await a.locator('dialog').evaluate((d) =>
+      [...d.querySelectorAll('button,input')].every((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      }),
+    )
+    assert(visible, 'every invite control reachable at ' + width)
+  }
+  await a.setViewportSize(original)
   assert(await c.locator('dialog h2:focus').count())
   await c.keyboard.press('Enter')
   assert(await c.locator('dialog[data-page=lobby]').count())
