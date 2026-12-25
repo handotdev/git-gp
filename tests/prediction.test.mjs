@@ -155,3 +155,56 @@ test('a confirmed seat without a snapshot never sends the driver to the starting
   assert.equal(p.drain(at(1094)).commands[0][0], 74)
   assert(!p.coasting)
 })
+
+test('a stalled stream hiding a brake tap slows the leader on screen before the cars touch', () => {
+  // Reconstruct the approach measured in the quarter-panel road test.
+  // Withhold all snapshots, then return to frames 20 ticks behind. Vary
+  // seat, render rate, following distance and the last tick of the stall.
+  for (const seat of [0, 1])
+    for (const stride of [1, 2, 4])
+      for (const gap of [5.84, 7.6, 8.59, 10])
+        for (const arrive of [491, 497, 503]) {
+          const other = 1 - seat,
+            a = new Authority(road, 0),
+            p = new Prediction(road, seat, 0)
+          Object.assign(a.match.cars[seat], { s: 81.07, u: -0.63, v: 43.45, ticks: 442 })
+          Object.assign(a.match.cars[other], { s: 81.07 + gap, u: 0.5, v: 49.56, ticks: 442 })
+          // In the closest run the cars touch while the downstream queue is blocked.
+          const during = gap < 6
+          if (during) {
+            Object.assign(a.match.cars[seat], { s: 83.03, u: -0.74, v: 44.28, side: 1.95 })
+            Object.assign(a.match.cars[other], { s: 83.03 + gap, u: 1.335, v: 48.25, side: -0.76 })
+          }
+          a.match.tick = 442
+          a.last = [
+            [1, 441, 23],
+            [1, 441, 23],
+          ]
+          p.receive(frame(a))
+          let buffered = false,
+            touched = false
+          for (let n = 443; n <= 567; n += stride) {
+            const previous = p.rival.s
+            while (a.match.tick < n - 20) {
+              const t = a.match.tick + 1
+              a.accept(seat, [[t - 440, t, 23]])
+              a.accept(other, [[t - 440, t, t >= 448 && t < 503 ? 39 : 23]])
+              a.advance(t)
+            }
+            if (n >= arrive) p.receive(frame(a))
+            const m = p.drive(at(n), gas, 18)
+            const actual = m.cars[other].s - m.cars[seat].s
+            if (n < arrive && p.buffer > 1) buffered = true
+            if (m.touch) touched = true
+            assert(p.rival.s >= previous - (during && stride === 1 ? 0.08 : 0))
+            if (actual <= 6 || m.rub) {
+              assert.equal(p.buffer, 0)
+              assert(Math.abs(p.rival.s - p.own.s - actual) < 1e-7)
+              assert(Math.abs(p.rival.u - p.own.u - (m.cars[other].u - m.cars[seat].u)) < 1e-7)
+            } else assert(p.rival.s - p.own.s >= (during ? 5.52 : 6))
+          }
+          assert(buffered && touched)
+          if (during) assert(a.match.touch.tick < arrive)
+          assert.equal(p.predicted.touch.tick, a.match.touch.tick)
+        }
+})

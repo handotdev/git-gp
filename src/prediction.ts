@@ -63,6 +63,32 @@ export type Correction = {
   contact: boolean
   age: number
 }
+
+// An ordered stall can conceal a stab of the brakes. While the cars
+// still have clear road between them, shed a large longitudinal error
+// over several frames instead of reversing the rival in a single draw.
+// Stop smoothing before reach, even on the inside of a tight corner.
+function paceRival(previous: Car, view: Car, target: number, ahead: number, room: number, ticks: number) {
+  if (
+    room <= 0 ||
+    previous.finish ||
+    previous.resets !== view.resets ||
+    previous.v <= 0 ||
+    view.v <= 0 ||
+    ticks < 0 ||
+    ticks > 8
+  )
+    return
+  const dt = ticks / 120
+  const min = previous.s + Math.min(previous.v, view.v, 36) * 0.21 * dt
+  const max = previous.s + (Math.max(previous.v, view.v) * 1.18 + 22) * dt
+  const error = clamp(view.s, min, max) - target
+  // A 6 m centre gap leaves 47 cm before the two bounding circles
+  // plus a tenth of a metre of air. 'room' already includes curvature.
+  const limit = Math.min(4, error * ahead > 0 ? room * 2 : room + 0.47)
+  view.s = target + clamp(error, -limit, limit)
+}
+
 export class Prediction {
   seat: Seat
   other: Seat
@@ -83,6 +109,7 @@ export class Prediction {
   private lastSend = -Infinity
   private smoothing: Two<Offset> = [zero(), zero()]
   private displayAt = 0
+  private catchingUp = -1
   private trail: Car[] = []
   rivalTrace = (tick: number) => {
     const car = this.trail[tick % 96]
@@ -235,7 +262,7 @@ export class Prediction {
     while (m.tick < target) {
       simulate(m, this.track, last, queue)
       if (was && !this.restoring && m.tick === old.tick) compare()
-      if (m.tick >= target - 8) {
+      if (m.tick >= target - 10) {
         this.trail[m.tick % 96] = { ...m.cars[this.other] }
         this.recent[m.tick % 96] = { ...m.cars[this.seat] }
       }
@@ -275,7 +302,22 @@ export class Prediction {
     const gap = Math.abs(m.cars[0].s - m.cars[1].s)
     const closing = Math.abs(m.cars[0].v - m.cars[1].v)
     const far = smooth(10 + closing * 0.18, 34 + closing * 0.22, gap)
-    this.buffer = far * clamp(1.5 + jitter * 0.1, 1.5, 5)
+    const rival = m.cars[this.other],
+      driver = m.cars[this.seat]
+    const ahead = rival.s - driver.s
+    const inside =
+      gap > 6 && gap < 12 ? this.track.at((driver.s + rival.s) * 0.5).k * (driver.u + rival.u) * 0.5 : 0
+    const room = gap - 6 - clamp(inside, 0, 0.17) * 6.6
+    // The range of possible positions after losing an acceleration
+    // change grows quadratically. Keep up to 75 ms of the leader's path
+    // when no fresh controls or snapshots arrived for over 200 ms.
+    const unknown = m.tick - Math.max(last[this.other][1], anchor)
+    if (unknown > 24) this.catchingUp = m.tick + 30
+    const stale =
+      ahead > 0 && rival.v > 0 && !m.rub && !this.coasting
+        ? Math.min(9, (3.5 * 120) / rival.v) * clamp((unknown - 24) / 31) ** 2 * smooth(0, 1, room)
+        : 0
+    this.buffer = Math.max(stale, far * clamp(1.5 + jitter * 0.1, 1.5, 5))
     const delta = clamp(ms - this.displayAt, 0, 150)
     this.displayAt = ms
     // Decay both offsets first. Reading a half-updated array skews the
@@ -293,6 +335,25 @@ export class Prediction {
       e.u *= decay
     }
     const ownError = this.smoothing[this.seat]
+    // If a packet reveals a knock that already happened, absorb a few
+    // centimetres with the same spring on both views. Never split a pair.
+    if (
+      m.rub &&
+      ahead > 0 &&
+      m.tick <= this.catchingUp &&
+      m.tick > old.tick &&
+      !this.coasting &&
+      driver.v > 0 &&
+      rival.v > 0 &&
+      !rival.finish &&
+      !driver.finish &&
+      this.rival.resets === rival.resets &&
+      this.own.resets === driver.resets
+    ) {
+      const step = m.tick - old.tick
+      const reserve = Math.min(0.26, driver.v * step * 0.004)
+      ownError.s += clamp(this.rival.s - rival.s - ownError.s, 0, reserve)
+    }
     for (const seat of seats) {
       const c = m.cars[seat],
         e = this.smoothing[seat]
@@ -312,6 +373,14 @@ export class Prediction {
         v.s += mix(ownError.s, e.s, weight)
         v.u += mix(ownError.u, e.u, weight)
       }
+      if (
+        seat !== this.seat &&
+        !v.finish &&
+        !m.rub &&
+        !this.coasting &&
+        (m.tick <= this.catchingUp || v.s < this.cars[seat].s)
+      )
+        paceRival(this.cars[seat], v, c.s + ownError.s, ahead, room, m.tick - old.tick)
       this.cars[seat] = v
     }
     return m
