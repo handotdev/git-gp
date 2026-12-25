@@ -171,12 +171,20 @@ export function installRaces(server, options = {}) {
       stats.maxBehind = Math.max(stats.maxBehind, to - start)
       const event = r.a.match.touch
       const first = r.a.firstFinish
-      const outcome = r.a.advance(to, options.trace ? (value) => r.tape.push(value) : undefined)
+      const outcome = r.a.advance(
+        to,
+        options.trace ? (value) => r.tape.push(value) : undefined,
+        to > start + 1 ? () => snapshot(r, time, true) : undefined,
+      )
       stats.ticks += r.a.match.tick - start
       if (outcome) {
         complete(r, outcome, time)
         if (r.retired) close(r, 'left')
-      } else if (event !== r.a.match.touch || first !== r.a.firstFinish) snapshot(r, time, true)
+      } else if (
+        (event !== r.a.match.touch && r.a.match.touch.tick === r.a.match.tick) ||
+        first !== r.a.firstFinish
+      )
+        snapshot(r, time, true)
       else if (r.a.match.tick - r.previous >= 5) snapshot(r, time)
     }
     for (const s of bus.clients) {
@@ -344,7 +352,7 @@ export function installRaces(server, options = {}) {
           break
         case 'i': {
           if (r.phase !== 'race' && r.phase !== 'grid') return
-          const commands = r.a.accept(seat, m.commands)
+          const commands = r.a.accept(seat, m.commands, time - r.launch)
           if (!commands) return reject(s, 'bad')
           if (!commands.length) return
           stats.maxQueue = Math.max(stats.maxQueue, r.a.queue[seat].length)

@@ -6,8 +6,8 @@ import { grid, stepPair, type Match, type Seat, type Two } from './contact.ts'
 import { HANDLING, HZ, start, type Car } from './drive.ts'
 import { digest, id, keys } from './replay.ts'
 
-// The room version pins both contact geometry and the lights handshake.
-export const PROTOCOL = 3
+// Includes contact geometry, input timing and the lights handshake.
+export const PROTOCOL = 4
 // Check a rendered frame in the final hold, after all five lights are on.
 export const CHECK_LIGHTS = 1250
 export const COMMIT_START = 460
@@ -15,6 +15,10 @@ export const TICK_MS = 1000 / HZ
 // This is input *arrival* headroom at the authority. Clients drive at
 // the synchronized present, never waiting for an input to make a round trip.
 export const HEADROOM = 92
+// Extra ticks available to an ordered burst after a radio / TCP stall.
+// A present client can still be one frame ahead of the owner's clock.
+const RESERVE = 32
+const QUEUE = 48
 export const NEUTRAL = 7
 export const RACE_LIMIT = 4 * 60 * HZ
 export const LAST_CAR = 45 * HZ
@@ -173,15 +177,21 @@ export class Authority {
   seq(seat: Seat) {
     return (this.queue[seat].at(-1) ?? this.last[seat])[0]
   }
-  accept(seat: Seat, batch: unknown): Command[] | undefined {
+  accept(seat: Seat, batch: unknown, elapsed = 0): Command[] | undefined {
     if (!Array.isArray(batch) || !batch.length || batch.length > 16 || !batch.every(validCommand)) return
     const q = this.queue[seat]
     const tick = this.match.tick
+    // If the peer stalls, an on-time client can be ahead of the current
+    // simulation. Bound both the lead on the actual clock and queue size.
+    const latest = Math.max(tick + 32, Math.floor(elapsed / TICK_MS) + 6)
     const accepted: Command[] = []
     let last = q.at(-1) ?? this.last[seat]
     for (const [seq, n, c] of batch) {
       if (seq <= last[0] || n < tick - 72) continue
-      if (n > tick + 32 || seq > last[0] + 1024) return
+      if (n > latest || seq > last[0] + 1024) return
+      // A slow owner can also miss a pump. Ignore excess on-time input
+      // until it catches up instead of disconnecting a healthy sender.
+      if (n > tick + QUEUE) continue
       // Late controls take effect on the first unresolved tick. Never
       // rewind either car, let a duplicate spend a boost, or accept an
       // unbounded queue from a clock that ran ahead.
@@ -189,7 +199,7 @@ export class Authority {
       last = [seq, at, c]
       accepted.push(last)
     }
-    if (q.length + accepted.length > 48) return
+    // Merge each tick in place. Unique future ticks are bounded by QUEUE.
     for (const command of accepted) {
       const tail = q.at(-1)
       if (tail?.[1] === command[1]) {
@@ -200,21 +210,36 @@ export class Authority {
     }
     return accepted
   }
-  // A newer command can replace the last queued sample, but can never
-  // change a tick BEFORE it. If both timelines are already fixed, resolve
-  // the common prefix now instead of waiting out the whole jitter budget.
-  // Neither player can pull the race ahead of wall time or hold it back.
+  // Newer controls can only replace the last stamp or follow it. Resolve
+  // the shared prefix immediately, even inside the usual arrival budget.
+  // During a stall, leave a short unresolved window for a steering tap and
+  // its release arriving together. Neither browser waits for this clock.
   target(elapsed: number) {
-    const committed = (seat: Seat) => (this.queue[seat].at(-1) ?? this.last[seat])[1] - 1
-    const known = Math.min(committed(0), committed(1), Math.floor(elapsed / TICK_MS))
-    return Math.max(known, Math.floor((elapsed - HEADROOM) / TICK_MS))
+    const due = Math.floor((elapsed - HEADROOM) / TICK_MS)
+    let known = Math.floor(elapsed / TICK_MS)
+    let reserve = 0
+    for (const seat of seats) {
+      if (this.match.cars[seat].finish) continue
+      const stamp = (this.queue[seat].at(-1) ?? this.last[seat])[1]
+      known = Math.min(known, stamp - 1)
+      // There is no held control to preserve before the first sample.
+      if (!stamp) continue
+      // Pay back the reserve as the stale controller coasts and stops.
+      // No silent seat can pin physics or delay a finish indefinitely.
+      const behind = due - stamp
+      reserve = Math.max(reserve, Math.min(RESERVE, behind, 72 - behind))
+    }
+    return Math.max(known, due - reserve)
   }
-  advance(to: number, record?: (packed: number) => void) {
+  advance(to: number, record?: (packed: number) => void, impact?: () => void) {
     const m = this.match
     const target = Math.min(to, m.tick + 48, RACE_LIMIT)
     while (m.tick < target) {
+      const touch = m.touch
       const packed = simulate(m, this.track, this.last, this.queue)
       record?.(packed)
+      // A burst can span two separate knocks. Preserve the first one.
+      if (touch !== m.touch && m.tick < target) impact?.()
       if (m.cars[0].finish || m.cars[1].finish) {
         if (!this.firstFinish) this.firstFinish = m.tick
         if (m.cars[0].finish && m.cars[1].finish) return result(m)

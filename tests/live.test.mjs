@@ -421,9 +421,61 @@ test('contact may resolve early only once both input histories are sealed', () =
   // A late replacement never reaches back before this frontier.
   assert.deepEqual(a.accept(1, [[3, 10, 23]]), [[3, 14, 23]])
   assert.equal(a.target(18 * tick), 13)
-  assert.equal(a.target(36 * tick), Math.floor((36 * tick - HEADROOM) / tick))
+  // The unstamped tail gets a bounded extension but can never block a race.
+  assert.equal(a.target(36 * tick), 14)
+  assert.equal(a.target(118 * tick), Math.floor((118 * tick - HEADROOM) / tick))
   a.advance(a.target(36 * tick))
   assert.equal(a.match.cars[0].v, a.match.cars[1].v)
+})
+
+test('a stalled uplink preserves a steering tap without stalling the other controller', () => {
+  const track = course(demo())
+  for (const slow of [0, 1]) {
+    const owner = new Authority(track, slow)
+    const held = []
+    const actual = []
+    const expected = []
+    const clean = grid(slow)
+    const tick = 1000 / HZ
+    let peak = 0
+    for (let n = 1; n <= 340; n++) {
+      const input = n >= 233 && n < 245 ? 30 : n >= 252 && n < 258 ? 16 : 23
+      const fast = 23 + (n % 3)
+      const pair = slow ? [fast, input] : [input, fast]
+      expected.push(pair[0] | (pair[1] << 8))
+      stepPair(clean, track, pair.map(keys))
+      // Sample the fast seat every tick, as with a moving analogue stick.
+      const ms = (n + 0.5) * tick
+      assert(owner.accept(1 - slow, [[n, n, fast]], ms))
+      held.push([n, n, input])
+      // 75 ms travel each way, plus an ordered 250 ms stall on one uplink.
+      if (n < 229 || n >= 259) {
+        while (held.length > 9) assert(owner.accept(slow, held.splice(0, Math.min(5, held.length - 9)), ms))
+      }
+      peak = Math.max(peak, owner.queue[1 - slow].length)
+      const next = owner.target(ms)
+      assert(next <= n && n - next < 46)
+      owner.advance(next, (p) => actual.push(p))
+    }
+    owner.advance(340, (p) => actual.push(p))
+    assert(peak > 32 && peak <= 48)
+    assert.deepEqual(actual, expected)
+    assert.deepEqual(owner.match, clean)
+    assert.equal(owner.accept(slow, [[341, 389, 23]], 382 * tick), undefined)
+  }
+})
+
+test('a single catch-up publishes each axle contact in tick order', () => {
+  const owner = new Authority(course(demo()), 0)
+  for (let tick = 1; tick <= 160; tick++) {
+    for (const seat of [0, 1]) owner.accept(seat, [[tick, tick, tick < 144 ? 23 : seat ? 16 : 30]])
+    owner.advance(tick)
+  }
+  for (const seat of [0, 1]) owner.accept(seat, [[161, 184, seat ? 16 : 30]])
+  const seen = []
+  owner.advance(198, undefined, () => seen.push(owner.match.touch.tick))
+  assert.deepEqual(seen, [176, 193])
+  assert.equal(owner.match.tick, 198)
 })
 
 test('a live socket without a rendered red grid cannot forfeit the start', async (t) => {
