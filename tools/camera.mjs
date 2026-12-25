@@ -8,6 +8,7 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 // Optionally sample both actual trajectories from the private demo tape
 // at 15 Hz. No drive inputs leave Node. Keep this to local dev builds.
+const history = []
 async function passes(path) {
   assert(['127.0.0.1', 'localhost'].includes(new URL(base).hostname))
   const tape = JSON.parse(await readFile(path, 'utf8'))
@@ -18,6 +19,7 @@ async function passes(path) {
     cases = []
   for (const packed of tape.inputs) {
     stepPair(m, track, [keys(packed & 255), keys(packed >> 8)])
+    history[m.tick] = [{ ...m.cars[0] }, { ...m.cars[1] }]
     if (m.tick % 8 && m.touch?.tick !== m.tick) continue
     const [a, b] = m.cars
     if (Math.abs(a.s - b.s) > 8 || a.finish || b.finish) continue
@@ -25,7 +27,7 @@ async function passes(path) {
       cases.push({
         tick: m.tick,
         seat,
-        pair: structuredClone(m.cars),
+        pair: history[m.tick],
         delta: m.cars[1 - seat].s - m.cars[seat].s,
         side: m.cars[1 - seat].u - m.cars[seat].u,
       })
@@ -53,15 +55,20 @@ try {
     p.on('pageerror', (e) => errors.push(e.message))
     await p.goto(base)
     await p.waitForFunction(() => window.gp)
-    await p.evaluate(async () => {
-      await gp.assets
-      gp.freeze()
-      document.getElementById('ui').replaceChildren()
-      const { inspectView } = await import('/tools/sightlines.mjs')
-      window.shot = inspectView(gp.world)
-      for (const id of ['hud', 'ui', 'overlay'])
-        document.getElementById(id)?.style.setProperty('display', 'none')
-    })
+    await p.evaluate(
+      async (tag) => {
+        await gp.assets
+        const { signature } = await import('/src/race.ts')
+        if (signature(gp.world.track) !== tag) throw Error('Expected the demo track')
+        gp.freeze()
+        document.getElementById('ui').replaceChildren()
+        const { inspectView } = await import('/tools/sightlines.mjs')
+        window.shot = inspectView(gp.world)
+        for (const id of ['hud', 'ui', 'overlay'])
+          document.getElementById(id)?.style.setProperty('display', 'none')
+      },
+      signature(course(demo())),
+    )
     const rows = await p.evaluate(() => {
       const cases = []
       for (const speed of [0, 42, 78])
@@ -89,18 +96,24 @@ try {
       }
       const side = samples.filter((v) => Math.abs(v.delta) < 1.6 && Math.abs(v.side) < 4.1)
       const cut = side.filter((r) => r.extent[1][0] < -1 || r.extent[1][1] > 1 || r.extent[1][2] < -1)
+      const own = samples.filter((r) => r.extent[0][0] < -1 || r.extent[0][1] > 1 || r.extent[0][2] < -1)
       const blocked = samples.reduce((a, b) => (a.hidden > b.hidden ? a : b))
       assert(side.length > 0)
       console.log('On track', width, {
         n: samples.length,
         side: side.length,
         clip: cut.length,
+        driverClip: own.length,
         hidden: blocked.hidden,
         tick: blocked.tick,
       })
       await writeFile(out + '/' + width + '-trace.json', JSON.stringify(samples), { mode: 0o600 })
-      for (const target of [blocked, cut[0]].filter(Boolean)) {
-        const c = pass.find((v) => v.tick === target.tick && v.seat === target.seat)
+      const left = side.reduce((a, b) => (a.extent[1][0] < b.extent[1][0] ? a : b))
+      const right = side.reduce((a, b) => (a.extent[1][1] > b.extent[1][1] ? a : b))
+      const bottom = side.reduce((a, b) => (a.extent[1][2] < b.extent[1][2] ? a : b))
+      for (const target of new Set([blocked, cut[0], own[0], left, right, bottom].filter(Boolean))) {
+        const c = { ...pass.find((v) => v.tick === target.tick && v.seat === target.seat) }
+        c.history = history.slice(Math.max(1, c.tick - 72), c.tick + 1)
         await p.evaluate((v) => window.shot(v, true), c)
         await p.screenshot({
           path: out + '/' + width + '-trace-' + target.tick + '-' + target.seat + '.jpg',
