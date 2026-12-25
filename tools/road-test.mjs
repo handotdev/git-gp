@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { browser, base } from './browser.mjs'
+import { unpackMatch, TICK_MS } from '../src/race.ts'
 import { network, stats } from './pit-network.mjs'
 
 const out = process.env.OUT || '.work/road-test'
@@ -66,6 +67,7 @@ function instrument(hz) {
     }
     if (!d.go) {
       d.go = end + performance.timeOrigin
+      d.firstTick = c.ticks
       d.pixels = [world.renderer.domElement.width, world.renderer.domElement.height]
       d.gpu = world.renderer
         .getContext()
@@ -87,7 +89,15 @@ function instrument(hz) {
     }
     if (m) {
       const corr = m.correction
-      if (corr) d.corrections.push([corr.tick, corr.own, corr.rival, corr.contact ? 1 : 0, corr.age])
+      if (corr)
+        d.corrections.push([
+          corr.tick,
+          corr.own,
+          corr.rival,
+          corr.contact ? 1 : 0,
+          corr.age,
+          end + performance.timeOrigin - d.go,
+        ])
       if (m.strike && lastHit !== m.strike) {
         lastHit = m.strike
         d.hits.push([m.strike.tick, m.predicted.tick, m.strike.strength])
@@ -115,6 +125,9 @@ function instrument(hz) {
         m.own.u,
         m.rival.s,
         m.rival.u,
+        end + performance.timeOrigin - d.go,
+        m.displayAt - ((m.base?.tick ?? 0) * 1000) / 120,
+        m.base?.touch?.tick ?? 0,
       ])
     }
   }
@@ -143,7 +156,15 @@ function summarize(data, gateway) {
   const pairs = corr.filter((c) => c[3])
   const outside = corr.filter((c) => !c[3])
   const worst = pairs.reduce((a, c) => (!a || c[1] > a[1] ? c : a), undefined)
-  const settle = worst && data.samples.find((row) => row[0] > worst[0] && row[2] <= 0.025)
+  // Settle when the smoothed view is back within 25 mm of local
+  // simulation for three consecutive draws after the largest correction.
+  const settle =
+    worst &&
+    data.samples.find(
+      (row, i, all) =>
+        row[14] >= worst[5] && all[i + 2] && [row, all[i + 1], all[i + 2]].every((r) => r[2] <= 0.025),
+    )
+  const correctionDelay = data.hits.map(([tick, shown]) => (shown - tick) * TICK_MS)
   const seats = data.samples
   const near = seats.filter((v) => v[3] < 10)
   return {
@@ -158,9 +179,11 @@ function summarize(data, gateway) {
     outside: stats(values(outside, 1)),
     contact: stats(values(pairs, 1)),
     worstTick: worst?.[0],
-    settleMs: settle && round(((settle[0] - worst[0]) * 1000) / 120),
+    settleMs: settle && round(settle[14] - worst[5]),
+    confirmedCue: stats(correctionDelay),
     rival: stats(values(corr, 2)),
-    snapshotAge: stats(values(corr, 4)),
+    snapshotAge: stats(values(data.samples, 15)),
+    changeAge: stats(values(corr, 4)),
     nearMismatch: stats(values(near, 4)),
     strikes: data.hits.length,
     rtt: gateway?.roundTrip,
@@ -170,11 +193,70 @@ function summarize(data, gateway) {
     transportDrops: gateway?.drops,
   }
 }
+// Compare both views with the tick on which the room actually resolved
+// a hit. Interpolate consecutive samples only, without extrapolating.
+function agreement(data) {
+  function pose(side, tick) {
+    const s = data[side].samples
+    const k = s.findIndex((row) => row[0] >= tick)
+    if (k < 0) return
+    const b = s[k],
+      a = b[0] === tick ? b : s[k - 1]
+    if (!a || b[0] - a[0] > 10) return
+    const f = a === b ? 1 : (tick - a[0]) / (b[0] - a[0])
+    const points = [10, 11, 12, 13].map((i) => a[i] * (1 - f) + b[i] * f)
+    return side ? [...points.slice(2), ...points.slice(0, 2)] : points
+  }
+  function compare(x, y) {
+    return Math.max(Math.hypot(x[0] - y[0], x[1] - y[1]), Math.hypot(x[2] - y[2], x[3] - y[3]))
+  }
+  const impacts = [[], []],
+    difference = [],
+    during = [],
+    truth = [[], []]
+  const second = new Map(data[1].state.map((row) => [row[0], row]))
+  let contact
+  for (const row of data[0].state) {
+    const [tick, hit, ...actual] = row
+    if (second.has(tick)) assert.deepEqual(second.get(tick), row, 'authority state diverged')
+    if (hit && hit !== contact) {
+      contact = hit
+      impacts[0].push(hit)
+    }
+    const a = pose(0, tick),
+      b = pose(1, tick)
+    if (!a || !b || Math.abs(actual[0] - actual[2]) >= 10) continue
+    for (const [i, sample] of [a, b].entries()) truth[i].push(compare(sample, actual))
+    const distance = compare(a, b)
+    difference.push(distance)
+    if (hit && tick - hit < 40) during.push(distance)
+  }
+  for (const [, hit] of data[1].state) if (hit && hit !== impacts[1].at(-1)) impacts[1].push(hit)
+  const cut = Math.min(...data.map((d) => d.state.at(-1)?.[0] ?? 0))
+  const common = impacts.map((h) => h.filter((t) => t <= cut))
+  assert.deepEqual(common[0], common[1], 'different contact resolution')
+  const first = common[0][0]
+  const cues = data.map((d) => d.hits.filter(([t]) => t === first))
+  assert(
+    cues.every((h) => h.length === 1),
+    'expected one presentation of first impact on both seats',
+  )
+  const after = data.map((d) => d.samples.find((r) => r[16] === first)?.[0])
+  return {
+    impactTicks: common[0],
+    firstCueTicks: cues.map((h) => h[0][1]),
+    firstAcknowledgedAt: after,
+    betweenViews: stats(difference),
+    duringContact: stats(during),
+    versusOwner: truth.map(stats),
+  }
+}
 async function measure(name) {
   const solo = name === 'solo'
   const net = await network(base, solo ? 'clean' : name)
   const pages = []
   const errors = []
+  const states = [[], []]
   const many = (f) => Promise.all(pages.map(f))
   try {
     for (let i = 0; i < (solo ? 1 : 2); i++) {
@@ -184,6 +266,15 @@ async function measure(name) {
         deviceScaleFactor: touch ? 3 : 1,
         isMobile: touch,
         hasTouch: touch,
+      })
+      p.on('websocket', (ws) => {
+        if (!ws.url().endsWith('/api/race')) return
+        ws.on('framereceived', ({ payload }) => {
+          const m = JSON.parse(payload)
+          if (m.t !== 'frame') return
+          const [a, b] = unpackMatch(m).cars
+          states[i].push([m.tick, m.touch?.tick ?? 0, a.s, a.u, b.s, b.u])
+        })
       })
       p.on('pageerror', (e) => errors.push(e.name))
       p.setDefaultTimeout(20000)
@@ -236,7 +327,9 @@ async function measure(name) {
     const data = await many((p) => p.evaluate(() => meters))
     const gateway = net.clients.map((c) => c.report)
     const summary = data.map((d, i) => summarize(d, gateway[i]))
-    const report = { case: name, duration, hz, skew, summary, errors, gateway, data }
+    for (const [i, d] of data.entries()) d.state = states[i]
+    const paired = solo ? undefined : agreement(data)
+    const report = { case: name, duration, hz, skew, summary, errors, gateway, data, paired }
     await mkdir(out, { recursive: true, mode: 0o700 })
     await writeFile(out + '/' + name + '.json', JSON.stringify(report), { mode: 0o600 })
     log(

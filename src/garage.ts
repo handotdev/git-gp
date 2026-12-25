@@ -67,10 +67,13 @@ export class Garage {
       this.cancel()
     }
     el.onkeydown = (e) => {
-      if (e.key === 'Escape') {
+      if (
+        e.key === 'Escape' ||
+        (this.phase === 'menu' && e.code === 'KeyP' && !e.metaKey && !e.altKey && !e.ctrlKey)
+      ) {
         e.preventDefault()
         e.stopPropagation()
-        this.cancel()
+        if (!e.repeat) this.cancel()
         return
       }
       if (e.key !== 'Tab') return

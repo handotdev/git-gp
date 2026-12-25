@@ -178,8 +178,12 @@ export const config = (
   }`
 export const modal = (body: string, noClose = false) =>
   `<section class="veil"><article role="dialog" aria-modal="true" aria-label="git.gp" tabindex="-1">${noClose ? '' : close}${body}</article></section>`
-export const raceTools = (touch: boolean, watching: boolean, live = false) => `<div class="race-tools">
-  <div class="race-buttons">${watching ? button('endwatch', 'Exit replay', 'close', 'only') : ''}${live ? button('leave', 'Leave room', 'close', 'only') : button('pause', 'Pause', 'pause', 'only')}</div>
+export const raceTools = (
+  touch: boolean,
+  watching: boolean,
+  mode: 'solo' | 'room' | 'friend' = 'solo',
+) => `<div class="race-tools">
+  <div class="race-buttons">${watching ? button('endwatch', 'Exit replay', 'close', 'only') : ''}${mode === 'room' ? button('leave', 'Leave room', 'close', 'only') : mode === 'friend' ? button('pause', 'Race menu', 'settings', 'only') : button('pause', 'Pause', 'pause', 'only')}</div>
   ${
     touch && !watching
       ? `<div class="pads">

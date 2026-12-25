@@ -40,7 +40,10 @@ async function capture() {
       OUT: folder,
       GP_URL: 'http://127.0.0.1:' + host.address().port,
     }
-    const child = spawn(process.execPath, ['tools/pair.mjs'], { stdio: 'inherit', env })
+    const moves = process.argv
+      .slice(2)
+      .filter((name) => ['quarter', 'rub', 'bridge', 'film'].includes(name))
+    const child = spawn(process.execPath, ['tools/pair.mjs', ...moves], { stdio: 'inherit', env })
     const [code] = await once(child, 'exit')
     assert.equal(code, 0)
     assert(tape)

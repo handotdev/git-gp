@@ -58,7 +58,7 @@ export type Status = {
   ghostName?: string
   recordTime?: number
   live?: boolean
-  friend?: { seat: 0 | 1; lead: number; warning: string; waiting: boolean; side: string }
+  friend?: { seat: 0 | 1; lead: number; warning: string; waiting: boolean }
   badge?: string
   history?: Replay
   reduced: boolean
@@ -364,8 +364,7 @@ export class Hud {
     g.strokeStyle = '#ff5834'
     g.lineWidth = 2.54
     g.stroke()
-    const dot = (s: number, col: string, r: number) => {
-      const [a, b] = point(s)
+    const dot = ([a, b]: number[], col: string, r: number) => {
       g.beginPath()
       g.arc(a, b, r, 0, Math.PI * 2)
       g.fillStyle = col
@@ -375,11 +374,21 @@ export class Hud {
       g.stroke()
     }
     if (st.friend && st.ghost) {
-      dot(Math.min(t.length, st.ghost.s), st.friend.seat ? redCar : blueCar, 6.6)
-      dot(Math.min(t.length, c.s), st.friend.seat ? blueCar : redCar, 4.1)
+      // A few car lengths occupy less than one pixel on the year map.
+      // Split the markers across the line without shifting progress along
+      // it. Keep the colour order stable while the drivers trade places.
+      const me = point(Math.min(t.length, c.s))
+      const other = point(Math.min(t.length, st.ghost.s))
+      const paired = smooth(19, 10, Math.abs(me[0] - other[0]))
+      const mid = clamp((me[1] + other[1]) * 0.5, y + 7, y + h - 7)
+      const offset = st.friend.seat ? 5.8 : -5.8
+      me[1] = mix(me[1], mid + offset, paired)
+      other[1] = mix(other[1], mid - offset, paired)
+      dot(other, st.friend.seat ? redCar : blueCar, 4.0)
+      dot(me, st.friend.seat ? blueCar : redCar, 5.1)
     } else {
-      if (st.ghost) dot(st.ghost.s, blue, 3.5)
-      dot(c.s, red, 4.3)
+      if (st.ghost) dot(point(st.ghost.s), blue, 3.5)
+      dot(point(c.s), red, 4.3)
     }
   }
   timing(st: Status) {

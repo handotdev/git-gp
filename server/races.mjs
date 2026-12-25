@@ -2,17 +2,7 @@ import { invite } from './invite.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { course } from '../src/course.ts'
-import {
-  Authority,
-  HEADROOM,
-  PROTOCOL,
-  REJOIN,
-  TICK_MS,
-  raceYear,
-  result,
-  seats,
-  signature,
-} from '../src/race.ts'
+import { Authority, PROTOCOL, REJOIN, raceYear, result, seats, signature } from '../src/race.ts'
 
 const key = () => randomBytes(24).toString('base64url')
 const token = /^[A-Za-z0-9_-]{32}$/
@@ -118,7 +108,7 @@ export function installRaces(server, options = {}) {
         status(r, time)
       }
       if (r.phase !== 'race') continue
-      const to = Math.floor((time - r.launch - HEADROOM) / TICK_MS)
+      const to = r.a.target(time - r.launch)
       const start = r.a.match.tick
       if (to <= start) continue
       stats.maxBehind = Math.max(stats.maxBehind, to - start)

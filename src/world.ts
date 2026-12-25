@@ -41,6 +41,8 @@ export class World {
   optics = true
   rearView = false
   strike?: Strike
+  traffic?: { car: Car; trace: Trace }
+  otherFX?: ReturnType<typeof effects>
   night = false
   private flushInstances = false
   track!: Course
@@ -189,6 +191,24 @@ export class World {
     )
     this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
     this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace, this.strike)
+    // Sharing the material isn't enough. Braking, drift and boost must
+    // be visible on the car you are trying to catch. Allocate these once,
+    // only for a live pair. A recorded ghost cannot lay down tyre marks.
+    const partner = this.traffic
+    if (partner && !this.otherFX) {
+      this.otherFX = effects(this.cars.solid, 0.64)
+      this.scene.add(this.otherFX.group)
+    }
+    if (this.otherFX) {
+      const on =
+        f > 0.8 &&
+        !reduced &&
+        !!partner &&
+        ghost?.seat !== undefined &&
+        !partner.car.finish &&
+        Math.abs(c.s - partner.car.s) < 100
+      this.otherFX.update(t, partner?.car ?? c, this.renderer.domElement.height, on, partner?.trace)
+    }
     direct(
       camera,
       c,
@@ -234,8 +254,8 @@ export class World {
     if (this.strike && blur > 0) {
       const { age, power, pan } = this.strike
       const kick = power * Math.exp(-age * 16) * Math.sin(55 * age)
-      camera.rotateZ(pan * kick * 0.019)
-      camera.rotateX(kick * 0.009)
+      camera.rotateZ(pan * kick * 0.029)
+      camera.rotateX(kick * (0.019 - 0.009 * Math.abs(pan)))
     }
     const target = this.lens.prepare(
       renderer,

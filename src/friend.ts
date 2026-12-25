@@ -21,6 +21,7 @@ type Hooks = {
   begin: () => void
   stop: () => void
   exit: () => void
+  resume: () => void
   recover: () => void
   sound: () => boolean
   toggle: () => void
@@ -282,6 +283,7 @@ export class Friend {
     } else if (s.phase === 'result' && s.outcome) {
       if (this.done !== s.r) {
         this.running = false
+        this.menuOpen = false
         this.done = s.r
         this.hooks.stop()
         this.results(s.outcome)
@@ -323,6 +325,7 @@ export class Friend {
   }
   menu() {
     if (!this.running || this.ended) return
+    if (this.menuOpen) return this.action('resume')
     this.menuOpen = true
     this.panel.open(
       'menu',
@@ -354,6 +357,7 @@ export class Friend {
       if (a === 'recover') this.hooks.recover()
       this.menuOpen = false
       this.panel.hide()
+      this.hooks.resume()
     }
   }
   private results(outcome: Outcome) {

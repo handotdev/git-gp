@@ -3,7 +3,10 @@
 import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
-import { browser, base } from './browser.mjs'
+import { onTrack, opening } from './race-lines.mjs'
+import { network } from './pit-network.mjs'
+import { browser, base as source } from './browser.mjs'
+import { recorder, soundOn } from './duet.mjs'
 import { time } from '../src/drive.ts'
 import { webkit } from 'playwright-core'
 import { unpackMatch } from '../src/race.ts'
@@ -21,8 +24,24 @@ const safe = (text) =>
 const many = async (list, f) => Promise.all(list.map(f))
 const pit = (p, key) => p.locator('[data-pit=' + key + ']')
 const b = await browser()
-const engine = options.has('webkit') ? await webkit.launch({ headless: true }) : b
+let engine = b
 const keypads = new Map()
+const film = options.has('film')
+const line = Object.keys(opening).find((k) => options.has(k))
+const frame = []
+const net = process.env.NETWORK && (await network(source, process.env.NETWORK))
+const base = net?.origin ?? source
+if (line)
+  assert(
+    !track && !options.has('phone') && !options.has('host-phone'),
+    'Use the demo and two keyboards for the scripted overtakes',
+  )
+if (film)
+  assert(
+    out && !track && !options.has('webkit') && !options.has('rematch') && !options.has('long'),
+    'record only a single synthetic demo with a local OUT',
+  )
+const films = []
 const peers = []
 const errors = []
 const shots = []
@@ -36,7 +55,9 @@ async function page(index) {
       : options.has('landscape')
         ? { width: 844, height: 390 }
         : { width: 390, height: 844 }
-    : { width: 1200, height: 720 }
+    : film
+      ? { width: 1120, height: 840 }
+      : { width: 1200, height: 720 }
   const owner = index ? engine : b
   const p = await owner.newPage({
     viewport,
@@ -45,12 +66,15 @@ async function page(index) {
     deviceScaleFactor: touch ? 2 : 1,
     ...(!index && { permissions: ['clipboard-read', 'clipboard-write'] }),
   })
-  if (touch && owner === b) keypads.set(p, await p.context().newCDPSession(p))
+  const chromium = !index || !options.has('webkit')
+  if (touch && chromium) keypads.set(p, await p.context().newCDPSession(p))
   const info = {
     index,
     viewport,
     input: keypads.has(p) ? 'touch' : 'keyboard',
-    engine: owner === b ? 'chromium' : 'webkit',
+    engine: chromium ? 'chromium' : 'webkit',
+    independentProcess: owner !== b,
+    openedAt: now(),
     socket: [],
     rounds: [],
     received: 0,
@@ -63,15 +87,34 @@ async function page(index) {
     markers: [],
     overtakes: [],
     direction: 0,
+    moments: [],
   }
   sessions.push(info)
+  await p.exposeFunction('observedStart', (i) => {
+    if (info.rounds[i]) info.rounds[i].observed = now()
+  })
   await p.addInitScript(() => {
     window.lamps = []
+    window.lampStats = []
+    const times = []
+    function frame() {
+      if (times.length >= 16) times.shift()
+      times.push(performance.timeOrigin + performance.now())
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
     const obs = new MutationObserver(() => {
       const el = document.querySelector('.race-tools.go')
       if (el && el !== window.litElement) {
         window.litElement = el
-        window.lamps.push(performance.now() + performance.timeOrigin)
+        const go = performance.now() + performance.timeOrigin
+        window.observedStart(window.lamps.length)
+        window.lamps.push(go)
+        window.lampStats.push({
+          go,
+          wall: Date.now(),
+          latest: times.map((t) => +(go - t).toFixed(2)),
+        })
       }
     })
     obs.observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] })
@@ -106,6 +149,19 @@ async function page(index) {
       if (m.t === 'frame') {
         info.frames++
         const match = unpackMatch(m)
+        frame[index] = m
+        if (line && (m.tick <= 1500 || (options.has('bridge') && Math.abs(match.cars[0].s - 2500) < 260))) {
+          info.moments.push([
+            m.r,
+            m.tick,
+            m.touch?.tick ?? null,
+            ...match.cars.flatMap((c) =>
+              [c.s, c.u, c.v, c.side, c.turn, c.spin, c.yawOffset, c.hits, c.boosts].map(
+                (x) => +x.toFixed(4),
+              ),
+            ),
+          ])
+        }
         const round = info.rounds[m.r]
         if (!m.tick) {
           if (match.cars.some((c) => c.v || c.s !== 0)) info.early = true
@@ -118,7 +174,12 @@ async function page(index) {
           info.direction = Math.sign(lead)
         }
         if (m.touch && info.impacts.at(-1)?.key !== m.r + ':' + m.touch.tick) {
-          const hit = { key: m.r + ':' + m.touch.tick, at: now(), strength: m.touch.strength }
+          const hit = {
+            key: m.r + ':' + m.touch.tick,
+            at: now(),
+            strength: m.touch.strength,
+            side: m.touch.side,
+          }
           if (index === 0 && info.impacts.length < 5) tell('Contact', hit)
           info.impacts.push(hit)
         }
@@ -133,6 +194,7 @@ async function page(index) {
       }
     })
   })
+  if (film) films.push(await recorder(p, index, out))
   peers.push(p)
   return p
 }
@@ -162,7 +224,7 @@ async function shot(p, k) {
   })
   shots.push(file)
 }
-const shoot = async (k) => many(peers, (p) => shot(p, k))
+const shoot = async (k) => (film && k.startsWith('r0-') ? undefined : many(peers, (p) => shot(p, k)))
 async function check(p, key) {
   await p.waitForSelector('[data-pit=' + key + '],dialog[data-page=error]', { timeout: 50000 })
   if (await p.locator('dialog[data-page=error]').count())
@@ -170,21 +232,31 @@ async function check(p, key) {
 }
 async function run() {
   const a = await page(0)
-  const c = await page(1)
   await a.goto(base + (options.has('night') ? '/?night=1' : '/'))
+  if (film) await soundOn(a)
   await a.locator('.player-choice label').nth(1).click()
   if (track) await a.fill('#user', track)
   await shot(a, 'home')
   await a.click(track ? '#solo button' : '[data-do=example]')
   await check(a, 'copy')
+  await shot(a, 'lobby')
   await pit(a, 'copy').click()
   await a.waitForSelector('[data-pit=copy]:has-text("Copied")', { timeout: 3000 })
   const invite = await a.evaluate(() => navigator.clipboard.readText())
   assert(invite === (await a.locator('dialog input').inputValue()), 'invite copy failed')
   assert(invite.startsWith(new URL(base).origin + '/') && /#race=[\w-]{32}$/.test(invite))
   await shot(a, 'invite')
+  sessions[0].copiedAt = now()
   tell('Host copied a private invite on this deployment')
   if (options.has('delay')) await wait(309000)
+  // Start the second engine only now. A delayed visitor has never
+  // visited this origin or even had a browser when the room was made.
+  engine = options.has('webkit')
+    ? await webkit.launch({ headless: true })
+    : options.has('separate') || options.has('delay')
+      ? await browser()
+      : b
+  const c = await page(1)
   await c.goto(invite)
   await check(c, 'join')
   await shot(c, 'join')
@@ -203,7 +275,19 @@ async function run() {
   for (let i = 0; i < count; i++) {
     const round = 'r' + i
     await many(peers, (p) => p.waitForSelector('.race-tools:not(.go)'))
-    await many(peers, (p) => key(p, 'w'))
+    const routes = line && opening[line]
+    const held = peers.map((_, j) => (routes ? routes[(i + j) % 2][0][1] : 'w'))
+    await many(peers, (p, j) => (held[j] ? key(p, 'w') : undefined))
+    const control = async (j, next) => {
+      const last = held[j],
+        p = peers[j]
+      if (last === next) return
+      held[j] = next
+      const press = (k, on) => key(p, k === 'h' ? 'Shift' : k, on)
+      for (const k of last) if (!next.includes(k)) await press(k, false)
+      for (const k of next) if (!last.includes(k)) await press(k, true)
+    }
+    if (film) await many(films, (f) => f.start())
     await wait(1200)
     await shoot(round + '-open')
     await wait(5000)
@@ -212,46 +296,74 @@ async function run() {
     await shoot(round + '-lights')
     await many(peers, async (p, j) => {
       await p.waitForFunction((i) => window.lamps?.length > i, i)
-      sessions[j].rounds[i].go = await p.evaluate((i) => window.lamps[i], i)
+      Object.assign(sessions[j].rounds[i], await p.evaluate((i) => window.lampStats[i], i))
     })
     const go = now() - (Date.now() - Math.max(...sessions.map((s) => s.rounds[i].go)))
     tell('Lights out skew', i, Math.abs(sessions[0].rounds[i].go - sessions[1].rounds[i].go))
+    if (options.has('starts')) {
+      await wait(650)
+      tell(
+        'Last frames before lights out',
+        sessions.map((s) => s.rounds[i]),
+      )
+      await shoot('launched')
+      return
+    }
     const at = async (ms, f) => {
       await wait(Math.max(0, go + ms - now()))
       await f()
     }
     const dir = (j) => ((j + i) % 2 ? 'a' : 'd')
-    await Promise.all([
-      at(1190, () => many(peers, (p, j) => key(p, dir(j)))),
-      at(1460, () => shoot(round + '-tap')),
-      at(1690, () =>
-        many(peers, async (p, j) => {
-          await key(p, dir(j), false)
-          await key(p, dir(1 - j))
+    if (routes) {
+      await many(peers, async (_, j) => {
+        for (const [ms, buttons] of routes[(j + i) % 2].slice(1)) await at(ms, () => control(j, buttons))
+      })
+      const finish = options.has('short') ? 13200 : 155000
+      for (let target = 4700; target < finish && !sessions.every((s) => s.outcomes[i]); target += 100) {
+        await at(target, () =>
+          many(peers, (_, j) =>
+            control(j, onTrack(frame[j], j, (i + j) % 2 ? 1 : -1, now() - go, options.has('bridge'))),
+          ),
+        )
+      }
+      await many(peers, (_, j) => control(j, ''))
+    } else
+      await Promise.all([
+        at(1190, () => many(peers, (p, j) => key(p, dir(j)))),
+        at(1460, () => shoot(round + '-tap')),
+        at(1690, () =>
+          many(peers, async (p, j) => {
+            await key(p, dir(j), false)
+            await key(p, dir(1 - j))
+          }),
+        ),
+        at(1920, () => many(peers, (p, j) => key(p, dir(1 - j), false))),
+        at(2380, () => shoot(round + '-chase')),
+        at(3610, async () => {
+          await key(c, 'w', false)
+          await key(c, 's')
         }),
-      ),
-      at(1920, () => many(peers, (p, j) => key(p, dir(1 - j), false))),
-      at(2380, () => shoot(round + '-chase')),
-      at(3610, async () => {
-        await key(c, 'w', false)
-        await key(c, 's')
-      }),
-      at(3980, async () => {
-        await key(c, 's', false)
-        await key(c, 'w')
-      }),
-      at(4700, () => shoot(round + '-brake')),
-      at(6000, () => c.keyboard.press('v')),
-      at(7000, () => shoot(round + '-onboard')),
-      at(7550, () => c.keyboard.press('v')),
-      at(8000, () => a.keyboard.down('b')),
-      at(8750, () => shoot(round + '-mirror')),
-      at(9100, () => a.keyboard.up('b')),
-    ])
-    if (options.has('short')) return
+        at(3980, async () => {
+          await key(c, 's', false)
+          await key(c, 'w')
+        }),
+        at(4700, () => shoot(round + '-brake')),
+        at(6000, () => c.keyboard.press('v')),
+        at(7000, () => shoot(round + '-onboard')),
+        at(7550, () => c.keyboard.press('v')),
+        at(8000, () => a.keyboard.down('b')),
+        at(8750, () => shoot(round + '-mirror')),
+        at(9100, () => a.keyboard.up('b')),
+      ])
+    if (options.has('short')) {
+      if (film) await many(films, async (f, j) => (sessions[j].film = await f.stop()))
+      if (errors.length) throw Error(errors[0])
+      return
+    }
     await many(peers, async (p, j) => {
       await p.waitForSelector('dialog[data-page=result]', { timeout: 245000 })
       await key(p, 'w', false)
+      if (film) sessions[j].film = await films[j].stop()
       await shot(p, round + '-result')
       const result = sessions[j].outcomes[i]
       assert(result?.times.every(Boolean) && result.why === 'finish', 'Did not both finish')
@@ -276,7 +388,7 @@ async function run() {
       await pit(a, 'again').click()
     }
   }
-  assert(sessions.every((s) => s.impacts.length > 0 && !s.early))
+  assert(sessions.every((s) => (line === 'clear' || s.impacts.length > 0) && !s.early))
   assert.deepEqual(...sessions.map((s) => s.impacts.map((hit) => hit.key)))
   assert.deepEqual(sessions[0].socket, sessions[1].socket)
   await pit(a, 'exit').click()
@@ -311,8 +423,13 @@ try {
   if (out)
     await writeFile(
       out + '/summary.json',
-      JSON.stringify({ ok: !process.exitCode, sessions, errors, shots }, null, 2),
+      JSON.stringify(
+        { ok: !process.exitCode, sessions, errors, shots, network: net?.clients?.map((c) => c.report) },
+        null,
+        2,
+      ),
     )
+  net?.close()
   if (engine !== b) await engine.close()
   await b.close()
 }

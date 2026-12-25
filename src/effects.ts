@@ -14,7 +14,7 @@ function stream(count: number, size: number) {
 }
 // Animation samples the previous wheel poses at physics ticks. Nothing is
 // integrated at render time, even in slow motion or when scrubbing a replay.
-function residue() {
+function residue(intensity: number) {
   const group = new T.Group()
   const cloud = new T.BufferGeometry(),
     pos = stream(drops, 3),
@@ -129,7 +129,12 @@ function residue() {
               -0.29 + age * (random[ri + 3] - 0.41) * 2.4,
             )
             pos.setXYZ(written, cp.x, cp.y, cp.z)
-            params.setXYZ(written, width, alpha * (0.166 + 0.24 * random[ri + 4]), random[ri + 5])
+            params.setXYZ(
+              written,
+              width,
+              intensity * alpha * (0.166 + 0.24 * random[ri + 4]),
+              random[ri + 5],
+            )
             written++
           }
         }
@@ -152,18 +157,21 @@ function residue() {
         }
       }
     }
-    if (strike && strike.power > 0.34 && strike.age < 0.32) {
-      for (let j = 0; j < 14 * strike.power && written < drops; j++) {
+    if (strike && strike.power > 0.34 && strike.age < 0.31) {
+      // The point of contact is usually behind a wheel or a wing from both
+      // chase cameras. Let a few particles clear the tyre and trail in the
+      // slipstream. Keep the depth test so they never draw through a car.
+      for (let j = 0; j < 19 * strike.power && written < drops; j++) {
         const k = j * 6
         const age = strike.age + random[k] * 0.014
-        const hot = smooth(0.13 + random[k + 1] * 0.19, 0.02, age)
+        const hot = smooth(0.17 + random[k + 1] * 0.14, 0.068, age)
         const cp = offset(
-          t.at(strike.s + age * (strike.speed * (0.45 + random[k + 2] * 0.36) - random[k + 3] * 7)),
-          strike.u + age * (random[k + 4] - 0.5) * 5.6,
-          0.18 + age * (0.8 + random[k + 5] * 4) - 4.9 * age * age,
+          t.at(strike.s + age * (strike.speed * (0.54 + random[k + 2] * 0.45) - random[k + 3] * 4.1)),
+          strike.u + age * (random[k + 4] - 0.5) * 7.85,
+          0.41 + age * (1.7 + random[k + 5] * 7.5) - 6.2 * age * age,
         )
         pos.setXYZ(written, cp.x, cp.y, cp.z)
-        params.setXYZ(written++, 0.044 + random[k + 1] * 0.048, hot, 2)
+        params.setXYZ(written++, 0.059 + random[k + 1] * 0.057, hot, 2)
       }
     }
     cloud.setDrawRange(0, written)
@@ -262,12 +270,12 @@ function exhaust() {
   }
   return { mesh, update }
 }
-export function effects(rig: T.Group) {
-  const traces = residue(),
+export function effects(rig: T.Group, intensity = 1) {
+  const traces = residue(intensity),
     boost = exhaust()
   rig.add(boost.mesh)
   function update(t: Course, c: Car, height: number, enabled: boolean, trace?: Trace, strike?: Strike) {
-    traces.group.visible = enabled && !!trace && c.v > 0
+    traces.group.visible = enabled && !!trace && (c.v > 0 || !!strike)
     if (traces.group.visible) traces.update(t, c, height, trace, strike)
     boost.update(c, enabled)
   }

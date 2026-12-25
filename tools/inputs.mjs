@@ -1,3 +1,4 @@
+import { drivers } from './two-drivers.mjs'
 import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -296,20 +297,8 @@ async function keyboard() {
   )
   await p.close()
 }
-async function phone() {
-  const { p, shot, step, car, click, goto, report } = await ready(390, 844, true, true)
-  await goto()
-  assert.equal(await p.evaluate(() => window.gp.intro), 5.5)
-  let c = await step((await p.evaluate(() => gp.gridTicks)) + 272)
-  assert(c.v > 25)
-  const connection = await p.context().newCDPSession(p)
-  const look = [{ x: 231, y: 37, id: 3, force: 0.9 }]
-  await connection.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: look })
-  await step(0)
-  assert(await p.evaluate(() => gp.world.rearView))
-  await connection.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await step(0)
-  assert(!(await p.evaluate(() => gp.world.rearView)))
+async function touchDriver(p, connection = undefined) {
+  connection ??= await p.context().newCDPSession(p)
   const ids = ['ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ArrowDown']
   const positions = {}
   for (const [id, k] of ids.entries()) {
@@ -358,6 +347,160 @@ async function phone() {
     down = keys
     await verify(keys)
   }
+  return hold
+}
+// Real clock, one browser exposing a standard gamepad sample and a
+// separate phone with two independent CDP touch contacts. No time control.
+async function friendInputs() {
+  const { a, c, join, launch, both, close, screenshot } = await drivers(b, {
+    phone: true,
+    init: (p, i) =>
+      p.addInitScript((guest) => {
+        if (guest) {
+          localStorage.setItem('gp.motion', '1')
+          return
+        }
+        window.buttonTest = []
+        Object.defineProperty(navigator, 'getGamepads', {
+          configurable: true,
+          value: () =>
+            window.buttonTest.length
+              ? [
+                  {
+                    connected: true,
+                    mapping: 'standard',
+                    axes: [window.buttonTest[0]],
+                    buttons: Array.from({ length: 17 }, (_, j) => ({
+                      pressed: window.buttonTest.slice(1).includes(j),
+                      value: Number(window.buttonTest.slice(1).includes(j)),
+                    })),
+                  },
+                ]
+              : [],
+        })
+      }, i),
+  })
+  const pad = async (...state) => {
+    await a.evaluate((v) => {
+      window.buttonTest = v
+    }, state)
+    await a.waitForTimeout(85)
+  }
+  const menu = (p) =>
+    p.evaluate(() => !!gp.friend?.menuOpen && !!document.querySelector('dialog[open][data-page=menu]'))
+  const tick = (p) => p.evaluate(() => gp.car.ticks)
+  const check = (ok, message) => {
+    if (!ok) errors.push(message)
+  }
+  const guard = async (p) => {
+    if (await menu(p)) await p.click('[data-pit=resume]')
+  }
+  await join()
+  await launch()
+  await both((p) => p.waitForFunction(() => gp.car.v > 10))
+  const game = await tick(c)
+  await a.keyboard.press('Escape')
+  await a.waitForTimeout(400)
+  check(await menu(a), 'Escape must open the menu once')
+  check((await tick(c)) >= game + 30, 'menu stopped the rival')
+  check(!(await a.evaluate(() => gp.paused)), 'paused client clock')
+  if (await menu(a)) {
+    await screenshot(a, 'keyboard-menu')
+    await a.keyboard.press('Escape')
+    check(!(await menu(a)), 'Escape did not close')
+  }
+  await guard(a)
+  await a.keyboard.press('p')
+  check(await menu(a), 'P did not pause controls')
+  if (await menu(a)) await a.keyboard.press('p')
+  check(!(await menu(a)), 'P did not resume')
+  await guard(a)
+  await a.waitForTimeout(230)
+  check(await a.evaluate(() => gp.car.accel > 4), 'keyboard did not restore held gas')
+  await a.keyboard.up('w')
+  await pad(0.58, 7)
+  check(await a.evaluate(() => gp.car.turn > 0.1 && gp.car.accel > 0), 'gamepad steering or throttle')
+  await pad(0, 7, 9)
+  check(await menu(a), 'gamepad menu missing')
+  await pad(0, 7)
+  await pad(0, 7, 9)
+  check(!(await menu(a)), 'gamepad Start did not resume')
+  await guard(a)
+  await pad(0, 7)
+  await pad(0, 7, 4)
+  check(await a.evaluate(() => gp.world.rearView), 'gamepad mirror')
+  await pad(0, 7, 3)
+  check(await a.evaluate(() => gp.world.camera.near < 0.08), 'gamepad cockpit')
+  await pad(0, 7)
+  await pad(0, 7, 3)
+  check(await a.evaluate(() => gp.world.camera.near > 0.08), 'gamepad chase')
+  const hold = await touchDriver(c)
+  await c.waitForFunction(() => gp.car.v > 35)
+  await hold('ArrowLeft', 'ShiftLeft')
+  await c.waitForFunction(() => gp.car.turn < -0.24 && gp.car.slip < -0.08)
+  await screenshot(c, 'phone-drift')
+  await hold('ArrowRight', 'ArrowDown')
+  await c.waitForFunction(() => gp.car.turn > 0.15 && gp.car.accel < -6)
+  await hold()
+  await c.locator('[data-do=pause]').tap()
+  check(await menu(c), 'phone menu')
+  await screenshot(c, 'phone-menu')
+  await c.locator('[data-pit=sound]').tap()
+  check(await c.evaluate(() => localStorage.getItem('gp.sound') === '1'), 'menu sound')
+  await c.locator('[data-pit=sound]').tap()
+  await c.locator('[data-pit=camera]').tap()
+  await c.waitForFunction(() => gp.world.camera.near < 0.08)
+  await screenshot(c, 'phone-cockpit')
+  await c.locator('[data-do=pause]').tap()
+  await c.locator('[data-pit=recover]').tap()
+  await c.waitForFunction(() => gp.car.resets === 1)
+  await a.waitForFunction(() => gp.car.v > 33)
+  await pad(-0.88, 7, 0)
+  await a.waitForFunction(() => gp.car.slip < -0.08)
+  await pad(0, 6)
+  check(await a.evaluate(() => gp.car.accel < -2), 'gamepad brake')
+  await pad(0, 1)
+  await a.waitForFunction(() => gp.car.resets === 1)
+  await pad(0, 7, 2)
+  await a.keyboard.press('r')
+  await a.keyboard.press('c')
+  await a.waitForTimeout(200)
+  check(await a.evaluate(() => gp.friend.state.r === 0 && gp.car.resets === 1), 'restart bypass')
+  await pad()
+  check(await menu(a), 'lost gamepad needs reachable controls')
+  await guard(a)
+  await a.keyboard.down('ArrowDown')
+  await a.waitForFunction(() => gp.car.v < -2)
+  check(await a.evaluate(() => gp.world.rearView), 'reverse mirror')
+  await a.keyboard.up('ArrowDown')
+  await a.keyboard.down('ArrowUp')
+  await a.waitForFunction(() => gp.car.v > 5)
+  await a.keyboard.up('ArrowUp')
+  await both(async (p) => {
+    check(
+      await p.evaluate(() => gp.friend.state.r === 0 && gp.car.resets === 1 && !gp.paused),
+      'seat or recovery changed',
+    )
+    assert.deepEqual(await p.evaluate(() => scoreKeys()), [])
+  })
+  console.log('Two-client controls complete. Controller simulated. Both cars recovered once.', errors)
+  await close()
+}
+async function phone() {
+  const { p, shot, step, car, click, goto, report } = await ready(390, 844, true, true)
+  await goto()
+  assert.equal(await p.evaluate(() => window.gp.intro), 5.5)
+  let c = await step((await p.evaluate(() => gp.gridTicks)) + 272)
+  assert(c.v > 25)
+  const connection = await p.context().newCDPSession(p)
+  const look = [{ x: 231, y: 37, id: 3, force: 0.9 }]
+  await connection.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: look })
+  await step(0)
+  assert(await p.evaluate(() => gp.world.rearView))
+  await connection.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await step(0)
+  assert(!(await p.evaluate(() => gp.world.rearView)))
+  const hold = await touchDriver(p, connection)
   await hold('ArrowLeft', 'ShiftLeft')
   await hold('ArrowRight', 'ArrowDown')
   await hold('ArrowDown')
@@ -396,6 +539,7 @@ async function phone() {
   await p.close()
 }
 try {
+  if (process.argv[2] === 'friend') await friendInputs()
   if (!process.argv[2] || process.argv[2] === 'keys') await keyboard()
   if (!process.argv[2] || process.argv[2] === 'phone') await phone()
   assert.deepEqual(errors, [])

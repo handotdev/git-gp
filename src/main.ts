@@ -503,7 +503,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         : undefined
     target = !room && ghost && ghost !== watch ? new Replay(track, ghost) : undefined
     historyRun = watch ? new Replay(track, watch) : undefined
-    display(raceTools(touch, !!watch, !!room))
+    display(raceTools(touch, !!watch, room ? 'room' : 'solo'))
     review = historyRun
       ? new Review(
           ui.firstElementChild!,
@@ -781,14 +781,14 @@ export function startGame(landing: () => void, physical: Set<string>) {
     const wasActive = pad.active
     const sample = pad.poll()
     if (!sample) {
-      if (wasActive && !room && !paused) pauseRace()
+      if (wasActive && !room && !paused && !friend?.menuOpen) pauseRace()
       return
     }
     if (sample.pause && (!dialog || dialog === 'pause')) {
       pauseRace()
       return
     }
-    if (dialog || paused) return
+    if (dialog || paused || friend?.menuOpen) return
     if (sample.restart && !friend && !room && intro === GO) {
       if (practice) retryPractice()
       else play(true)
@@ -867,6 +867,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (intro <= 1 && !outro) prime()
     const match = friend?.sim
     world.strike = match?.strike
+    world.traffic = match ? { car: match.rival, trace: match.rivalTrace } : undefined
     const car = match ? runOff(driver.car, elapsed) : driver.car
     if (touch && view === 'race' && intro < GO) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
@@ -964,7 +965,6 @@ export function startGame(landing: () => void, physical: Set<string>) {
         lead,
         warning: friend.warning,
         waiting: !!match.own.finish,
-        side: match.round % 2 === match.seat ? 'Left' : 'Right',
       }
     }
     if (practice) {
@@ -1043,6 +1043,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         intro,
         outro,
         strike: friend?.sim?.strike,
+        rival: friend?.sim?.rival,
         warmup:
           intro < GO && racing()
             ? { seconds: gridTime, throttle: view === 'race' && pedals().gas }
@@ -1785,6 +1786,12 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
     if (pref.sound) startAudio()
     if (e.key === 'Escape') {
+      // Suppress the native cancel for the very key that opens the
+      // private menu. Let the dialog handle subsequent Escape presses.
+      if (friend) {
+        e.preventDefault()
+        if (e.repeat) return
+      }
       if (dialog !== 'timeout') {
         if (dialog) rest()
         else pauseRace()
@@ -2080,8 +2087,16 @@ export function startGame(landing: () => void, physical: Set<string>) {
         const { cars } = grid()
         const other = seat === 0 ? 1 : 0
         const rival = { ...cars[other], seat: other as 0 | 1 }
-        // Warm the solid opponent, lighting, depth and rear view before
-        // telling the owner that this browser can start its countdown.
+        // Exercise the driving shader variants, including tyre spray, marks
+        // and exhaust, while the lobby is covering the canvas. This visual
+        // sample never reaches the simulation or a displayed starting grid.
+        world.strike = world.traffic = undefined
+        if (!pref.motion) {
+          const launch = { ...cars[seat], v: 8, accel: 17, boost: 1 }
+          world.traffic = { car: launch, trace: () => launch }
+          world.frame(launch, GO, 0, false, rival, () => launch)
+          world.traffic = undefined
+        }
         world.frame(cars[seat], 6.9, 0, pref.motion, rival)
         mirror(world, cars[seat], rival, true)
         await new Promise<void>((resolve) =>
@@ -2105,8 +2120,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         isBest = manual = paused = false
         dirty = true
         clock = performance.now()
-        display(raceTools(touch, false))
-        ui.querySelector('[data-do=pause]')?.setAttribute('aria-label', 'Race menu')
+        display(raceTools(touch, false, 'friend'))
       },
       stop() {
         remap()
@@ -2117,6 +2131,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       },
       exit() {
         friend = undefined
+        if (world) world.strike = world.traffic = undefined
         if (view !== 'home') home()
         else {
           setTrack(cup.tracks[0])
@@ -2128,6 +2143,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       camera: () => {
         onboard = !onboard
       },
+      resume: restoreKeys,
       recover: () => {
         if (intro === GO && !driver.car.finish) inputs.add(recovery)
       },

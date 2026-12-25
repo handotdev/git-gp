@@ -1,6 +1,13 @@
 import { browser, base } from './browser.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+// perf.mjs friend [solo clean ordinary difficult asymmetric skipped] runs
+// a real clock with independently delayed game sockets on the same road.
+if (process.argv[2] === 'friend') {
+  process.argv.splice(2, 1)
+  await import('./road-test.mjs')
+  process.exit(process.exitCode ?? 0)
+}
 const b = await browser(),
   results = []
 const seconds = Number(process.env.DURATION || 10)

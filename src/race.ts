@@ -195,6 +195,15 @@ export class Authority {
     }
     return accepted
   }
+  // A newer command can replace the last queued sample, but can never
+  // change a tick BEFORE it. If both timelines are already fixed, resolve
+  // the common prefix now instead of waiting out the whole jitter budget.
+  // Neither player can pull the race ahead of wall time or hold it back.
+  target(elapsed: number) {
+    const committed = (seat: Seat) => (this.queue[seat].at(-1) ?? this.last[seat])[1] - 1
+    const known = Math.min(committed(0), committed(1), Math.floor(elapsed / TICK_MS))
+    return Math.max(known, Math.floor((elapsed - HEADROOM) / TICK_MS))
+  }
   advance(to: number, record?: (packed: number) => void) {
     const m = this.match
     const target = Math.min(to, m.tick + 48, RACE_LIMIT)

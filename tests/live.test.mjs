@@ -395,3 +395,30 @@ test('an invalid command cannot partly append a packet or spend a duplicated rec
   race.advance(20)
   assert.equal(race.match.cars[1].resets, 1)
 })
+
+test('contact may resolve early only once both input histories are sealed', () => {
+  const a = new Authority(course(demo()), 0)
+  const tick = 1000 / 120
+  // A client cannot advance the race by claiming to be in the future.
+  a.accept(0, [
+    [1, 1, 23],
+    [2, 26, 30],
+  ])
+  assert(a.target(9.5 * tick) <= 0)
+  a.accept(1, [
+    [1, 1, 23],
+    [2, 14, 16],
+  ])
+  assert.equal(a.target(-1), -1)
+  assert.equal(a.target(9.5 * tick), 9)
+  assert.equal(a.target(14.5 * tick), 13)
+  a.advance(a.target(14.5 * tick))
+  assert.equal(a.match.tick, 13)
+  assert.equal(a.match.cars[0].v, a.match.cars[1].v)
+  // A late replacement never reaches back before this frontier.
+  assert.deepEqual(a.accept(1, [[3, 10, 23]]), [[3, 14, 23]])
+  assert.equal(a.target(18 * tick), 13)
+  assert.equal(a.target(36 * tick), Math.floor((36 * tick - HEADROOM) / tick))
+  a.advance(a.target(36 * tick))
+  assert.equal(a.match.cars[0].v, a.match.cars[1].v)
+})

@@ -56,6 +56,7 @@ export function createMirror() {
     const opacity = cars.ghostOpacity.value
     const smoke = world.fx.pointHeight
     const height = smoke.value
+    const otherSmoke = world.otherFX?.pointHeight
     try {
       cars.vehicle.visible = false
       // Chase view fades a ghost immediately behind the driver. In the
@@ -64,6 +65,7 @@ export function createMirror() {
       cars.ghost.visible = gap > (ghost?.seat === undefined ? 0 : -1.8) && gap < 260
       cars.ghostOpacity.value = 0.88 * smooth(0, 2.4, gap)
       smoke.value = image.height * 1.6
+      if (otherSmoke) otherSmoke.value = smoke.value
       lens.linear.value = 1
       world.ocean.draw(renderer, world.scene, rear, false, image)
       renderer.setRenderTarget(null)
@@ -79,6 +81,7 @@ export function createMirror() {
       cars.ghost.visible = rival
       cars.ghostOpacity.value = opacity
       smoke.value = height
+      if (otherSmoke) otherSmoke.value = height
     }
     return box
   }

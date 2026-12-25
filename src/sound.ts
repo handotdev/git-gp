@@ -51,6 +51,7 @@ export type AudioState = {
   warmup?: { seconds: number; throttle: boolean }
   score?: number
   strike?: Strike
+  rival?: Car
 }
 export class Synth {
   ctx: BaseAudioContext
@@ -67,6 +68,7 @@ export class Synth {
   song: GainNode
   impact: AudioBuffer
   private struck?: Strike
+  private other?: { motor: Tone; pan: AudioParam }
   echo: DelayNode
   last = { intro: -1, g: 1, charge: 0, boost: 0, hits: 0, s: 0, ticks: 0, on: false, beat: -1, finish: 0 }
   constructor(ctx: BaseAudioContext) {
@@ -188,6 +190,42 @@ export class Synth {
       if (i % 8 === 3) echo(root * 12, 0.046, 0.85, -0.63)
     }
   }
+  private pass(c: Car, other: Car | undefined, t: number) {
+    if (!other || other.finish || c.finish || Math.abs(other.s - c.s) > 54) {
+      if (this.other) set(this.other.motor.gain, 0, t, 0.045)
+      return
+    }
+    // The other engine sits lower in the mix and crosses the stereo
+    // field with the passing car. One quiet oscillator, only for live
+    // races. Never start a second copy of the solo soundscape.
+    if (!this.other) {
+      const p = this.ctx.createStereoPanner()
+      p.connect(this.engine)
+      const filterNode = filter(this.ctx, p, 'lowpass', 1700, 0.64)
+      this.other = {
+        pan: p.pan,
+        motor: wave(
+          this.ctx,
+          filterNode,
+          [0.42, 0.68, 0.46, 0.12, 0.52, 0.24, 0.08, 0.15, 0.2, 0.11, 0.05, 0.096],
+        ),
+      }
+    }
+    const g = gear(other.v),
+      km = Math.abs(other.v) * 3.6
+    const rpm = clamp((km - boundaries[g - 1]) / (boundaries[g] - boundaries[g - 1]))
+    const side = other.u - c.u,
+      gap = other.s - c.s
+    const d = Math.hypot(gap, side)
+    const shift = clamp(((c.v - other.v) * gap) / (4 + d), -32, 32)
+    const pitch = mix(g === 1 ? 40 : 85, 126, rpm) * (1 + shift / 342)
+    const gain =
+      ((0.068 + 0.068 * clamp(other.accel / 10 + 0.32) + 0.025 * clamp(other.boost)) * smooth(54, 2, d)) /
+      (1 + d * 0.046)
+    set(this.other.pan, clamp(side / (2 + Math.abs(gap) * 0.44), -0.89, 0.89), t, 0.047)
+    set(this.other.motor.hz, pitch, t, 0.045)
+    set(this.other.motor.gain, gain, t, 0.049)
+  }
   update(state: AudioState, t = this.ctx.currentTime) {
     const { intro, outro, c, on, music } = state
     const last = this.last
@@ -197,9 +235,10 @@ export class Synth {
       const p = pan * 0.67
       // Short rubber scrub and a lower suspension knock. Deliberately
       // drier and shorter than a hit against the Armco.
-      this.hit(t, 1810, 0.24 * power, 0.071, 'noise', 612, p)
-      this.hit(t, 153, 0.39 * power, 0.158, 'sine', 52, p * 0.7)
-      this.hit(t + 0.009, 990, 0.19 * power, 0.104 + 0.108 * clamp(scrub / 7), 'noise', 591, p)
+      this.hit(t, 2860, 0.57 * power, 0.11, 'noise', 732, p)
+      this.hit(t, 177, 0.68 * power, 0.24, 'triangle', 48, p * 0.73)
+      this.hit(t + 0.008, 937, 0.45 * power, 0.18 + 0.16 * clamp(scrub / 7), 'noise', 426, p)
+      this.hit(t + 0.012, 389, 0.17 * power, 0.125, 'sine', 236, p)
     }
     this.struck = strike
     if (!on) {
@@ -207,6 +246,7 @@ export class Synth {
       last.on = false
       return
     }
+    this.pass(c, intro >= GO ? state.rival : undefined, t)
     const g = gear(c.v),
       km = Math.abs(c.v) * 3.6,
       u = clamp((km - boundaries[g - 1]) / (boundaries[g] - boundaries[g - 1]))
@@ -224,7 +264,15 @@ export class Synth {
       last.s = c.s
       last.on = true
     }
-    set(this.engine.gain, engineUp * (state.score === undefined ? 1 : 0.673), t, 0.04)
+    // Make space for the brief, directional knock without turning the
+    // whole mix up. Restore the engine immediately after the suspension settles.
+    const dip = strike ? 0.48 * strike.power * smooth(0.145, 0.016, strike.age) : 0
+    set(
+      this.engine.gain,
+      engineUp * (1 - dip) * (state.score === undefined ? 1 : 0.673),
+      t,
+      dip ? 0.009 : 0.04,
+    )
     set(this.song.gain, state.score ?? (music ? 0.533 : 0), t, 0.12)
     if (last.intro < 0.1 && intro >= 0.1) this.hit(t, 361, 0.17, 0.29, 'triangle', 805)
     if (last.intro < 1.48 && intro >= 1.48) {

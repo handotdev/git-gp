@@ -84,6 +84,10 @@ export class Prediction {
   private smoothing: Two<Offset> = [zero(), zero()]
   private displayAt = 0
   private trail: Car[] = []
+  rivalTrace = (tick: number) => {
+    const car = this.trail[tick % 96]
+    return car?.ticks === tick ? car : undefined
+  }
   recent: Car[] = []
   correction?: Correction
   private knock = -100
@@ -151,7 +155,11 @@ export class Prediction {
     this.revision = true
   }
   private take(at: number, c: number) {
-    if (c === this.previous && at - this.sampled < 11) return
+    // Close racing benefits from a short confirmed input horizon even on
+    // a straight. Seal held controls regularly, still using the same batch cap.
+    const [a, b] = this.predicted.cars
+    const interval = Math.abs(a.s - b.s) < 15 ? 4 : 11
+    if (c === this.previous && at - this.sampled < interval) return
     this.previous = c & 127
     this.sampled = at
     const item: Command = [++this.seq, at, c]
@@ -228,7 +236,7 @@ export class Prediction {
       simulate(m, this.track, last, queue)
       if (was && !this.restoring && m.tick === old.tick) compare()
       if (m.tick >= target - 8) {
-        this.trail[m.tick % 10] = { ...m.cars[this.other] }
+        this.trail[m.tick % 96] = { ...m.cars[this.other] }
         this.recent[m.tick % 96] = { ...m.cars[this.seat] }
       }
     }
@@ -258,7 +266,7 @@ export class Prediction {
           speed,
           age: 0,
           pan: contact.side * (this.seat ? -1 : 1),
-          power: Math.sqrt(clamp(contact.strength / 8)),
+          power: Math.sqrt(clamp((contact.strength - 0.17) / 6.8)),
           s: contact.s + clamp((speed * (m.tick - contact.tick)) / 120, -3, 15),
         }
       }
@@ -291,8 +299,8 @@ export class Prediction {
       const v = { ...c }
       if (seat !== this.seat && this.buffer > 0 && !c.finish) {
         const n = m.tick - Math.floor(this.buffer)
-        const a = this.trail[n % 10],
-          b = this.trail[(n + 9) % 10]
+        const a = this.rivalTrace(n),
+          b = this.rivalTrace(n - 1)
         if (a?.ticks === n && b?.ticks === n - 1 && a.resets === c.resets && b.resets === c.resets) {
           const f = this.buffer % 1
           v.s = mix(a.s, b.s, f)
