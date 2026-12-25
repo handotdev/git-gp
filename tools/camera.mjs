@@ -77,7 +77,10 @@ try {
           for (const delta of [-5.4, -5.8, -6.5, -7.5, -9, -11]) {
             for (const side of [0, 1.7, -1.7]) cases.push({ s, v: speed, delta, side })
           }
-          for (const side of [-3.84, -2.34, 2.34, 3.84]) cases.push({ s, u: -side * 0.5, side, v: speed })
+          for (const side of [-3.84, -2.34, 2.34, 3.84])
+            for (const steady of [false, true])
+              for (const delta of [-1.5, 0, 1.5])
+                cases.push({ s, u: -side * 0.5, side, v: speed, delta, steady })
         }
       cases.push(
         { s: 0, u: -1.92, v: 0, side: 3.84, grid: true },
@@ -100,6 +103,10 @@ try {
       const own = samples.filter((r) => r.extent[0][0] < -1 || r.extent[0][1] > 1 || r.extent[0][2] < -1)
       const blocked = samples.reduce((a, b) => (a.hidden > b.hidden ? a : b))
       assert(side.length > 0)
+      if (process.argv.includes('verify')) {
+        assert(!own.length, 'Chase camera cut off the driver')
+        assert(!cut.length, 'Chase camera cut off a car alongside')
+      }
       console.log('On track', width, {
         n: samples.length,
         side: side.length,
@@ -127,7 +134,9 @@ try {
     const largest = rows.reduce((a, c) => (c.other > a.other ? c : a))
     const obscured = rows.filter((row) => row.hidden > 5)
     const clipped = rows.filter(
-      (row) => !row.case.delta && (row.extent[1][0] < -1.001 || row.extent[1][1] > 1.001),
+      (row) =>
+        Math.abs(row.case.delta ?? 0) <= 1.5 &&
+        row.extent.some(([l, r, b, t]) => l < -1.001 || r > 1.001 || b < -1.001 || t > 1.001),
     )
     console.log(width, {
       maxHidden: worst.hidden,
@@ -153,6 +162,7 @@ try {
     assert.deepEqual(errors, [])
     if (process.argv.includes('verify')) {
       assert(!obscured.length, 'Chase obstruction')
+      assert(!clipped.length, 'A car is clipped during a close pass')
       assert(
         board.every((r) => r.other > 100 && r.extent[1][0] >= -1 && r.extent[1][1] <= 1),
         'starting car is clipped',

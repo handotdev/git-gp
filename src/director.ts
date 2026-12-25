@@ -48,6 +48,7 @@ export function direct(
   reduced: boolean,
   compact = false,
   rival?: { s: number; u: number },
+  lowSigns: readonly number[] = [],
 ) {
   // End the paired approach on a steady two-lane frame before the
   // first lamp comes on. Solo camera and replay timelines stay intact.
@@ -63,18 +64,42 @@ export function direct(
   const along = (rival?.s ?? c.s) - c.s
   const start = rival ? smooth(38, 0, c.dist) : 0
   const alongside = rival ? smooth(19, 1, Math.abs(along)) * smooth(8.2, 4, Math.abs(across)) : 0
-  const pair = reduced ? start : Math.max(start, alongside)
+  const pair = Math.max(start, alongside)
+  // A steady lens still needs room for two adjacent cars. Keep the
+  // framing fixed as the opponent moves in and out of range, with a
+  // smaller share of the lateral movement and no impact kick or roll.
+  const framing = reduced ? 1 : pair
   const narrow = smooth(1.75, 0.55, asp)
-  const pan = across * pair * mix(0.16 + 0.33 * narrow, 0.5, start)
+  const pan = across * pair * mix((0.16 + 0.33 * narrow) * (reduced ? 0.78 : 1), 0.5, start)
   const fov =
-    53 + v * 12 + (reduced ? 0 : 8 * speed + 3 * smooth(0, 0.44, c.boost)) + (rival ? 3 + 4.6 * narrow : 0)
+    53 +
+    v * 12 +
+    (reduced ? 0 : 8 * speed + 3 * smooth(0, 0.44, c.boost)) +
+    (rival ? (reduced ? 6.5 : 5.5 - 2.5 * Math.max(speed, narrow)) + 4.6 * narrow : 0)
   const stretch = rival ? clamp((1 / asp - 0.85) * 2.56, 0, 7) : 0
-  const extra = rival ? 0.4 + (1 - narrow) * 0.76 + stretch * (0.67 + 0.33 * pair) : 0
-  const back = 7.25 + 1.05 * speed + v * 1.9 + extra,
-    alt = 2.58 + 0.56 * speed + 0.46 * v + extra * 0.42 + (rival ? 0.54 * narrow : 0)
+  const extra = rival
+    ? 0.43 + (1 - narrow) * 0.98 + stretch * (0.67 + 0.33 * framing) + (reduced ? 0.55 * narrow : 0)
+    : 0
+  // The beam above the five lights clears the road by 4.825 m. Bring
+  // the phone lens up gently after the start, easing it back down before
+  // the low month panels at a bridge. Keep the wider view through a rub.
+  const reach = 7.25 + 1.05 * speed + v * 1.9 + extra
+  let ceiling = 5.25
+  if (rival) {
+    const eye = c.s - reach
+    let distance = Math.abs(eye - 10)
+    for (const s of lowSigns) distance = Math.min(distance, Math.abs(eye - s))
+    ceiling = mix(3.83, ceiling, reduced ? 0 : smooth(28, 110, distance))
+  }
+  const elevation = 2.58 + 0.56 * speed + 0.46 * v + extra * 0.42 + (rival ? 0.54 * narrow : 0)
+  const alt = Math.min(elevation, ceiling)
+  const back = reach + (elevation - alt) * 0.14
   const q = t.at(c.s - back),
     a = t.at(c.s + 12 + c.v * 0.13)
   const pos = offset(q, (c.u + pan) * 0.945, alt)
+  // Signs stay level on banked roads. Reserve space under their outer
+  // edge even with the car pressed against the high side of the rail.
+  if (rival) pos.y = Math.min(pos.y, q.y + ceiling + 0.12)
   const look = offset(
     a,
     (c.u + pan) * 0.78 + 1.22 * c.slip,
@@ -87,7 +112,7 @@ export function direct(
     const focus = offset(p, c.u + pan)
     const scale =
       Math.hypot(look.x - pos.x, look.z - pos.z) / Math.max(1, Math.hypot(focus.x - pos.x, focus.z - pos.z))
-    const axis = narrow * (0.51 + 0.36 * pair)
+    const axis = narrow * (0.51 + 0.36 * framing)
     look.x = mix(look.x, pos.x + (focus.x - pos.x) * scale, axis)
     look.z = mix(look.z, pos.z + (focus.z - pos.z) * scale, axis)
   }

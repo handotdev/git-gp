@@ -331,6 +331,7 @@ export function architecture(t: Course) {
   }
   // Month nameplates. If a month begins at the line it shares the gantry.
   const signs: number[] = []
+  const lowSigns: number[] = []
   const pylons = t.crossings.flatMap((b) => [mix(b.s, b.end, 0.198), mix(b.s, b.end, 0.802)])
   const panels = streak && streak.length >= 3 ? [t.dayS(streak.start), ...pylons] : pylons
   t.cal.months.forEach((d, i) => {
@@ -344,6 +345,7 @@ export function architecture(t: Course) {
     const p = t.at(s),
       side = i % 2 ? -1 : 1
     const bay = pylons.some((a) => a - s > 0 && a - s < 143)
+    if (bay) lowSigns.push(s)
     const z = side * 9.11,
       y = bay ? 5.83 : 7.25,
       x = bay ? 6.27 : 5
@@ -519,5 +521,5 @@ export function architecture(t: Course) {
   function setLights(intensity: Float32Array) {
     lamps.forEach((m, i) => (m.material.uniforms.on.value = intensity[i]))
   }
-  return { group, setLights, refresh: atlas.refresh, lights }
+  return { group, setLights, refresh: atlas.refresh, lights, lowSigns }
 }

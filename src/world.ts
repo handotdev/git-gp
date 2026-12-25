@@ -221,6 +221,7 @@ export class World {
       reduced,
       compact,
       ghost?.seat !== undefined ? ghost : undefined,
+      this.circuit.lowSigns,
     )
     const span = smooth(55, 1560, camera.position.y)
     const radius = 165 + span * 2360
