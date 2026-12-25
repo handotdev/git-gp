@@ -21,7 +21,7 @@ function draw(seat, red, blue, width) {
     },
     moveTo: (x, y) => path.push([x, y]),
     lineTo: (x, y) => path.push([x, y]),
-    arc: (x, y, radius) => (circle = { center: [x, y], radius }),
+    arc: (x, y, radius, start, end) => (circle = { center: [x, y], radius, start, end }),
     fill() {
       if (circle) dots.push({ ...circle, color: this.fillStyle })
     },
@@ -30,6 +30,9 @@ function draw(seat, red, blue, width) {
       if (circle) dots.at(-1).stroke = this.lineWidth
     },
     roundRect() {},
+    save() {},
+    restore() {},
+    closePath() {},
     fillText() {},
     fillRect() {},
   }
@@ -44,6 +47,7 @@ function draw(seat, red, blue, width) {
 
 test('both seats see Blue under Red at their true positions, including through a pass', () => {
   for (const width of [152, 272, 276]) {
+    const [{ radius, stroke }] = draw(0, bend, bend + 800, width).dots
     for (const gap of [-800, -140, -5, 0, 5, 140, 800]) {
       const red = draw(0, bend, bend + gap, width)
       const blue = draw(1, bend, bend + gap, width)
@@ -53,18 +57,25 @@ test('both seats see Blue under Red at their true positions, including through a
         dots.map((d) => d.color),
         [blueCar, redCar],
       )
+      const [b, r] = dots
+      assert.ok(Math.abs(b.end - b.start - (r.end - r.start)) < 1e-8, 'equal visible arcs')
+      if (!gap) {
+        assert.equal(r.end - r.start, Math.PI)
+        assert.equal(Math.sin((r.start + r.end) / 2), -1, 'Red takes the upper half')
+        assert.equal(Math.sin((b.start + b.end) / 2), 1, 'Blue takes the lower half')
+      } else if (Math.abs(gap) === 800) {
+        assert.ok(Math.abs(r.end - r.start - 2 * Math.PI) < 1e-8, 'separate dots are full circles')
+      }
       for (const [i, s] of [bend + gap, bend].entries()) {
         const p = track.at(s)
+        assert.equal(dots[i].radius, radius, 'both cars keep the same size at every gap')
+        assert.equal(dots[i].stroke, stroke)
         const [x, y] = dots[i].center
         assert.ok(Math.abs(x - (20 + ((U(p.x) + 0.5) * width) / 53)) < 1e-8)
         assert.ok(Math.abs(y - (60 + ((p.z / BLOCK + 3.5) * width) / 8.2 / 7)) < 1e-8)
         for (const { routes } of [red, blue]) {
           assert.ok(routes.some(({ path }) => path.some(([a, b]) => a === x && b === y)))
         }
-      }
-      if (!gap) {
-        const [b, r] = dots
-        assert.ok(b.radius - b.stroke / 2 > r.radius + r.stroke / 2, 'Blue stays visible behind Red')
       }
     }
   }

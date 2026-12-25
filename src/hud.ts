@@ -372,25 +372,37 @@ export class Hud {
     g.strokeStyle = light
     g.lineWidth = 1.55
     g.stroke()
-    const dot = (p: Knot, col: string, r: number) => {
+    const dot = (p: Knot, col: string, r: number, angle = 0, cut = 0) => {
       g.beginPath()
-      g.arc(px(p), py(p), r, 0, Math.PI * 2)
+      g.arc(px(p), py(p), r, angle + cut, angle + Math.PI * 2 - cut)
+      if (cut) g.closePath()
       g.fillStyle = col
       g.fill()
       g.strokeStyle = light
       g.lineWidth = 1.5
       g.stroke()
     }
+    const radius = 4.7
     if (st.friend && other) {
       const [r, b] = st.friend.seat ? [other, me] : [me, other]
-      // Leave a blue rim behind Red at a dead heat. Only radii change,
-      // never the centres or the stacking order on either screen.
-      const overlap = smooth(9, 0, Math.hypot(px(r) - px(b), py(r) - py(b)))
-      dot(b, blueCar, mix(4.7, 6.8, overlap))
-      dot(r, redCar, mix(4.7, 3.6, overlap))
+      const dx = px(b) - px(r),
+        dy = py(b) - py(r)
+      const gap = Math.hypot(dx, dy)
+      // Split the overlap through the midpoint. Within two pixels turn
+      // the divider towards horizontal so Red stays on top at a tie.
+      const angle = Math.atan2(dy + Math.max(0, 2 - gap), dx)
+      const separation = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const cut = Math.acos(clamp(separation / (2 * radius), -1, 1))
+      g.save()
+      g.lineJoin = 'round'
+      dot(b, blueCar, radius, angle + Math.PI, cut)
+      dot(r, redCar, radius, angle, cut)
+      g.restore()
+    } else if (st.friend) {
+      dot(me, st.friend.seat ? blueCar : redCar, radius)
     } else {
       if (other) dot(other, blue, 3.5)
-      dot(me, st.friend?.seat ? blueCar : red, 4.3)
+      dot(me, red, 4.3)
     }
   }
   timing(st: Status) {
