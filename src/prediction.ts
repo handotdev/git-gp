@@ -72,6 +72,9 @@ export class Prediction {
   cars: Two<Car>
   base?: Frame
   private revision = false
+  private restoring = false
+  private resumeSeq?: number
+  coasting = false
   private commands: Two<Command[]> = [[], []]
   private outgoing: Command[] = []
   private seq = 0
@@ -104,6 +107,21 @@ export class Prediction {
   get rival() {
     return this.cars[this.other]
   }
+  loseControl() {
+    if (this.coasting) return
+    this.coasting = true
+    this.resumeSeq = undefined
+    const inputs = this.commands[this.seat]
+    const unsent = this.outgoing[0]?.[0] ?? Infinity
+    this.commands[this.seat] = inputs.filter((c) => c[0] < unsent)
+    this.outgoing = []
+    this.revision = true
+  }
+  // Wait for the first replacement frame. A welcome packet is not a new
+  // grid, and its following snapshot may arrive in a later display frame.
+  resume(seq: number) {
+    this.resumeSeq = seq
+  }
   receive(m: Frame | Patch) {
     if (m.r !== this.round) return
     if (m.t === 'input') {
@@ -113,6 +131,16 @@ export class Prediction {
       if (commands.length > 120) commands.splice(0, commands.length - 120)
     } else {
       if (m.tick < (this.base?.tick ?? 0)) return
+      if (this.coasting && this.resumeSeq !== undefined) {
+        this.coasting = false
+        this.restoring = true
+        this.seq = this.resumeSeq
+        this.resumeSeq = undefined
+        this.commands = [[], []]
+        this.sampled = this.lastSend = -Infinity
+        this.knock = m.touch?.tick ?? this.knock
+        this.strike = undefined
+      }
       this.base = m
       for (const i of seats) {
         const acknowledged = m.last[i][0]
@@ -145,19 +173,27 @@ export class Prediction {
   drive(ms: number, input: () => Input, jitter: number) {
     const base = this.base
     const old = this.predicted
+    const anchor = base?.tick ?? 0
+    const coast = this.coasting && old.tick >= anchor + 72
     const target = clamp(
       Math.max(old.tick, Math.floor(ms / TICK_MS)),
       base?.tick ?? 0,
-      Math.min(RACE_LIMIT, (base?.tick ?? 0) + 72),
+      Math.min(RACE_LIMIT, coast ? Math.min(old.tick + 8, anchor + 480) : anchor + 72),
     )
-    if (ms < 0) this.take(1, code(input()) & 127)
-    else if (!old.cars[this.seat].finish) {
+    if (!this.coasting && ms < 0) this.take(1, code(input()) & 127)
+    else if (!this.coasting && !old.cars[this.seat].finish) {
       // Catch up from a slow render without assigning the current key
       // state to an unbounded span of past ticks.
       for (let n = Math.max(old.tick + 1, target - 7, (base?.tick ?? 0) + 1); n <= target; n++)
         this.take(n, code(input()))
     }
-    const m = base ? unpackMatch(base) : grid(this.round)
+    // Past the normal prediction horizon only continue fail-safe braking.
+    // No held key can drive a disconnected car or enter a reconnect batch.
+    const m: Match = coast
+      ? { ...old, cars: [{ ...old.cars[0] }, { ...old.cars[1] }] }
+      : base
+        ? unpackMatch(base)
+        : grid(this.round)
     const last: Two<Command> = base ? [...base.last] : fresh()
     const queue: Two<Command[]> = [[...this.commands[0]], [...this.commands[1]]]
     const was = this.revision
@@ -185,20 +221,34 @@ export class Prediction {
         }
       }
     }
-    if (was && old.tick === m.tick && m.tick > 0) compare()
+    if (was && !coast && !this.restoring && old.tick === m.tick && m.tick > 0) compare()
     // Rebase on the last acknowledged *pair* and replay outstanding
     // controls. The short bounded window also covers late remote changes.
     while (m.tick < target) {
       simulate(m, this.track, last, queue)
-      if (was && m.tick === old.tick) compare()
+      if (was && !this.restoring && m.tick === old.tick) compare()
       if (m.tick >= target - 8) {
         this.trail[m.tick % 10] = { ...m.cars[this.other] }
         this.recent[m.tick % 96] = { ...m.cars[this.seat] }
       }
     }
+    if (this.restoring) {
+      for (const seat of seats) {
+        const prev = this.cars[seat],
+          live = m.cars[seat],
+          e = this.smoothing[seat]
+        e.s = prev.resets === live.resets ? clamp(prev.s - live.s, -80, 80) : 0
+        e.u = prev.resets === live.resets ? prev.u - live.u : 0
+      }
+      this.restoring = false
+    }
     this.predicted = m
     // Only a tick that was resolved by the owner can fire a one-shot.
     // Coalesce successive axle contacts into one sound and camera cue.
+    if (this.strike) {
+      this.strike.age += clamp(ms - this.displayAt, 0, 1000) / 1000
+      if (this.strike.age > 0.46) this.strike = undefined
+    }
     const contact = base?.touch
     if (contact && contact.tick > this.knock && m.tick - contact.tick < 43) {
       if (contact.tick - this.knock >= 21) {
@@ -213,9 +263,6 @@ export class Prediction {
         }
       }
       this.knock = contact.tick
-    } else if (this.strike) {
-      this.strike.age += clamp(ms - this.displayAt, 0, 1000) / 1000
-      if (this.strike.age > 0.46) this.strike = undefined
     }
     const gap = Math.abs(m.cars[0].s - m.cars[1].s)
     const closing = Math.abs(m.cars[0].v - m.cars[1].v)
@@ -223,13 +270,24 @@ export class Prediction {
     this.buffer = far * clamp(1.5 + jitter * 0.1, 1.5, 5)
     const delta = clamp(ms - this.displayAt, 0, 150)
     this.displayAt = ms
+    // Decay both offsets first. Reading a half-updated array skews the
+    // displayed gap on the blue seat by one frame of the camera spring.
+    for (const seat of seats) {
+      const e = this.smoothing[seat]
+      // Short, velocity-limited recapture on the way back from an outage.
+      const scale = Math.max(
+        seat === this.seat ? 41 : 62,
+        Math.abs(e.s) * (e.s > 0 && m.cars[seat].v < 12 ? 130 : 30),
+        Math.abs(e.u) * 78,
+      )
+      const decay = Math.exp(-delta / scale)
+      e.s *= decay
+      e.u *= decay
+    }
     const ownError = this.smoothing[this.seat]
     for (const seat of seats) {
       const c = m.cars[seat],
         e = this.smoothing[seat]
-      const decay = Math.exp(-delta / (seat === this.seat ? 41 : 62))
-      e.s *= decay
-      e.u *= decay
       const v = { ...c }
       if (seat !== this.seat && this.buffer > 0 && !c.finish) {
         const n = m.tick - Math.floor(this.buffer)

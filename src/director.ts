@@ -47,18 +47,32 @@ export function direct(
   outro: number,
   reduced: boolean,
   compact = false,
+  rival?: { s: number; u: number },
 ) {
   const p = t.at(c.s),
     speed = clamp(c.v / 78)
   const asp = width / height,
-    v = clamp(1 / asp - 0.65),
-    fov = 53 + v * 12 + (reduced ? 0 : 8 * speed + 3 * smooth(0, 0.44, c.boost))
-  const back = 7.25 + 1.05 * speed + v * 1.9,
-    alt = 2.58 + 0.56 * speed + 0.46 * v
+    v = clamp(1 / asp - 0.65)
+  // Keep a readable pair in the start shot, especially in portrait.
+  // On the road the camera belongs to the driver. Ease toward the
+  // other lane only while the cars are actually alongside one another.
+  const across = (rival?.u ?? c.u) - c.u
+  const along = (rival?.s ?? c.s) - c.s
+  const start = rival ? smooth(38, 0, c.dist) : 0
+  const alongside = rival ? smooth(19, 1, Math.abs(along)) * smooth(8.2, 4, Math.abs(across)) : 0
+  const pair = reduced ? start : Math.max(start, alongside)
+  const narrow = smooth(1.75, 0.55, asp)
+  const pan = across * pair * mix(0.16 + 0.25 * narrow, 0.5, start)
+  const fov =
+    53 + v * 12 + (reduced ? 0 : 8 * speed + 3 * smooth(0, 0.44, c.boost)) + (rival ? 3 + 4.6 * narrow : 0)
+  const stretch = rival ? clamp((1 / asp - 0.85) * 2.56, 0, 7) : 0
+  const extra = rival ? 0.38 + stretch * (0.67 + 0.33 * pair) : 0
+  const back = 7.25 + 1.05 * speed + v * 1.9 + extra,
+    alt = 2.58 + 0.56 * speed + 0.46 * v + extra * 0.42
   const q = t.at(c.s - back),
     a = t.at(c.s + 12 + c.v * 0.13)
-  const pos = offset(q, c.u * 0.945, alt)
-  const look = offset(a, c.u * 0.78 + 1.22 * c.slip, 1.25 + v * 0.3)
+  const pos = offset(q, (c.u + pan) * 0.945, alt)
+  const look = offset(a, (c.u + pan) * 0.78 + 1.22 * c.slip, 1.25 + v * 0.3 - extra * 0.065)
   const grid = compact ? finishWidth(width, height) : paperWidth(width, height)
   const d0 = (53 * 88 * width) / grid / (2 * Math.tan((54 * Math.PI) / 360) * asp)
   const roll = reduced ? 0 : -p.bank * 0.46

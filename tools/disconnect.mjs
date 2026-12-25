@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { network } from './pit-network.mjs'
+import { drivers } from './two-drivers.mjs'
 // Two independent browser contexts. Freeze only the simulation clock.
 // The WebSocket, page navigation and both .gp files are real.
 import { browser, base } from './browser.mjs'
@@ -52,62 +55,152 @@ async function create() {
   await Promise.all([a.launch(0), challenger.launch(0)])
   return { a, challenger, link }
 }
-try {
-  for (const stage of ['home', 'waiting', 'intermission', 'away']) {
-    const { a, challenger, link } = await create()
-    const [driver, rival] = stage === 'home' || stage === 'intermission' ? [a, challenger] : [challenger, a]
-    if (stage === 'home') {
-      // An oversubscribed room cannot hijack a seat or close the existing pair.
-      const third = await seat(link)
-      await third.p.waitForFunction(() => gp.view === 'ready' && !gp.room)
-      assert.match(await third.p.innerText('#toast'), /full|unavailable/)
-      await third.close()
-      await driver.play(3340)
-    } else if (stage === 'waiting') {
-      await driver.play()
-      await driver.answer('waiting')
-    } else {
-      await driver.play(13200, 1)
-      await rival.play()
-      await Promise.all([driver.answer('intermission'), rival.answer('intermission')])
-      if (stage === 'away') {
-        await Promise.all([driver.click('liveNext'), rival.click('liveNext')])
-        await Promise.all([driver.launch(1), rival.launch(1)])
-        await driver.play(4240)
+async function reconnect() {
+  const wire = await network(base, 'ordinary')
+  const out = process.env.OUT || '.work/reconnect'
+  const { a, c, opened, join, launch, both, close, screenshot, finished } = await drivers(b, {
+    origin: wire.origin,
+  })
+  try {
+    await join()
+    await launch()
+    await c.waitForFunction(() => gp.car.ticks > 385)
+    const summaries = []
+    for (const outage of [0, 2400]) {
+      await c.evaluate(() => {
+        window.meter = []
+        const sample = () => {
+          const f = gp.friend
+          meter.push([
+            performance.now(),
+            gp.car.ticks,
+            gp.car.s,
+            gp.car.u,
+            f.sim?.base?.tick ?? 0,
+            f.warning,
+          ])
+          window.pollId = requestAnimationFrame(sample)
+        }
+        sample()
+      })
+      const start = Date.now()
+      wire.interrupt(wire.clients.length - 1, outage, 105)
+      await a.waitForFunction(() => gp.friend.warning.includes('Friend'))
+      await screenshot(a, 'reconnecting-' + outage)
+      await a.waitForFunction(() => gp.friend.state.connected.every(Boolean))
+      await c.waitForFunction(
+        () =>
+          gp.friend.synced && !gp.friend.disconnected && gp.friend.sim.base && gp.friend.clock.synchronized,
+      )
+      await c.waitForTimeout(750)
+      const measurements = await c.evaluate(() => {
+        cancelAnimationFrame(pollId)
+        return meter
+      })
+      const distance = measurements.slice(1).map((m, i) => m[2] - measurements[i][2])
+      const info = {
+        outage,
+        elapsed: Date.now() - start,
+        frames: measurements.length,
+        worstBackward: Math.min(...distance),
+        worstForward: Math.max(...distance),
+        first: measurements[0][2],
+        last: measurements.at(-1)[2],
       }
+      console.log('Restoration', info)
+      summaries.push(info)
+      await writeFile(out + '/' + outage + '.json', JSON.stringify({ info, measurements }))
+      assert.equal(await c.evaluate(() => gp.friend.panel.seat), 1)
+      assert(await c.evaluate(() => gp.friend.sim.base.tick > 350 && gp.friend.running))
+      await c.waitForTimeout(700)
     }
-    const before = await driver.state()
-    await rival.close()
-    await driver.p.waitForFunction(() => !gp.room)
-    const after = await driver.state()
-    assert.equal(after.slot, 'a')
-    assert.equal(after.b, 0)
-    assert.equal(after.leg, before.leg)
-    assert.equal(after.ticks, before.ticks)
-    if (stage === 'home' || stage === 'away') {
-      assert.equal(after.view, 'race')
-      await driver.play()
-    } else assert.equal(after.view, 'podium')
-    if (stage !== 'away') {
-      await driver.click('next')
-      await driver.play()
-    }
-    await driver.click('share')
-    const result = unpack((await driver.p.inputValue('#link')).split('#gp=')[1])
-    assert.equal(result.a.length, 2)
-    assert.equal(result.b.length, 0)
-    if (stage === 'away' || stage === 'intermission') assert.equal(result.a[0].ms, after.home)
-    console.log(
-      stage,
-      after,
-      result.a.map((r) => r.ms),
+    const at = await c.evaluate(() => gp.car.ticks)
+    await c.reload()
+    await c.waitForFunction(() => window.gp?.friend?.running && gp.car.ticks > 300)
+    assert.equal(await c.evaluate(() => gp.friend.panel.seat), 1)
+    assert(await c.evaluate((k) => gp.car.ticks >= k, at))
+    assert.deepEqual(opened[1], [1, 1, 1, 1])
+    assert.deepEqual(await a.evaluate(() => scoreKeys()), [])
+    await c.close()
+    await a.waitForSelector('dialog[data-page=result]:has-text("Driver left")', { timeout: 24000 })
+    assert.equal(finished[0].at(-1).why, 'left')
+    assert.equal(await a.locator('[data-pit=again]:visible').count(), 0)
+    await a.click('[data-pit=exit]')
+    await a.waitForSelector('.home')
+    assert.deepEqual(await a.evaluate(() => scoreKeys()), [])
+    assert(await a.evaluate(() => !gp.friend && location.hash === ''))
+    assert(
+      summaries.every((s) => s.worstBackward >= -1.5 && s.worstForward <= 4),
+      'visible jump during restoration',
     )
-    await driver.close()
-    const retry = await seat(link)
-    await retry.p.waitForFunction(() => gp.view === 'ready' && !gp.room)
-    assert.match(await retry.p.innerText('#toast'), /expired|unavailable/)
-    await retry.close()
+    console.log(
+      'Preserved the seat on two outages and refresh, awarded a departure after grace, wrote no PB',
+    )
+  } finally {
+    await close()
+    wire.close()
   }
+}
+
+try {
+  if (process.argv.includes('friend')) await reconnect()
+  else
+    for (const stage of ['home', 'waiting', 'intermission', 'away']) {
+      const { a, challenger, link } = await create()
+      const [driver, rival] =
+        stage === 'home' || stage === 'intermission' ? [a, challenger] : [challenger, a]
+      if (stage === 'home') {
+        // An oversubscribed room cannot hijack a seat or close the existing pair.
+        const third = await seat(link)
+        await third.p.waitForFunction(() => gp.view === 'ready' && !gp.room)
+        assert.match(await third.p.innerText('#toast'), /full|unavailable/)
+        await third.close()
+        await driver.play(3340)
+      } else if (stage === 'waiting') {
+        await driver.play()
+        await driver.answer('waiting')
+      } else {
+        await driver.play(13200, 1)
+        await rival.play()
+        await Promise.all([driver.answer('intermission'), rival.answer('intermission')])
+        if (stage === 'away') {
+          await Promise.all([driver.click('liveNext'), rival.click('liveNext')])
+          await Promise.all([driver.launch(1), rival.launch(1)])
+          await driver.play(4240)
+        }
+      }
+      const before = await driver.state()
+      await rival.close()
+      await driver.p.waitForFunction(() => !gp.room)
+      const after = await driver.state()
+      assert.equal(after.slot, 'a')
+      assert.equal(after.b, 0)
+      assert.equal(after.leg, before.leg)
+      assert.equal(after.ticks, before.ticks)
+      if (stage === 'home' || stage === 'away') {
+        assert.equal(after.view, 'race')
+        await driver.play()
+      } else assert.equal(after.view, 'podium')
+      if (stage !== 'away') {
+        await driver.click('next')
+        await driver.play()
+      }
+      await driver.click('share')
+      const result = unpack((await driver.p.inputValue('#link')).split('#gp=')[1])
+      assert.equal(result.a.length, 2)
+      assert.equal(result.b.length, 0)
+      if (stage === 'away' || stage === 'intermission') assert.equal(result.a[0].ms, after.home)
+      console.log(
+        stage,
+        after,
+        result.a.map((r) => r.ms),
+      )
+      await driver.close()
+      const retry = await seat(link)
+      await retry.p.waitForFunction(() => gp.view === 'ready' && !gp.room)
+      assert.match(await retry.p.innerText('#toast'), /expired|unavailable/)
+      await retry.close()
+    }
   assert.deepEqual(errors, [])
 } finally {
   await b.close()

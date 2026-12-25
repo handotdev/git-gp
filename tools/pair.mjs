@@ -4,6 +4,8 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { browser, base } from './browser.mjs'
+import { time } from '../src/drive.ts'
+import { webkit } from 'playwright-core'
 import { unpackMatch } from '../src/race.ts'
 
 const options = new Set(process.argv.slice(2))
@@ -19,18 +21,36 @@ const safe = (text) =>
 const many = async (list, f) => Promise.all(list.map(f))
 const pit = (p, key) => p.locator('[data-pit=' + key + ']')
 const b = await browser()
+const engine = options.has('webkit') ? await webkit.launch({ headless: true }) : b
+const keypads = new Map()
 const peers = []
 const errors = []
 const shots = []
 const sessions = []
 if (out) await mkdir(out, { recursive: true })
 async function page(index) {
-  const p = await b.newPage({
-    viewport: { width: 1200, height: 720 },
-    permissions: ['clipboard-read', 'clipboard-write'],
+  const touch = options.has(index ? 'phone' : 'host-phone')
+  const viewport = touch
+    ? options.has('small')
+      ? { width: 320, height: 568 }
+      : options.has('landscape')
+        ? { width: 844, height: 390 }
+        : { width: 390, height: 844 }
+    : { width: 1200, height: 720 }
+  const owner = index ? engine : b
+  const p = await owner.newPage({
+    viewport,
+    isMobile: touch,
+    hasTouch: touch,
+    deviceScaleFactor: touch ? 2 : 1,
+    ...(!index && { permissions: ['clipboard-read', 'clipboard-write'] }),
   })
+  if (touch && owner === b) keypads.set(p, await p.context().newCDPSession(p))
   const info = {
     index,
+    viewport,
+    input: keypads.has(p) ? 'touch' : 'keyboard',
+    engine: owner === b ? 'chromium' : 'webkit',
     socket: [],
     rounds: [],
     received: 0,
@@ -41,11 +61,13 @@ async function page(index) {
     connected: 0,
     early: false,
     markers: [],
+    overtakes: [],
+    direction: 0,
   }
   sessions.push(info)
   await p.addInitScript(() => {
     window.lamps = []
-    const obs = new MutationObserver((changes) => {
+    const obs = new MutationObserver(() => {
       const el = document.querySelector('.race-tools.go')
       if (el && el !== window.litElement) {
         window.litElement = el
@@ -84,7 +106,17 @@ async function page(index) {
       if (m.t === 'frame') {
         info.frames++
         const match = unpackMatch(m)
-        if (m.tick === 0 && match.cars.some((c) => c.v)) info.early = true
+        const round = info.rounds[m.r]
+        if (!m.tick) {
+          if (match.cars.some((c) => c.v || c.s !== 0)) info.early = true
+          if (round) round.startSides = match.cars.map((c) => Math.sign(c.u))
+          info.direction = 0
+        }
+        const lead = match.cars[0].s - match.cars[1].s
+        if (Math.abs(lead) > 0.5 && match.cars.every((c) => !c.finish)) {
+          if (info.direction && info.direction !== Math.sign(lead)) info.overtakes.push([m.r, m.tick])
+          info.direction = Math.sign(lead)
+        }
         if (m.touch && info.impacts.at(-1)?.key !== m.r + ':' + m.touch.tick) {
           const hit = { key: m.r + ':' + m.touch.tick, at: now(), strength: m.touch.strength }
           if (index === 0 && info.impacts.length < 5) tell('Contact', hit)
@@ -103,6 +135,19 @@ async function page(index) {
   })
   peers.push(p)
   return p
+}
+async function key(p, letter, down = true) {
+  const touch = keypads.get(p)
+  const code = { w: 'gas', a: 'ArrowLeft', d: 'ArrowRight', s: 'ArrowDown', Shift: 'ShiftLeft' }[letter]
+  if (!touch || !code) return down ? p.keyboard.down(letter) : p.keyboard.up(letter)
+  if (code === 'gas') return
+  const box = await p.locator('[data-key=' + code + ']').boundingBox()
+  assert(box, 'touch control missing')
+  const point = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2, force: 0.88 }
+  await touch.send('Input.dispatchTouchEvent', {
+    type: down ? 'touchStart' : 'touchEnd',
+    touchPoints: down ? [point] : [],
+  })
 }
 async function shot(p, k) {
   if (!out) return
@@ -158,7 +203,7 @@ async function run() {
   for (let i = 0; i < count; i++) {
     const round = 'r' + i
     await many(peers, (p) => p.waitForSelector('.race-tools:not(.go)'))
-    await many(peers, (p) => p.keyboard.down('w'))
+    await many(peers, (p) => key(p, 'w'))
     await wait(1200)
     await shoot(round + '-open')
     await wait(5000)
@@ -177,23 +222,23 @@ async function run() {
     }
     const dir = (j) => ((j + i) % 2 ? 'a' : 'd')
     await Promise.all([
-      at(1190, () => many(peers, (p, j) => p.keyboard.down(dir(j)))),
+      at(1190, () => many(peers, (p, j) => key(p, dir(j)))),
       at(1460, () => shoot(round + '-tap')),
       at(1690, () =>
         many(peers, async (p, j) => {
-          await p.keyboard.up(dir(j))
-          await p.keyboard.down(dir(1 - j))
+          await key(p, dir(j), false)
+          await key(p, dir(1 - j))
         }),
       ),
-      at(1920, () => many(peers, (p, j) => p.keyboard.up(dir(1 - j)))),
+      at(1920, () => many(peers, (p, j) => key(p, dir(1 - j), false))),
       at(2380, () => shoot(round + '-chase')),
       at(3610, async () => {
-        await c.keyboard.up('w')
-        await c.keyboard.down('s')
+        await key(c, 'w', false)
+        await key(c, 's')
       }),
       at(3980, async () => {
-        await c.keyboard.up('s')
-        await c.keyboard.down('w')
+        await key(c, 's', false)
+        await key(c, 'w')
       }),
       at(4700, () => shoot(round + '-brake')),
       at(6000, () => c.keyboard.press('v')),
@@ -206,10 +251,22 @@ async function run() {
     if (options.has('short')) return
     await many(peers, async (p, j) => {
       await p.waitForSelector('dialog[data-page=result]', { timeout: 245000 })
-      await p.keyboard.up('w')
+      await key(p, 'w', false)
       await shot(p, round + '-result')
       const result = sessions[j].outcomes[i]
       assert(result?.times.every(Boolean) && result.why === 'finish', 'Did not both finish')
+      const first = result.winner ?? 0
+      const reported = await p.locator('.pit-drivers > div > strong').allTextContents()
+      assert.deepEqual(
+        reported,
+        [first, 1 - first].map((k) => time(result.times[k])),
+      )
+      const label = await p.locator('#pit-title').innerText()
+      assert.equal(
+        label,
+        result.margin === 0 ? 'Dead heat' : result.winner === j ? 'You won' : 'Your friend won',
+      )
+      assert.deepEqual(sessions[j].rounds[i].startSides, i % 2 ? [1, -1] : [-1, 1])
     })
     assert.deepEqual(sessions[0].outcomes[i], sessions[1].outcomes[i])
     assert.deepEqual(sessions[0].rounds[i].launch, sessions[1].rounds[i].launch)
@@ -256,5 +313,6 @@ try {
       out + '/summary.json',
       JSON.stringify({ ok: !process.exitCode, sessions, errors, shots }, null, 2),
     )
+  if (engine !== b) await engine.close()
   await b.close()
 }

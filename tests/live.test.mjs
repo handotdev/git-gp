@@ -314,3 +314,84 @@ test('a lost controller coasts then stops, without reverse or an unbounded queue
   assert.deepEqual(a.accept(0, [[2, 1, 23]]), [])
   assert.equal(a.queue[0].length, 0)
 })
+
+test('hiding during the lights disarms the start and old controls cannot launch the next grid', async (t) => {
+  const f = await fixture(t)
+  const [a, b] = await f.pair()
+  await Promise.all([f.ready(a), f.ready(b)])
+  const first = await a.get('status', (m) => m.phase === 'grid')
+  const r = f.service.pool.get(a.seat.id)
+  a.send({ t: 'i', r: 0, commands: [[1, 1, 23]] })
+  b.send({ t: 'wait', r: 0 })
+  const pause = await a.get('status', (m) => m.r === 1 && m.phase === 'lobby')
+  assert.deepEqual(pause.ready, [false, false])
+  assert.equal(r.a.queue[0].length, 0)
+  a.send({ t: 'ready', r: 0, tag: a.seat.tag })
+  a.send({ t: 'i', r: 0, commands: [[2, 1, 23]] })
+  await f.advance(275)
+  const second = await f.start([a, b], 1)
+  assert(second.launch > first.launch - 1900)
+  await f.advance(275)
+  assert(r.a.match.tick > 0)
+  assert(r.a.match.cars.every((c) => c.s === 0))
+  assert(r.a.match.cars[0].u > 0)
+})
+test('rate and size bounds reject excessive messages and a lost seat cannot leave a racing room running forever', async (t) => {
+  const f = await fixture(t, { grace: 650 })
+  const oversized = await f.enter({ t: 'create', date: null })
+  oversized.send({ t: 'ping', stamp: 1, unknown: 'x'.repeat(1350) })
+  assert.equal((await oversized.get('error')).why, 'bad')
+  const noisy = await f.enter({ t: 'create', date: null })
+  for (let i = 0; i < 51; i++) noisy.send({ t: 'ping', stamp: i })
+  assert.equal((await noisy.get('error')).why, 'bad')
+  const [a, b] = await f.pair()
+  await f.start([a, b])
+  b.s.terminate()
+  await a.get('status', (m) => m.phase === 'race' && !m.connected[1])
+  await f.advance(601)
+  assert.equal(f.service.pool.get(a.seat.id).phase, 'race')
+  await f.advance(70)
+  const outcome = (await a.get('status', (m) => m.phase === 'result')).outcome
+  assert.deepEqual(outcome, { winner: 0, margin: null, why: 'left', times: [0, 0] })
+  assert.equal((await a.get('error')).why, 'left')
+  assert(!f.service.pool.has(a.seat.id))
+})
+test('a stopped second car eventually scores a DNF and leaves the complete lap intact', () => {
+  const race = new Authority(course(demo()), 0)
+  const leader = race.match.cars[1]
+  Object.assign(leader, { s: race.track.length - 0.2, v: 52 })
+  const score = race.advance(1)
+  assert.equal(score, undefined)
+  const finish = leader.finish
+  assert(finish)
+  let result
+  while (!result && race.match.tick < 5600) result = race.advance(race.match.tick + 40)
+  assert.equal(race.match.tick, 5401)
+  assert.deepEqual(result, { winner: 1, margin: null, times: [0, finish], why: 'timeout' })
+})
+test('an invalid command cannot partly append a packet or spend a duplicated recovery', () => {
+  const race = new Authority(course(demo()), 0)
+  for (const bad of [
+    [1, 1, 15],
+    [5, 1, 256],
+    [-2, 1, 23],
+    [4, 2.5, 23],
+    [1, 2, 1, 3],
+    [999999, 1, 23],
+  ]) {
+    assert.equal(race.accept(1, [[1, 1, 23], bad]), undefined)
+    assert.equal(race.queue[1].length, 0)
+  }
+  race.accept(1, [
+    [1, 1, 151],
+    [2, 1, 23],
+  ])
+  race.advance(5)
+  assert.equal(race.match.cars[1].resets, 1)
+  race.accept(1, [
+    [1, 1, 151],
+    [2, 1, 23],
+  ])
+  race.advance(20)
+  assert.equal(race.match.cars[1].resets, 1)
+})

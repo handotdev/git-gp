@@ -189,7 +189,18 @@ export class World {
     )
     this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
     this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace, this.strike)
-    direct(camera, c, t, this.W, this.H, intro, outro, reduced, compact)
+    direct(
+      camera,
+      c,
+      t,
+      this.W,
+      this.H,
+      intro,
+      outro,
+      reduced,
+      compact,
+      ghost?.seat !== undefined ? ghost : undefined,
+    )
     const span = smooth(55, 1560, camera.position.y)
     const radius = 165 + span * 2360
     const focus = this.sun.target.position
