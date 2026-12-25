@@ -358,6 +358,21 @@ async function friendInputs() {
       p.addInitScript((guest) => {
         if (guest) {
           localStorage.setItem('gp.motion', '1')
+          // Read only the game's mix. This checks that the sound button
+          // activates the engine and mute actually takes it back to zero.
+          const create = AudioContext.prototype.createDynamicsCompressor
+          AudioContext.prototype.createDynamicsCompressor = function () {
+            const master = create.call(this)
+            const meter = this.createAnalyser()
+            meter.fftSize = 512
+            const bins = new Float32Array(meter.fftSize)
+            master.connect(meter)
+            window.raceLevel = () => {
+              meter.getFloatTimeDomainData(bins)
+              return Math.max(...bins.map(Math.abs))
+            }
+            return master
+          }
           return
         }
         window.buttonTest = []
@@ -461,7 +476,9 @@ async function friendInputs() {
   await screenshot(c, 'phone-menu')
   await c.locator('[data-pit=sound]').tap()
   check(await c.evaluate(() => localStorage.getItem('gp.sound') === '1'), 'menu sound')
+  await c.waitForFunction(() => window.raceLevel?.() > 0.001)
   await c.locator('[data-pit=sound]').tap()
+  await c.waitForFunction(() => window.raceLevel() < 0.0001)
   await c.locator('[data-pit=camera]').tap()
   await c.waitForFunction(() => gp.world.camera.near < 0.08)
   await screenshot(c, 'phone-cockpit')

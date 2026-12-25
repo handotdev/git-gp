@@ -973,6 +973,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         lead: match.lead,
         hidden: friend.hideHud,
         warning: friend.warning,
+        cover: match.cover,
         waiting: !!match.own.finish,
       }
     }
@@ -1212,7 +1213,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   const liveSelected = () => new FormData($('duel') as HTMLFormElement).get('mode') === 'live'
   function setAudio(sound: boolean) {
     if (sound) {
-      startAudio()
+      startAudio(!!friend?.running)
       if (!racing()) clickSound()
     }
     pref.sound = sound

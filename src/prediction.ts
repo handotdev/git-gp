@@ -1,5 +1,5 @@
 import { clamp, mix, smooth } from './calendar.ts'
-import { grid, type Match, type Seat, type Two, type Touch } from './contact.ts'
+import { grid, pairRail, type Match, type Seat, type Two, type Touch } from './contact.ts'
 import { type Course } from './course.ts'
 import { bodyYaw, type Car, type Input } from './drive.ts'
 import { reach } from './footprint.ts'
@@ -125,6 +125,9 @@ export class Prediction {
   base?: Frame
   private revision = false
   private restoring = false
+  private lostAt = 0
+  private blend?: { s: number; u: number; start: number; duration: number }
+  cover = 0
   private resumeSeq?: number
   coasting = false
   private commands: Two<Command[]> = [[], []]
@@ -144,6 +147,7 @@ export class Prediction {
   recent: Car[] = []
   correction?: Correction
   private knock = -100
+  private confirmed?: Touch
   strike?: Strike
   // A short history of predicted rival poses, in simulation ticks. Use
   // it only well clear of contact. At fighting distance both visible cars
@@ -174,10 +178,12 @@ export class Prediction {
   loseControl() {
     if (this.coasting) return
     this.coasting = true
+    this.lostAt = this.displayAt
+    this.blend = undefined
     this.resumeSeq = undefined
-    const inputs = this.commands[this.seat]
-    const unsent = this.outgoing[0]?.[0] ?? Infinity
-    this.commands[this.seat] = inputs.filter((c) => c[0] < unsent)
+    // Only controls the owner already saw can be relied on here. Repeating
+    // an unacknowledged throttle delays the safety brake on this screen.
+    this.commands[this.seat] = [...(this.base?.queue[this.seat] ?? [])]
     this.outgoing = []
     this.revision = true
   }
@@ -203,7 +209,15 @@ export class Prediction {
         this.commands = [[], []]
         this.sampled = this.sendAt = -Infinity
         this.knock = m.touch?.tick ?? this.knock
+        this.confirmed = undefined
         this.strike = undefined
+      }
+      // Group axles as frames arrive. A late burst can contain the front
+      // and rear touch before the next draw. Keep the same onset even if
+      // the other screen already drew the first touch on its own.
+      if (m.touch && m.touch.tick > this.knock) {
+        if (m.touch.tick - this.knock >= 21) this.confirmed = m.touch
+        this.knock = m.touch.tick
       }
       this.base = m
       for (const i of seats) {
@@ -304,16 +318,27 @@ export class Prediction {
         this.recent[m.tick % 96] = { ...m.cars[this.seat] }
       }
     }
-    if (this.restoring) {
-      for (const seat of seats) {
-        const prev = this.cars[seat],
-          live = m.cars[seat],
-          e = this.smoothing[seat]
-        e.s = prev.resets === live.resets ? clamp(prev.s - live.s, -80, 80) : 0
-        e.u = prev.resets === live.resets ? prev.u - live.u : 0
+    const returning = this.restoring
+    if (this.coasting) {
+      // A broken socket has no live positions beyond the prediction horizon.
+      // Take the picture out before it starts to show a fictitious race.
+      this.cover = smooth(470, 640, ms - this.lostAt)
+    } else if (returning) {
+      const prev = this.own,
+        live = m.cars[this.seat]
+      this.smoothing = [zero(), zero()]
+      this.catchingUp = -1
+      // If the outage lasted beyond the last visible frame, resume from
+      // the new state under the cover. The other car may have shoved ours
+      // several car lengths away. Never drive back through that distance.
+      // A background tab can miss the entire loss with no draws.
+      if (ms - this.lostAt >= 640) this.cover = 1
+      if (this.cover < 1 && prev.resets === live.resets) {
+        const s = prev.s - live.s + prev.v * clamp(ms - this.displayAt, 0, 50) * 0.001
+        this.blend = { s, u: prev.u - live.u, start: ms, duration: clamp(165 + Math.abs(s) * 24, 165, 330) }
       }
       this.restoring = false
-    }
+    } else if (this.cover) this.cover = clamp(this.cover - clamp(ms - this.displayAt, 0, 50) / 180)
     this.predicted = m
     // The owner can settle a tick as soon as both sequences extend
     // past it. After a predicted hit, send a held control on the very
@@ -336,13 +361,14 @@ export class Prediction {
       this.strike.age += clamp(ms - this.displayAt, 0, 1000) / 1000
       if (this.strike.age > 0.46) this.strike = undefined
     }
-    const contact = base?.touch
-    if (contact && contact.tick > this.knock) {
+    const contact = this.confirmed
+    if (contact) {
+      this.confirmed = undefined
       // A blocked stream can deliver an entire impact late. Give it a
       // quieter sound, without a second camera kick or sparks in empty
       // air. Use elapsed time even when prediction has hit its tick cap.
       const delay = ms - contact.tick * TICK_MS
-      if (contact.tick - this.knock >= 21 && delay <= 600) {
+      if (delay <= 600) {
         const speed = (m.cars[0].v + m.cars[1].v) * 0.5
         this.strike = {
           ...contact,
@@ -354,7 +380,6 @@ export class Prediction {
           s: contact.s + clamp((speed * (m.tick - contact.tick)) / 120, -3, 15),
         }
       }
-      this.knock = contact.tick
     }
     const gap = Math.abs(m.cars[0].s - m.cars[1].s)
     const closing = Math.abs(m.cars[0].v - m.cars[1].v)
@@ -406,9 +431,12 @@ export class Prediction {
       e.u *= decay
     }
     const ownError = this.smoothing[this.seat]
+    const join = this.blend
     // If a packet reveals a knock that already happened, absorb a few
     // centimetres with the same spring on both views. Never split a pair.
     if (
+      !returning &&
+      !join &&
       m.rub &&
       ahead > 0 &&
       m.tick <= this.catchingUp &&
@@ -445,6 +473,8 @@ export class Prediction {
         v.u += mix(ownError.u, e.u, weight)
       }
       if (
+        !returning &&
+        !join &&
         seat !== this.seat &&
         !v.finish &&
         !m.rub &&
@@ -455,6 +485,23 @@ export class Prediction {
         paceRival(this.cars[seat], v, c.s + ownError.s, ahead, room, m.tick - old.tick, spare)
       }
       this.cars[seat] = v
+    }
+    if (join) {
+      const w = smooth(join.duration, 0, ms - join.start)
+      if (!w || this.own.finish || this.own.resets !== old.cars[this.seat].resets) this.blend = undefined
+      else {
+        // Keep the same visual adjustment for both cars, with enough
+        // clearance for the rotated wings next to either barrier.
+        let u = join.u * w
+        for (const c of this.cars) {
+          const yaw = bodyYaw(c)
+          u = clamp(u, -pairRail(yaw, -1) - c.u, pairRail(yaw, 1) - c.u)
+        }
+        for (const c of this.cars) {
+          c.s += join.s * w
+          c.u += u
+        }
+      }
     }
     // Wait until the displayed and simulated order agree to call a pass.
     if (apart && this.lead * (this.own.s - this.rival.s) < 0) this.lead = 0

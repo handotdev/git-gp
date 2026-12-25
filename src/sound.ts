@@ -386,9 +386,40 @@ export class Synth {
   }
 }
 let audio: AudioContext | undefined, motor: Synth | undefined
-export function startAudio() {
+// The first synchronous device open can stall a live race on both screens.
+// Chromium can build the graph silently and attach the default output
+// asynchronously. Only do this on the driver's own Sound on action.
+function openLiveAudio() {
+  if (!('setSinkId' in AudioContext.prototype)) return false
+  const options = { latencyHint: 'interactive', sinkId: { type: 'none' } } as const
+  let ctx: AudioContext | undefined
+  try {
+    const output = new AudioContext(options) as AudioContext & { setSinkId(id: string): Promise<void> }
+    ctx = output
+    const device = output.setSinkId('')
+    audio = output
+    device
+      .then(() => {
+        if (audio !== output) return
+        motor = new Synth(output)
+        if (output.state === 'suspended') output.resume().catch(() => {})
+      })
+      .catch(() => {
+        if (audio !== output) return
+        output.close().catch(() => {})
+        audio = undefined
+        startAudio()
+      })
+    return true
+  } catch {
+    ctx?.close().catch(() => {})
+    return false
+  }
+}
+export function startAudio(live = false) {
   try {
     if (!audio) {
+      if (live && openLiveAudio()) return
       audio = new AudioContext()
       motor = new Synth(audio)
     }

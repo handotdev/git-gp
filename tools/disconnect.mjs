@@ -145,6 +145,74 @@ async function reconnect() {
   }
 }
 
+// Drop the front car while both drivers hold W around the first bend.
+// Only the offline seat can lose sight of the race. Blue keeps pushing.
+async function pushed() {
+  const out = process.env.OUT || '.work/two-drivers'
+  const wire = await network(base, 'ordinary')
+  const { a, c, join, launch, opened, close, screenshot } = await drivers(b, { origin: wire.origin })
+  try {
+    await join()
+    await launch()
+    await a.waitForFunction(() => gp.car.ticks >= 595)
+    await a.evaluate(() => {
+      window.samples = []
+      const sample = () => {
+        const s = gp.friend.sim
+        samples.push([
+          performance.now(),
+          s.predicted.tick,
+          s.own.s,
+          s.own.u,
+          s.predicted.cars[0].s,
+          s.cover,
+          s.coasting,
+        ])
+        window.lastFrame = requestAnimationFrame(sample)
+      }
+      sample()
+    })
+    await a.waitForFunction(() => gp.car.ticks >= 630)
+    wire.interrupt(0, 2400, 105)
+    await c.waitForFunction(() => gp.friend.warning.includes('Friend'))
+    const from = await c.evaluate(() => gp.car.ticks)
+    await a.waitForFunction(() => gp.friend.sim.cover === 1)
+    const colour = await a.evaluate(() =>
+      Array.from(document.querySelector('#hud').getContext('2d').getImageData(12, 12, 1, 1).data),
+    )
+    assert.deepEqual(colour, [9, 31, 29, 255])
+    await Promise.all([screenshot(a, 'reserved'), screenshot(c, 'pursuit')])
+    assert(await c.evaluate((t) => gp.car.ticks > t + 40 && !gp.friend.sim.cover, from))
+    await a.waitForFunction(() => gp.friend.synced && !gp.friend.disconnected && !gp.friend.sim.cover)
+    await a.waitForTimeout(750)
+    const trace = await a.evaluate(() => {
+      cancelAnimationFrame(lastFrame)
+      return samples
+    })
+    const i = trace.findIndex((v, k) => k > 0 && trace[k - 1][6] && !v[6])
+    assert(i > 0 && trace[i - 1][5] === 1 && trace[i][5] === 1)
+    assert.deepEqual(opened[0], [0, 0])
+    const unseen = trace[i][4] - trace[i - 1][2]
+    const maxVisible = Math.max(
+      ...trace
+        .slice(1)
+        .map((v, j) =>
+          v[5] === 1 && trace[j][5] === 1 ? 0 : Math.hypot(v[2] - trace[j][2], v[3] - trace[j][3]),
+        ),
+    )
+    const err = Math.abs(trace.at(-1)[2] - trace.at(-1)[4])
+    const info = { unseen, maxVisible, err }
+    await writeFile(out + '/push.json', JSON.stringify({ info, trace }), { mode: 0o600 })
+    console.log('Pushed while offline', info)
+    assert(maxVisible < 3 && err < 0.05)
+    assert(await a.evaluate(() => gp.friend.running && gp.friend.panel.seat === 0))
+    await screenshot(a, 'caught-up')
+  } finally {
+    await close()
+    wire.close()
+  }
+}
+
 // Real-clock check. Leave on purpose after the first finish, while
 // the other driver's steering and timer must still be live.
 async function leaveAtFinish() {
@@ -183,7 +251,8 @@ async function leaveAtFinish() {
 }
 
 try {
-  if (process.argv.includes('finish')) await leaveAtFinish()
+  if (process.argv.includes('push')) await pushed()
+  else if (process.argv.includes('finish')) await leaveAtFinish()
   else if (process.argv.includes('friend')) await reconnect()
   else
     for (const stage of ['home', 'waiting', 'intermission', 'away']) {

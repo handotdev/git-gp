@@ -452,3 +452,123 @@ test('an impact held up by a network stall plays one soft knock without a delaye
       assert.equal(p.strike, cue)
     }
 })
+
+test('losing the link brakes from confirmed throttle, even with an unacknowledged packet in flight', () => {
+  const a = new Authority(road, 0)
+  a.match.tick = 750
+  Object.assign(a.match.cars[1], { s: 338, v: 52, ticks: 750 })
+  a.last[1] = [12, 748, 23]
+  const p = new Prediction(road, 1, 0, 12)
+  p.receive(frame(a))
+  p.drive(at(766), gas, 0)
+  assert(p.drain(at(766)).commands.length)
+  p.loseControl()
+  for (let n = 768; n <= 818; n += 2) {
+    p.drive(at(n), turn, 4)
+    advance(a, n)
+    assert.equal(p.predicted.cars[1].s, a.match.cars[1].s)
+    assert(!p.drain(at(n)))
+    assert.equal(p.cover, 0)
+  }
+  const s = p.own.s
+  p.resume(a.seq(1))
+  p.receive(frame(a))
+  p.drive(at(820), gas, 4)
+  assert(p.own.s > s && p.own.s - s < 1)
+  assert.equal(p.cover, 0)
+  assert.equal(p.drain(at(820)).commands[0][0], 13)
+})
+
+test('a driver pushed down the road while offline returns to the actual pair before the picture comes back', () => {
+  const a = new Authority(road, 0)
+  // Drive into the first bend, then remove the front driver's controller
+  // while the car behind keeps its foot down.
+  for (let n = 1; n <= 630; n++) {
+    if (n % 4 === 1) for (const i of [0, 1]) a.accept(i, [[n, n, 23]])
+    advance(a, n)
+  }
+  const p = new Prediction(road, 0, 0, a.seq(0))
+  p.receive(frame(a))
+  p.drive(at(630), gas, 0)
+  p.loseControl()
+  for (let n = 632; n <= 1034; n += 2) {
+    if (n % 4 === 0) a.accept(1, [[n, n, 23]])
+    advance(a, n)
+    p.drive(at(n), turn, 5)
+    assert(!p.drain(at(n)))
+  }
+  assert(a.match.cars[0].s - p.own.s > 20)
+  assert.equal(p.cover, 1)
+  p.resume(a.seq(0))
+  p.drive(at(1036), gas, 5)
+  assert.equal(p.cover, 1)
+  p.receive(frame(a))
+  p.drive(at(1038), gas, 5)
+  assert(!p.coasting)
+  assert.equal(p.cover, 1)
+  assert(Math.abs(p.own.s - a.match.cars[0].s) < 1)
+  assert(!p.strike)
+  for (let n = 1040; n <= 1074; n += 2) {
+    const s = p.own.s
+    a.accept(1, [[n, n, 23]])
+    const batch = p.drain(at(n))
+    if (batch) a.accept(0, batch.commands)
+    advance(a, n - 2)
+    p.receive(frame(a))
+    p.drive(at(n), gas, 5)
+    assert(Math.abs(p.own.s - s) < 1)
+    assert(Math.abs(p.own.s - p.predicted.cars[0].s) < 0.1)
+  }
+  assert.equal(p.cover, 0)
+})
+
+test('a sleeping browser can miss both the loss and the recovery without driving from its stale state', () => {
+  const a = new Authority(road, 2)
+  a.match.tick = 1060
+  Object.assign(a.match.cars[1], { s: 852, ticks: 1060, v: 52 })
+  const p = new Prediction(road, 1, 2)
+  p.receive(frame(a))
+  p.drive(at(1060), gas, 0)
+  p.loseControl()
+  advance(a, 1740)
+  p.resume(a.seq(1))
+  p.receive(frame(a))
+  p.drive(at(1740), gas, 0)
+  assert.equal(p.cover, 1)
+  assert.equal(p.own.s, a.match.cars[1].s)
+  for (let n = 1742; n <= 1770; n += 2) p.drive(at(n), gas, 0)
+  assert.equal(p.cover, 0)
+})
+
+test('a batched rear axle update cannot move the strike to a later tick on just one screen', () => {
+  const a = new Authority(road, 0)
+  const p = new Prediction(road, 0, 0)
+  const q = new Prediction(road, 1, 0)
+  // Same spacing as the delayed 5,334, 5,356, 5,369 tick sequence.
+  const event = { tick: 14, s: 3, u: 1, strength: 2.685, side: 1, scrub: 2 }
+  advance(a, 14)
+  a.match.touch = event
+  for (const driver of [p, q]) {
+    driver.receive(frame(a))
+    driver.drive(at(35), gas, 1)
+    assert.equal(driver.strike.tick, 14)
+  }
+  advance(a, 36)
+  a.match.touch = { ...event, tick: 36, strength: 0.257 }
+  p.receive(frame(a))
+  q.receive(frame(a))
+  q.drive(at(74), gas, 1)
+  advance(a, 49)
+  a.match.touch = { ...event, tick: 49, strength: 0.555 }
+  for (const driver of [p, q]) {
+    driver.receive(frame(a))
+    driver.drive(at(75), gas, 1)
+    const strike = driver.strike
+    assert.equal(strike.tick, 36)
+    assert.equal(strike.strength, 0.257)
+    assert.equal(strike.audioOnly, true)
+    driver.receive(frame(a))
+    driver.drive(at(78), gas, 1)
+    assert.equal(driver.strike, strike)
+  }
+})

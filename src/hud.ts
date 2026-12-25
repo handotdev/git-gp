@@ -58,7 +58,7 @@ export type Status = {
   ghostName?: string
   recordTime?: number
   live?: boolean
-  friend?: { seat: 0 | 1; lead: number; hidden: boolean; warning: string; waiting: boolean }
+  friend?: { seat: 0 | 1; lead: number; hidden: boolean; warning: string; waiting: boolean; cover: number }
   badge?: string
   history?: Replay
   reduced: boolean
@@ -991,7 +991,21 @@ export class Hud {
         g.fill()
         this.text('YOU  ' + numberFor(seat), x, y, 13, light, 'center', mono, 500)
       }
-      if (warning || waiting) {
+      if (st.friend.cover) {
+        // Beyond the last trustworthy frame the road and the old order
+        // can both be wrong. Only the disconnected seat sees this.
+        const fade = st.friend.cover
+        g.globalAlpha = fade
+        g.fillStyle = '#091f1d'
+        g.fillRect(0, 0, W, H)
+        g.globalAlpha = smooth(0.24, 1, fade)
+        const x = W / 2,
+          y = H / 2
+        rounded(g, x - 22, y - 58, 44, 28, 6, seat ? blueCar : '#cf3213')
+        this.text(numberFor(seat), x, y - 44, 15, light, 'center', mono, 500)
+        this.text('Reconnecting…', x, y + 3, 24, paper, 'center', sans, 600)
+        this.text('Your seat is reserved.', x, y + 34, 15, '#b6c5c1', 'center', sans, 500)
+      } else if (warning || waiting) {
         g.globalAlpha = 1
         const text = warning || 'Finished. Waiting for your friend…'
         const width = Math.min(W - 24, text.length * 8 + 32)
