@@ -1,3 +1,4 @@
+import { invite } from './invite.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { course } from '../src/course.ts'
@@ -170,7 +171,7 @@ export function installRaces(server, options = {}) {
           return reject(s, 'calendar')
         }
         r = {
-          id: key(),
+          id: invite(key()),
           keys: [key(), null],
           clients: [s, null],
           missing: [null, null],

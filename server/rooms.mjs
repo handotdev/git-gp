@@ -1,3 +1,4 @@
+import { invite } from './invite.mjs'
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomBytes, randomInt } from 'node:crypto'
 // A room exists only while the host is connected. All durable race data
@@ -111,7 +112,7 @@ export function installRooms(server, races) {
           r.users.push(s)
           index = 1
         } else {
-          const id = randomBytes(18).toString('hex')
+          const id = invite(randomBytes(18).toString('hex'))
           r = {
             users: [s],
             id,

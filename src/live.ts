@@ -106,7 +106,7 @@ export class Room {
     })
   }
   private async connect(id: string, payload: string, events: Callbacks) {
-    const url = await socketURL('/api/room')
+    const url = await socketURL('/api/room', id)
     if (this.closed) return
     this.lastMessage = performance.now()
     this.socket = new WebSocket(url)

@@ -14,7 +14,7 @@ import {
   type Status,
   type Outcome,
 } from './race.ts'
-import { socketURL } from './socket.ts'
+import { socketURL, ExpiredRoom } from './socket.ts'
 
 type Hooks = {
   prepare: (track: Course, seat: Seat) => Promise<void>
@@ -135,7 +135,7 @@ export class Friend {
       panel.note('Creating room…')
     }
     try {
-      if (!this.endpoint) this.endpoint = await socketURL('/api/race')
+      if (!this.endpoint) this.endpoint = await socketURL('/api/race', panel.id)
       if (this.ended) return
       const s = (this.socket = new WebSocket(this.endpoint))
       this.helloAt = this.heard = performance.now()
@@ -160,7 +160,8 @@ export class Friend {
         if (this.socket === s) this.reconnect()
       }
       s.onerror = () => s.close()
-    } catch {
+    } catch (e) {
+      if (e instanceof ExpiredRoom) return this.fail('expired')
       this.reconnect()
     }
   }
@@ -169,6 +170,7 @@ export class Friend {
     this.socket = undefined
     this.connected = false
     this.disconnected = true
+    if (this.running) this.sim?.loseControl()
     const now = performance.now()
     if (!this.retryAt) this.retryAt = now
     if (!this.panel.ticket || now - this.retryAt >= REJOIN) return this.fail('connection')
@@ -196,13 +198,18 @@ export class Friend {
     this.ticket = m
     this.sequence = m.seq
     this.connected = true
-    this.disconnected = false
     this.retryAt = this.pingAt = 0
     this.synced = false
-    this.clock.reset(m.now, performance.now())
     this.sentReady = -1
-    this.state = undefined
-    this.sim = undefined
+    if (this.running && this.sim?.round === m.r && this.sim.coasting) {
+      this.sim.resume(m.seq)
+      this.sequence = 0
+    } else {
+      this.disconnected = false
+      this.clock.reset(m.now, performance.now())
+      this.state = undefined
+      this.sim = undefined
+    }
     this.panel.assigned(m.id, m.ticket, m.seat, m.date ? '@' + m.date.handle : 'Demo track')
     this.heartbeat()
     if (!this.course) {
@@ -262,6 +269,7 @@ export class Friend {
       case 'frame':
       case 'input':
         this.sim?.receive(m)
+        if (m.t === 'frame' && this.sim && !this.sim.coasting) this.disconnected = false
     }
   }
   private update() {
@@ -294,6 +302,8 @@ export class Friend {
   get warning() {
     if (this.disconnected || performance.now() - this.heard > 1200) return 'Reconnecting…'
     if (this.state?.connected.some((v) => !v)) return 'Friend reconnecting…'
+    // Between the lights there are only heartbeat messages, up to one second apart.
+    if (this.state?.phase !== 'race') return ''
     if (this.clock.rtt > 205 || this.clock.jitter > 70 || performance.now() - this.heard > 490)
       return 'Weak connection'
     return ''
