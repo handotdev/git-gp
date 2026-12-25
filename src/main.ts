@@ -16,6 +16,10 @@ import { Review, type Lead } from './review.ts'
 import { startAudio, soundFrame, clickSound } from './sound.ts'
 import { graphic } from './poster.ts'
 import { mountShare, shareSheet } from './share.ts'
+import { Friend } from './friend.ts'
+import type { Garage } from './garage.ts'
+import type { Car } from './drive.ts'
+import { grid } from './contact.ts'
 import { Room } from './live.ts'
 import { demo, handleOK, importYear, year, sameYear, clamp, smooth, type Year } from './calendar.ts'
 import { course, check } from './course.ts'
@@ -71,6 +75,28 @@ function unavailable(reason: string) {
   )
   overlay.querySelector('button')!.onclick = () => location.reload()
 }
+// The timing beam removes a car from physics. Continue rolling visibly
+// onto the paved runoff rather than parking it in the other driver's way.
+function runOff(c: Car, seconds: number): Car {
+  if (!c.finish) return c
+  const age = Math.max(0, seconds - c.finish / 1000)
+  const ratio = 1 - Math.exp((-age * Math.max(12, c.v)) / 65)
+  const travel = 65 * ratio
+  return {
+    ...c,
+    s: c.s + travel,
+    dist: c.dist + travel,
+    u: c.u + (Math.sign(c.u || 1) * 5.9 - c.u) * smooth(4, 46, travel),
+    v: c.v * (1 - ratio),
+    turn: 0,
+    side: 0,
+    slip: 0,
+    slowYaw: 0,
+    yawOffset: 0,
+    boost: 0,
+    accel: -12,
+  }
+}
 export function startGame(landing: () => void, physical: Set<string>) {
   const pad = new Pad()
   const mirror = createMirror()
@@ -110,6 +136,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     quality: saved('gp.quality') || 'Auto',
   }
   const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+  let friend: Friend | undefined
   let room: Room | undefined,
     roomCode = '',
     liveLeg = 0
@@ -313,7 +340,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     } catch {}
   }
   function sync() {
-    if (room) return
+    if (room || friend) return
     if (series() && view === 'race' && !practice) return route('/' + cup.tracks[0].handle.toLowerCase())
     const state = view === 'ready' ? 'grid' : view === 'podium' ? 'finish' : 'run'
     try {
@@ -675,6 +702,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     play(false, recorded.b[0])
   }
   function finish() {
+    if (friend) return
     const r = driver.save()
     historyRun = new Replay(track, r)
     cup[slot][leg] = r
@@ -708,6 +736,11 @@ export function startGame(landing: () => void, physical: Set<string>) {
     popup(pause(view === 'watch', !!practice, intro < GO, target ? pref.ghost : undefined), 'pause')
   }
   function pauseRace() {
+    if (friend) {
+      remap()
+      friend.menu()
+      return
+    }
     if (room) return
     if (!racing() || outro) return
     if (paused) {
@@ -756,7 +789,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       return
     }
     if (dialog || paused) return
-    if (sample.restart && !room && intro === GO) {
+    if (sample.restart && !friend && !room && intro === GO) {
       if (practice) retryPractice()
       else play(true)
       return
@@ -768,6 +801,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (sample.controls.reset) inputs.add(recovery)
   }
   function step(input: () => Input) {
+    if (friend) return
     if (intro < GO) {
       gridTime += DT
       intro = gridPhase(gridTime, gridDuration)
@@ -831,12 +865,18 @@ export function startGame(landing: () => void, physical: Set<string>) {
       return
     }
     if (intro <= 1 && !outro) prime()
-    const car = driver.car
+    const match = friend?.sim
+    world.strike = match?.strike
+    const car = match ? runOff(driver.car, elapsed) : driver.car
     if (touch && view === 'race' && intro < GO) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
     }
     const live = room?.opponent(car, track)
-    const ghost = room && !target ? live?.ghost : visibleGhost(review ? watchTime : msAt(car))
+    const ghost = match
+      ? { ...runOff(match.rival, elapsed), seat: match.other }
+      : room && !target
+        ? live?.ghost
+        : visibleGhost(review ? watchTime : msAt(car))
     const mode = review?.mode ?? (onboard ? 'Onboard' : 'Chase')
     world.rearView =
       view === 'race' &&
@@ -857,7 +897,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       // A car between the camera and the rear axle grows quickly in
       // perspective. Let it fade behind us without changing gap telemetry.
       const chase =
-        ghost && ghost.s < car.s
+        !match && ghost && ghost.s < car.s
           ? { ...ghost, chaseVisibility: smooth(-4.5, -0.18, ghost.s - car.s) }
           : ghost
       const ambient = racing() && intro < GO && gridDuration ? gridTime + GO - gridDuration : undefined
@@ -917,6 +957,16 @@ export function startGame(landing: () => void, physical: Set<string>) {
       seekable:
         (view === 'podium' || view === 'ready') && !!(cup[slot][leg] || cup[slot === 'a' ? 'b' : 'a'][leg]),
     }
+    if (match && friend) {
+      const lead = match.predicted.cars[match.seat].s - match.predicted.cars[match.other].s
+      status.friend = {
+        seat: match.seat,
+        lead,
+        warning: friend.warning,
+        waiting: !!match.own.finish,
+        side: match.round % 2 === match.seat ? 'Left' : 'Right',
+      }
+    }
     if (practice) {
       status.practice = practice
       status.ghostName = 'Prior'
@@ -958,7 +1008,19 @@ export function startGame(landing: () => void, physical: Set<string>) {
           requestAnimationFrame(animate)
           return
         }
-        if (room && intro < GO) {
+        if (friend) {
+          const frame = friend.drive(controls)
+          if (frame) {
+            gridDuration = frame.duration / 1000
+            gridTime = Math.max(pref.motion ? 5.5 : 0, (frame.duration + frame.ms) / 1000)
+            intro = gridPhase(gridTime, gridDuration)
+            if (intro === GO) ui.firstElementChild?.classList.add('go')
+            elapsed = Math.max(0, frame.ms / 1000)
+            driver.car = frame.sim.own
+            driver.recent = frame.sim.recent
+          }
+          acc = 0
+        } else if (room && intro < GO) {
           const remain = (room.launch - performance.now()) / 1000
           gridTime = Math.max(pref.motion ? 5.5 : 0, gridDuration - remain)
           intro = gridPhase(gridTime, gridDuration)
@@ -980,6 +1042,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         t: track,
         intro,
         outro,
+        strike: friend?.sim?.strike,
         warmup:
           intro < GO && racing()
             ? { seconds: gridTime, throttle: view === 'race' && pedals().gas }
@@ -1184,7 +1247,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
     }
   }
   function map(photo = false) {
-    if (room || !racing() || outro) return
+    if (friend || room || !racing() || outro) return
     if (dialog === 'map') {
       hide()
       paused = false
@@ -1410,6 +1473,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
     'film',
   ])
   async function action(a: string) {
+    if (friend) {
+      if (a === 'pause') pauseRace()
+      return
+    }
     if (!readyToPrime && needsCar.has(a) && !(await carOnPage())) return
     switch (a) {
       case 'home':
@@ -1711,6 +1778,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
   addEventListener('pointercancel', release)
   addEventListener('lostpointercapture', release)
   addEventListener('keydown', (e) => {
+    if (document.querySelector('.gp-room[open]')) return
     if (studio) {
       if (!e.metaKey && !e.altKey && !e.ctrlKey) studio.key(e.code)
       return
@@ -1781,7 +1849,8 @@ export function startGame(landing: () => void, physical: Set<string>) {
     remap()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && racing() && !paused && !manual) pauseRace()
+    if (document.hidden && friend) remap()
+    else if (document.hidden && racing() && !paused && !manual) pauseRace()
   })
   screen.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
@@ -1901,6 +1970,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
         get practice() {
           return practice
         },
+        get friend() {
+          return friend
+        },
         get room() {
           return room
         },
@@ -1987,5 +2059,79 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (!current() || dialog || view !== 'home' || ui.inert) return
     await solo(entry?.cup.tracks[0] ?? cup.tracks[0], entry)
   }
-  return { boot, fromHome }
+  // A private finish never goes through the solo tape, record or URL
+  // machinery. The Recorder is just a holder for rendering and skid history.
+  function connect(panel: Garage) {
+    if (friend || !panel.active || view !== 'home') return
+    if (pref.sound) startAudio()
+    const current = () => panel.active && friend?.panel === panel
+    friend = new Friend(panel, {
+      async prepare(t, seat) {
+        if (!check(t).valid) throw Error('Course unavailable')
+        setTrack(t.cal.data)
+        await assets()
+        if (!current()) return
+        if (document.hidden)
+          await new Promise<void>((resolve) =>
+            document.addEventListener('visibilitychange', () => resolve(), { once: true }),
+          )
+        if (!current()) return
+        prime()
+        const { cars } = grid()
+        const other = seat === 0 ? 1 : 0
+        const rival = { ...cars[other], seat: other as 0 | 1 }
+        // Warm the solid opponent, lighting, depth and rear view before
+        // telling the owner that this browser can start its countdown.
+        world.frame(cars[seat], 6.9, 0, pref.motion, rival)
+        mirror(world, cars[seat], rival, true)
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        )
+      },
+      begin() {
+        if (!current()) return
+        hide()
+        dropRoom()
+        remap()
+        restoreKeys()
+        practice = league = rankedGhost = review = historyRun = target = watching = trialTarget = undefined
+        slot = 'a'
+        leg = 0
+        cup = event([track.cal.data])
+        driver = new Recorder(track)
+        intro = gridTime = outro = elapsed = acc = 0
+        origin = undefined
+        view = 'race'
+        isBest = manual = paused = false
+        dirty = true
+        clock = performance.now()
+        display(raceTools(touch, false))
+        ui.querySelector('[data-do=pause]')?.setAttribute('aria-label', 'Race menu')
+      },
+      stop() {
+        remap()
+        if (view === 'race') {
+          paused = true
+          ui.firstElementChild?.classList.add('hide')
+        }
+      },
+      exit() {
+        friend = undefined
+        if (view !== 'home') home()
+        else {
+          setTrack(cup.tracks[0])
+          remap()
+        }
+      },
+      sound: () => pref.sound,
+      toggle: () => setAudio(!pref.sound),
+      camera: () => {
+        onboard = !onboard
+      },
+      recover: () => {
+        if (intro === GO && !driver.car.finish) inputs.add(recovery)
+      },
+    })
+  }
+  return { boot, fromHome, connect }
 }

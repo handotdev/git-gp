@@ -1,3 +1,4 @@
+import { miniature } from './livery.ts'
 import { byline, navigation, mountNavigation } from './navigation.ts'
 import { handleOK } from './calendar.ts'
 import { userName } from './conditions.ts'
@@ -10,6 +11,17 @@ function homePage() {
     <div class="start">
       <div class="signature" role="img" aria-label="git.gp">${svgMark()}</div>
       <h1>Your commits build the track.</h1>
+      <fieldset class="player-choice" aria-label="Race mode">
+        ${['Single player', 'Play with friend']
+          .map(
+            (title, i) => `<label>
+          <input type="radio" name="players" value="${i ? 'friend' : 'solo'}" ${i ? '' : 'checked'}>
+          <span class="pick" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4.3 8 2.4 2.3 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          ${miniature(i ? 'two' : 'one')}<span>${title}</span>
+        </label>`,
+          )
+          .join('')}
+      </fieldset>
       <form id="solo" novalidate>
         <label for="user"><span aria-hidden="true">@</span>
           <input id="user" name="user" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="2048" enterkeyhint="go" required placeholder="GitHub username" aria-label="GitHub username" aria-describedby="lookup-note">
@@ -27,7 +39,7 @@ function homePage() {
     </div>
     ${byline}
     ${navigation(
-      `        <button type="button" data-do="cup">Race a friend</button>
+      `        <button type="button" data-do="cup">Home &amp; Away</button>
         <button type="button" data-do="guide">How to drive</button>
         <button type="button" data-do="options">Settings</button>
 `,
@@ -74,6 +86,14 @@ export function mountCover(container: HTMLElement, run: Run, prepare: () => void
       input.focus()
       return
     }
+    const friend =
+      (personal || button === demo) &&
+      root.querySelector<HTMLInputElement>('input[name=players]:checked')?.value === 'friend'
+    if (friend) {
+      input.blur()
+      await run('friend', current, name)
+      return
+    }
     if (personal || button === demo) {
       status.textContent = personal ? 'Loading your track…' : 'Loading demo…'
       button.setAttribute('aria-busy', 'true')
@@ -104,6 +124,15 @@ export function mountCover(container: HTMLElement, run: Run, prepare: () => void
     const button = (e.target as Element).closest<HTMLButtonElement>('button')
     if (button?.dataset.do) void activate(button)
   }
+  const players = root.querySelector('fieldset')!
+  players.addEventListener('change', reset)
+  players.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+      e.stopPropagation()
+      e.preventDefault()
+      e.target.click()
+    }
+  })
   input.oninput = reset
   input.onfocus = prepare
   demo.onpointerenter = prepare

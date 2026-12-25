@@ -1,3 +1,4 @@
+import type { Strike } from './prediction.ts'
 import { visibility } from './visibility.ts'
 import { architecture } from './architecture.ts'
 import { coast } from './coast.ts'
@@ -39,6 +40,7 @@ export class World {
   lens = lens()
   optics = true
   rearView = false
+  strike?: Strike
   night = false
   private flushInstances = false
   track!: Course
@@ -186,7 +188,7 @@ export class World {
       light.sample(c.s, 3),
     )
     this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
-    this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace)
+    this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace, this.strike)
     direct(camera, c, t, this.W, this.H, intro, outro, reduced, compact)
     const span = smooth(55, 1560, camera.position.y)
     const radius = 165 + span * 2360
@@ -218,6 +220,12 @@ export class World {
   expose(c: Car, ghost?: Ghost, blur = 0) {
     const f = uniforms.morph.value
     const { renderer, scene, camera, track } = this
+    if (this.strike && blur > 0) {
+      const { age, power, pan } = this.strike
+      const kick = power * Math.exp(-age * 16) * Math.sin(55 * age)
+      camera.rotateZ(pan * kick * 0.019)
+      camera.rotateX(kick * 0.009)
+    }
     const target = this.lens.prepare(
       renderer,
       camera,

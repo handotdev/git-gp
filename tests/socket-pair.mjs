@@ -61,7 +61,7 @@ export async function fixture(t, config = {}) {
   }
   const ready = async (p, r = 0) => {
     for (const t of ['prepared', 'ready']) p.send({ t, tag: p.seat.tag, r })
-    const state=await p.get('status', (m) => m.r === r && m.ready[p.seat.seat])
+    const state = await p.get('status', (m) => m.r === r && m.ready[p.seat.seat])
     if (state.phase === 'grid') p.messages.unshift(state)
   }
   const advance = async (ms) => {

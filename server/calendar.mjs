@@ -154,7 +154,11 @@ const cache = new Map(),
   pending = new Map(),
   rates = new Map()
 export async function calendarAPI(req, res) {
+  // New room requests keep the profile handle out of the URL and
+  // shared caches. The existing solo GET contract stays unchanged.
+  const room = req.method === 'POST' && typeof req.headers['x-gp-calendar'] === 'string'
   const reply = (status, body, ttl = 0) => {
+    if (room) ttl = 0
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader(
       'Cache-Control',
@@ -164,10 +168,13 @@ export async function calendarAPI(req, res) {
     res.end(JSON.stringify(body))
   }
   try {
-    if (req.method !== 'GET') return reply(405, { error: 'Use GET.' })
+    if (req.method !== 'GET' && !room) return reply(405, { error: 'Use GET.' })
+    if (room && (!req.headers.origin || new URL(req.headers.origin).host !== req.headers.host))
+      return reply(403, { error: 'Use this game’s race form.' })
     const params = new URL(req.url, 'http://localhost').searchParams
-    const handle = (params.get('user') || '').toLowerCase()
-    if (handle.length > 39 || params.size !== 1) return reply(400, { error: 'Enter one username.' })
+    const handle = (room ? req.headers['x-gp-calendar'] : params.get('user') || '').toLowerCase()
+    if (handle.length > 39 || params.size !== (room ? 0 : 1))
+      return reply(400, { error: 'Enter one username.' })
     const now = Date.now(),
       key = date(now) + '/' + handle
     const hit = cache.get(key)

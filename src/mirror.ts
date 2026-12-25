@@ -61,7 +61,7 @@ export function createMirror() {
       // Chase view fades a ghost immediately behind the driver. In the
       // mirror it is the subject. Both passes share its actual pose.
       const gap = ghost ? c.s - ghost.s : 0
-      cars.ghost.visible = gap > 0 && gap < 260
+      cars.ghost.visible = gap > (ghost?.seat === undefined ? 0 : -1.8) && gap < 260
       cars.ghostOpacity.value = 0.88 * smooth(0, 2.4, gap)
       smoke.value = image.height * 1.6
       lens.linear.value = 1

@@ -1,3 +1,4 @@
+import type { Strike } from './prediction.ts'
 import { clamp, mix, rnd, smooth } from './calendar.ts'
 import { GO, LIGHT_ONE, LIGHT_STEP } from './grid.ts'
 import { BOOST_CHARGE, type Car } from './drive.ts'
@@ -49,6 +50,7 @@ export type AudioState = {
   music: boolean
   warmup?: { seconds: number; throttle: boolean }
   score?: number
+  strike?: Strike
 }
 export class Synth {
   ctx: BaseAudioContext
@@ -64,6 +66,7 @@ export class Synth {
   band: BiquadFilterNode
   song: GainNode
   impact: AudioBuffer
+  private struck?: Strike
   echo: DelayNode
   last = { intro: -1, g: 1, charge: 0, boost: 0, hits: 0, s: 0, ticks: 0, on: false, beat: -1, finish: 0 }
   constructor(ctx: BaseAudioContext) {
@@ -188,6 +191,17 @@ export class Synth {
   update(state: AudioState, t = this.ctx.currentTime) {
     const { intro, outro, c, on, music } = state
     const last = this.last
+    const strike = state.strike
+    if (on && strike && strike !== this.struck && strike.age < 0.12) {
+      const { pan, power, scrub } = strike
+      const p = pan * 0.67
+      // Short rubber scrub and a lower suspension knock. Deliberately
+      // drier and shorter than a hit against the Armco.
+      this.hit(t, 1810, 0.24 * power, 0.071, 'noise', 612, p)
+      this.hit(t, 153, 0.39 * power, 0.158, 'sine', 52, p * 0.7)
+      this.hit(t + 0.009, 990, 0.19 * power, 0.104 + 0.108 * clamp(scrub / 7), 'noise', 591, p)
+    }
+    this.struck = strike
     if (!on) {
       if (last.on) set(this.master.gain, 0, t, 0.026)
       last.on = false

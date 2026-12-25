@@ -1,3 +1,4 @@
+import { blueCar, redCar, numberFor } from './livery.ts'
 import { circuitName, trackLabel, TODAYS_RECORD } from './labels.ts'
 import { gear } from './sound.ts'
 import { GO } from './grid.ts'
@@ -57,6 +58,7 @@ export type Status = {
   ghostName?: string
   recordTime?: number
   live?: boolean
+  friend?: { seat: 0 | 1; lead: number; warning: string; waiting: boolean; side: string }
   badge?: string
   history?: Replay
   reduced: boolean
@@ -372,8 +374,13 @@ export class Hud {
       g.lineWidth = 1.5
       g.stroke()
     }
-    if (st.ghost) dot(st.ghost.s, blue, 3.5)
-    dot(c.s, red, 4.3)
+    if (st.friend && st.ghost) {
+      dot(Math.min(t.length, st.ghost.s), st.friend.seat ? redCar : blueCar, 6.6)
+      dot(Math.min(t.length, c.s), st.friend.seat ? blueCar : redCar, 4.1)
+    } else {
+      if (st.ghost) dot(st.ghost.s, blue, 3.5)
+      dot(c.s, red, 4.3)
+    }
   }
   timing(st: Status) {
     const g = this.ctx,
@@ -389,8 +396,16 @@ export class Hud {
     const tsize = clamp(41 * ui, small ? 26 : 34, 58)
     const xx = m + 11,
       yy = m + tsize * 0.59
-    const timeLabel =
-      st.view === 'watch'
+    const duel = st.friend
+    const timeLabel = duel
+      ? duel.waiting
+        ? 'FINISHED'
+        : Math.abs(duel.lead) < 0.05
+          ? 'SIDE BY SIDE'
+          : (duel.lead > 0 ? 'P1  +' : 'P2  −') +
+            Math.abs(duel.lead).toFixed(Math.abs(duel.lead) < 100 ? 1 : 0) +
+            ' M'
+      : st.view === 'watch'
         ? st.ghostName === 'CPU'
           ? 'CPU  /  REPLAY'
           : 'REPLAY'
@@ -406,7 +421,7 @@ export class Hud {
     g.fillStyle = grad
     g.fillRect(0, 0, W, H)
     rounded(g, m - 4, m - 6, tsize * 3.96 + 20, tsize * 1.5 + 11, 5, 'rgba(5,23,23,.59)')
-    rounded(g, m, m, 4, tsize * 1.5, 1, st.view === 'watch' ? blue : red)
+    rounded(g, m, m, 4, tsize * 1.5, 1, st.view === 'watch' ? blue : duel?.seat ? blueCar : red)
     g.shadowColor = '#0217177a'
     g.shadowBlur = 7
     this.text(time(st.practice?.elapsed ?? msAt(c)), xx, yy, tsize, light, 'left', cond, 400)
@@ -933,6 +948,34 @@ export class Hud {
         const y = short ? Math.max(32, H * 0.032 + 21) : 31
         rounded(g, x - w / 2, y - 18, w, 36, 5, navy)
         this.text(line, x, y, short ? 11 : 13, light, 'center', mono, 500, w - 22)
+      }
+    }
+    if (st.friend && race) {
+      g.globalAlpha = 1
+      const { seat, warning, waiting } = st.friend
+      if (intro > 5.2 && intro < GO) {
+        const p = offset(t.at(c.s), c.u, 1.87, -0.5)
+        const anchor = new Vector3(p.x, p.y, p.z).project(world.camera)
+        const x = clamp((W * (anchor.x + 1)) / 2, 48, W - 48),
+          y = clamp((H * (1 - anchor.y)) / 2 - 10, 76, H - 45)
+        g.globalAlpha = smooth(5.2, 5.62, intro)
+        const colour = seat ? blueCar : '#cf3213'
+        rounded(g, x - 39, y - 14, 78, 28, 6, colour)
+        g.beginPath()
+        g.moveTo(x - 6, y + 13)
+        g.lineTo(x, y + 20)
+        g.lineTo(x + 6, y + 13)
+        g.fillStyle = colour
+        g.fill()
+        this.text('YOU  ' + numberFor(seat), x, y, 13, light, 'center', mono, 500)
+      }
+      if (warning || waiting) {
+        g.globalAlpha = 1
+        const text = warning || 'Finished. Waiting for your friend…'
+        const width = Math.min(W - 24, text.length * 8 + 32)
+        const y = Math.max(105, H * 0.27)
+        rounded(g, (W - width) / 2, y, width, 32, 6, navy)
+        this.text(text, W / 2, y + 16, 13, warning ? acid : light, 'center', sans, 600, width - 12)
       }
     }
     if (st.capture && race && intro > 1.65 && intro < GO) {

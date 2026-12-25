@@ -1,5 +1,6 @@
 import './game.css'
 import './cover.css'
+import { Garage } from './garage.ts'
 import { mountCover } from './cover.ts'
 import { svgMark } from './identity.ts'
 import { githubOwner, profileName } from './conditions.ts'
@@ -34,10 +35,32 @@ function game() {
   ))
 }
 
+let garage: Garage | undefined
+function privateRace(name?: string, id?: string) {
+  if (garage) return
+  garage = new Garage(
+    name,
+    id,
+    () => {
+      garage = undefined
+    },
+    (panel) => {
+      game()
+        .then((app) => {
+          if (panel.active) app.connect(panel)
+        })
+        .catch(() => panel.error('Couldn’t load the game', connectionError))
+    },
+  )
+}
+window.addEventListener('popstate', () => garage?.exit(true))
+
 function landing() {
   mountCover(
     ui,
     async (command, current, name) => {
+      if (garage) return
+      if (command === 'friend') return privateRace(name)
       const track = command === 'profile' ? 'github' : command === 'example' ? 'demo' : undefined
       if (track) capture('track_requested', { track_type: track })
       try {
@@ -89,7 +112,10 @@ const oauth = query.has('state') && (query.has('code') || query.has('error'))
 // Remove the single-use OAuth response before loading any optional modules.
 if (oauth) history.replaceState(null, '', location.pathname)
 startAnalytics(oauth)
-if (oauth) openLink(query)
+if (location.hash.startsWith('#race=') && !oauth) {
+  landing()
+  privateRace(undefined, location.hash.slice(6) || '-')
+} else if (oauth) openLink(query)
 else if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
 else {
   landing()
@@ -102,7 +128,10 @@ else {
   }
   if (import.meta.env.DEV) void game().catch(failed)
 }
-window.addEventListener('hashchange', () => openLink())
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#race=')) privateRace(undefined, location.hash.slice(6) || '-')
+  else if (location.hash || !ui.querySelector('.home')) openLink()
+})
 
 // A link should replace the handle even if the field already contains one.
 const fields = '#user, #duel .field input'
@@ -133,7 +162,7 @@ document.addEventListener('input', (event) => {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.target instanceof HTMLInputElement) return
   if (driveKeys.has(e.code)) physical.add(e.code)
-  if (!ui.querySelector('.home') || ui.inert || e.repeat) return
+  if (garage || !ui.querySelector('.home') || ui.inert || e.repeat) return
   if (e.code === 'KeyN')
     game()
       .then((app) => app.fromHome('night', () => true))

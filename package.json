@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && node server/bundle.mjs && vite build",
     "test": "node --test tests/*.test.mjs",
     "format:check": "prettier --check src server api tools tests *.ts *.json index.html",
+    "test:pair": "node tools/pair.mjs rematch",
     "test:public": "node tools/public.mjs"
   },
   "dependencies": {

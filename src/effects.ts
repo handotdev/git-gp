@@ -1,3 +1,4 @@
+import type { Strike } from './prediction.ts'
 import * as T from 'three'
 import { clamp, rnd, smooth } from './calendar.ts'
 import { offset, type Course } from './course.ts'
@@ -87,7 +88,7 @@ function residue() {
   rubber.renderOrder = 1
   group.add(smoke, rubber)
   const random = Array.from({ length: drops * 6 }, (_, i) => rnd(i * 139 + 8917))
-  function update(t: Course, c: Car, h: number, trace?: Trace) {
+  function update(t: Course, c: Car, h: number, trace?: Trace, strike?: Strike) {
     pointMat.uniforms.height.value = h
     let written = 0,
       skid = false
@@ -149,6 +150,20 @@ function residue() {
           params.setXYZ(written, 0.018 + random[ri + 4] * 0.094 * car.impact, hot, 2)
           written++
         }
+      }
+    }
+    if (strike && strike.power > 0.34 && strike.age < 0.32) {
+      for (let j = 0; j < 14 * strike.power && written < drops; j++) {
+        const k = j * 6
+        const age = strike.age + random[k] * 0.014
+        const hot = smooth(0.13 + random[k + 1] * 0.19, 0.02, age)
+        const cp = offset(
+          t.at(strike.s + age * (strike.speed * (0.45 + random[k + 2] * 0.36) - random[k + 3] * 7)),
+          strike.u + age * (random[k + 4] - 0.5) * 5.6,
+          0.18 + age * (0.8 + random[k + 5] * 4) - 4.9 * age * age,
+        )
+        pos.setXYZ(written, cp.x, cp.y, cp.z)
+        params.setXYZ(written++, 0.044 + random[k + 1] * 0.048, hot, 2)
       }
     }
     cloud.setDrawRange(0, written)
@@ -251,9 +266,9 @@ export function effects(rig: T.Group) {
   const traces = residue(),
     boost = exhaust()
   rig.add(boost.mesh)
-  function update(t: Course, c: Car, height: number, enabled: boolean, trace?: Trace) {
+  function update(t: Course, c: Car, height: number, enabled: boolean, trace?: Trace, strike?: Strike) {
     traces.group.visible = enabled && !!trace && c.v > 0
-    if (traces.group.visible) traces.update(t, c, height, trace)
+    if (traces.group.visible) traces.update(t, c, height, trace, strike)
     boost.update(c, enabled)
   }
   return { group: traces.group, update, pointHeight: traces.pointHeight }
