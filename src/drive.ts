@@ -66,7 +66,9 @@ export function start() {
     accel: 0,
   }
 }
-export type Car = ReturnType<typeof start>
+// Bump is a second yaw envelope used only by the shared two-car step.
+// A brush with the other car must not trigger the rail HUD or kill a drift.
+export type Car = ReturnType<typeof start> & { bump?: number }
 export const inReverse = (c: Car) => c.v < 0 || c.s <= GRID_BACK
 // A reversing car still faces down the course. Steering now carries the
 // rear wheels toward the requested side while the nose swings away.
@@ -75,9 +77,12 @@ function rollingYaw(c: Pick<Car, 'v' | 'side' | 'slip'>) {
 }
 // Collision inertia belongs to the contact. Do not keep filtering the
 // driver's next turn through the old collision's angular spring.
-type Rotation = { slowYaw?: number; yawOffset?: number; hit?: number }
+type Rotation = { slowYaw?: number; yawOffset?: number; hit?: number; bump?: number }
 export function visibleOffset(c: Rotation) {
-  return (c.slowYaw ?? 0) + (c.yawOffset ?? 0) * (c.hit === undefined ? 1 : smooth(0, 0.38, c.hit))
+  return (
+    (c.slowYaw ?? 0) +
+    (c.yawOffset ?? 0) * (c.hit === undefined ? 1 : smooth(0, 0.38, Math.max(c.hit, c.bump ?? 0)))
+  )
 }
 export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & Rotation) {
   return rollingYaw(c) + visibleOffset(c)
@@ -180,7 +185,7 @@ function cornerBoost(c: Car, t: Course, curvature: number, held: boolean, slidin
   c.chargeUntil = c.ticks + DRIFT_EXIT_TICKS
 }
 
-export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING) {
+export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING, deferFinish = false) {
   if (c.finish || c.ticks >= MAX_TICKS) return
   if (input.reset) {
     const { safe, ticks, hits, boosts, peak, resets, dist } = c
@@ -349,8 +354,14 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
   if (c.s < c.safe) c.safe = Math.max(0, Math.floor(c.s / 90) * 90)
   if (c.s < t.length && c.s >= c.safe + 90 && Math.abs(c.u) < 5.9 && c.clean > 0.65)
     c.safe = Math.floor(c.s / 90) * 90
-  if (c.s >= t.length) {
-    c.finish = Math.round(1000 * dt * (c.ticks - 1 + (t.length - old) / (c.s - old)))
+  if (!deferFinish) crossLine(c, t, old)
+}
+
+// A wheel-to-wheel push can move either car across the beam within this
+// step. Solo still tests immediately after the original integration.
+export function crossLine(c: Car, t: Course, old: number) {
+  if (!c.finish && c.s >= t.length) {
+    c.finish = Math.round(1000 * DT * (c.ticks - 1 + (t.length - old) / (c.s - old)))
     c.s = t.length
   }
 }
