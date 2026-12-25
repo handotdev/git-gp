@@ -7,6 +7,8 @@ import {
   CHECK_LIGHTS,
   COMMIT_START,
   PROTOCOL,
+  RACE_LIMIT,
+  TICK_MS,
   REJOIN,
   raceYear,
   result,
@@ -18,6 +20,10 @@ const key = () => randomBytes(24).toString('base64url')
 const token = /^[A-Za-z0-9_-]{32}$/
 const second = 1000,
   minute = 60000
+// Stop accepting starts early enough for the full countdown, four minutes
+// of driving and the input buffer, even for repeated rematches.
+const lifetime = 35 * minute
+const lastStart = lifetime - (RACE_LIMIT * TICK_MS + 14 * second)
 const both = () => [false, false]
 const send = (s, m, volatile = false) => {
   if (s?.readyState !== WebSocket.OPEN) return
@@ -53,6 +59,7 @@ function snapshot(r, now, critical = false) {
   all(r, r.a.frame(now), !critical)
 }
 function launch(r, now, rematch = false) {
+  r.expires = r.created + lifetime
   r.phase = 'grid'
   r.lit = both()
   r.duration = randomInt(9230, 11041)
@@ -73,6 +80,7 @@ function resetStart(r, now) {
   r.duration = r.launch = 0
   r.ready = both()
   r.phase = 'lobby'
+  r.expires = Math.min(r.created + lastStart, now + 15 * minute)
   status(r, now)
 }
 
@@ -88,7 +96,7 @@ export function installRaces(server, options = {}) {
     if (r.phase === 'result') return
     r.phase = 'result'
     r.outcome = outcome
-    r.expires = Math.min(r.expires, time + 4 * minute)
+    r.expires = Math.min(r.created + lastStart, time + 4 * minute)
     snapshot(r, time, true)
     status(r, time)
     if (options.trace) {
@@ -119,7 +127,7 @@ export function installRaces(server, options = {}) {
   function pump() {
     const time = now()
     for (const r of pool.values()) {
-      if (time >= r.expires || time - r.created > 35 * minute) {
+      if (time >= r.expires) {
         close(r, 'expired')
         continue
       }
@@ -273,6 +281,7 @@ export function installRaces(server, options = {}) {
       s.heard = time
       if (!r) return enter(m, time)
       if (!pool.has(r.id) || r.clients[seat] !== s) return
+      if (time >= r.expires) return close(r, 'expired')
       if (m.t === 'ping' && Number.isFinite(m.stamp))
         return send(s, { t: 'pong', stamp: m.stamp, now: time })
       if (m.t === 'leave') return depart(r, seat)
@@ -285,7 +294,6 @@ export function installRaces(server, options = {}) {
           if (m.t === 'prepared') r.prepared[seat] = true
           if (m.t === 'ready' && r.prepared[seat] && r.phase === 'lobby') r.ready[seat] = true
           if (r.ready.every(Boolean) && r.clients.every(Boolean) && r.phase === 'lobby') {
-            r.expires = r.created + 35 * minute
             launch(r, time)
           } else status(r, time)
           break
@@ -313,7 +321,6 @@ export function installRaces(server, options = {}) {
           if (r.phase !== 'result' || !r.prepared[seat]) return
           r.again[seat] = true
           if (r.again.every(Boolean) && r.clients.every(Boolean)) {
-            r.expires = r.created + 35 * minute
             r.ready = [true, true]
             launch(r, time, true)
           } else status(r, time)

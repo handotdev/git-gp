@@ -517,3 +517,28 @@ test('a reload on the result sheet clears the old vote and requires fresh prepar
   replacement.send({ t: 'again', r: 0 })
   await a.get('status', (m) => m.phase === 'grid' && m.r === 1)
 })
+
+test('the room owner never starts a rematch it cannot keep alive to the finish', async (t) => {
+  const f = await fixture(t)
+  const [a, b] = await f.pair()
+  await f.start([a, b])
+  const room = f.service.pool.get(a.seat.id)
+  // Repeated rounds on the same host. Move just the lease, preserving
+  // live connections and a fresh result on both sides.
+  room.created = f.time() - 32 * 60_000
+  room.expires = room.created + 35 * 60_000
+  for (const c of room.a.match.cars) {
+    c.s = room.a.track.length - 0.1
+    c.v = 36
+  }
+  await f.advance(155)
+  for (const p of [a, b]) {
+    const status = await p.get('status', (m) => m.phase === 'result')
+    assert(status.outcome.times.every(Boolean))
+    if (p.s.readyState === 1) p.send({ t: 'again', r: status.r })
+  }
+  await f.advance(10)
+  assert.equal(room.phase, 'result')
+  for (const p of [a, b]) assert.equal((await p.get('error')).why, 'expired')
+  assert.equal(f.service.pool.size, 0)
+})

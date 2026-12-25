@@ -109,10 +109,22 @@ export class Friend {
     if (this.ended) return
     this.close()
     this.hooks.stop()
-    if (id === 'left' && this.state?.outcome) {
+    if (this.state?.outcome && (id === 'left' || id === 'expired' || id === 'connection')) {
+      // The times are final. Closing the room only withdraws the rematch.
       const button = this.panel.button('again')
-      if (button) button.hidden = true
-      this.panel.note('Your friend left the race.')
+      if (button) {
+        if (button === document.activeElement) this.panel.button('exit')?.focus()
+        button.remove()
+      }
+      this.panel.note(
+        id === 'expired'
+          ? 'Room expired. Start a new race from home.'
+          : id === 'connection'
+            ? 'Connection lost. This race is over.'
+            : this.state.outcome.why === 'left'
+              ? ''
+              : 'Your friend left the race.',
+      )
       return
     }
     const [title, text] = errors[id] ?? errors.connection
@@ -434,6 +446,16 @@ export class Friend {
   private results(outcome: Outcome) {
     const { times, winner, margin, why } = outcome,
       me = this.panel.seat
+    if (why === 'left' && !times.some(Boolean)) {
+      this.panel.open(
+        'result',
+        `<div class="pit-heading"><p class="pit-name"></p><h2 id="pit-title">Driver left</h2><p>You win by default.</p></div>${pitButton('exit', 'Back to home')}`,
+        'exit',
+        false,
+      )
+      this.panel.el.querySelector('.pit-name')!.textContent = this.panel.title
+      return
+    }
     const first = winner ?? 0
     const order = [first, 1 - first]
     const title =
