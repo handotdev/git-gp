@@ -4,7 +4,7 @@ import { WebSocket } from 'ws'
 import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { PROTOCOL, raceYear, signature, TICK_MS, unpackMatch } from '../src/race.ts'
+import { CHECK_LIGHTS, PROTOCOL, raceYear, signature, TICK_MS, unpackMatch } from '../src/race.ts'
 import { course } from '../src/course.ts'
 import { code } from '../src/replay.ts'
 import { idle } from '../src/drive.ts'
@@ -96,6 +96,10 @@ async function seat(other) {
       if (socket.readyState !== 1 || !p.launch || p.offset === undefined || p.phase === 'result') return
       const now = performance.now(),
         ms = now + p.offset - p.launch
+      if (ms >= -CHECK_LIGHTS && p.lit !== p.round) {
+        p.send({ t: 'lit', r: p.round })
+        p.lit = p.round
+      }
       const tick = Math.max(1, Math.floor(ms / TICK_MS) + 1)
       const dir = (index === 0 ? 1 : -1) * (p.round % 2 ? -1 : 1)
       const input = { ...idle(), gas: true }

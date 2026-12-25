@@ -2,10 +2,13 @@ import { type Year, year } from './calendar.ts'
 import { course, type Course } from './course.ts'
 import { idle, time, type Input } from './drive.ts'
 import { type Seat } from './contact.ts'
+import { icon } from './shell.ts'
 import { Garage, driverBadge, pitButton } from './garage.ts'
 import { Prediction, RaceClock } from './prediction.ts'
 import {
   PROTOCOL,
+  CHECK_LIGHTS,
+  COMMIT_START,
   raceYear,
   signature,
   REJOIN,
@@ -60,6 +63,7 @@ export class Friend {
   private sequence = 0
   private timer = 0
   private sentReady = -1
+  private redSeen = -1
   private retryTimer = 0
   private connected = false
   private statusRound = -1
@@ -279,7 +283,9 @@ export class Friend {
     if (s.phase === 'lobby') {
       if (this.running) this.hooks.stop()
       this.running = false
+      this.menuOpen = false
       this.panel.lobby(s)
+      this.speaker()
     } else if (s.phase === 'result' && s.outcome) {
       if (this.done !== s.r) {
         this.running = false
@@ -315,13 +321,23 @@ export class Friend {
     const s = this.state,
       sim = this.sim
     if (!this.running || !s || !sim) return
-    const ms = this.clock.time(now) - s.launch
+    const time = this.clock.time(now) - s.launch
+    // Keep all five lamps on if the confirmation is still in flight.
+    const ms = s.phase === 'grid' && !s.armed ? Math.min(-1, time) : time
     sim.drive(ms, this.menuOpen || document.hidden ? idle : input, this.clock.jitter)
     if (!this.disconnected && (this.socket?.bufferedAmount ?? 0) < 8192) {
       const batch = sim.drain(now)
       if (batch) this.send(batch)
     }
     return { sim, ms, duration: s.duration }
+  }
+  rendered() {
+    const s = this.state
+    if (!s || s.phase !== 'grid' || s.r === this.redSeen || this.disconnected || document.hidden) return
+    const remaining = s.launch - this.clock.time(performance.now())
+    if (remaining > CHECK_LIGHTS || remaining < COMMIT_START) return
+    this.redSeen = s.r
+    this.send({ t: 'lit', r: s.r })
   }
   menu() {
     if (!this.running || this.ended) return
@@ -338,9 +354,21 @@ export class Friend {
       false,
     )
   }
+  private speaker() {
+    const button = this.panel.button('audio')
+    const on = this.hooks.sound()
+    if (!button || button.getAttribute('aria-pressed') === String(on)) return
+    button.title = on ? 'Mute' : 'Enable sound'
+    button.setAttribute('aria-pressed', String(on))
+    button.innerHTML = icon(on ? 'sound' : 'mute')
+  }
   private action(a: string) {
     const s = this.state
     if (!s) return
+    if (a === 'audio' && s.phase === 'lobby') {
+      this.hooks.toggle()
+      return this.speaker()
+    }
     if (a === 'ready' && this.ticket && !document.hidden && s.phase === 'lobby' && this.connected) {
       this.panel.button('ready')!.disabled = true
       this.send({ t: 'ready', tag: this.ticket.tag, r: s.r })

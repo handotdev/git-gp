@@ -6,8 +6,11 @@ import { grid, stepPair, type Match, type Seat, type Two } from './contact.ts'
 import { HANDLING, HZ, start, type Car } from './drive.ts'
 import { digest, id, keys } from './replay.ts'
 
-// Version 2 adds the measured wing and tyre outline to shared contact.
-export const PROTOCOL = 2
+// The room version pins both contact geometry and the lights handshake.
+export const PROTOCOL = 3
+// Check a rendered frame in the final hold, after all five lights are on.
+export const CHECK_LIGHTS = 1250
+export const COMMIT_START = 460
 export const TICK_MS = 1000 / HZ
 // This is input *arrival* headroom at the authority. Clients drive at
 // the synchronized present, never waiting for an input to make a round trip.
@@ -56,6 +59,7 @@ export type Status = {
   t: 'status'
   r: number
   phase: Phase
+  armed: boolean
   connected: Two<boolean>
   prepared: Two<boolean>
   ready: Two<boolean>

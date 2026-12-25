@@ -2,7 +2,17 @@ import { invite } from './invite.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { course } from '../src/course.ts'
-import { Authority, PROTOCOL, REJOIN, raceYear, result, seats, signature } from '../src/race.ts'
+import {
+  Authority,
+  CHECK_LIGHTS,
+  COMMIT_START,
+  PROTOCOL,
+  REJOIN,
+  raceYear,
+  result,
+  seats,
+  signature,
+} from '../src/race.ts'
 
 const key = () => randomBytes(24).toString('base64url')
 const token = /^[A-Za-z0-9_-]{32}$/
@@ -28,6 +38,7 @@ function status(r, now) {
     r: r.a.round,
     now,
     phase: r.phase,
+    armed: r.lit.every(Boolean),
     connected: r.clients.map(Boolean),
     prepared: r.prepared,
     ready: r.ready,
@@ -43,6 +54,7 @@ function snapshot(r, now, critical = false) {
 }
 function launch(r, now, rematch = false) {
   r.phase = 'grid'
+  r.lit = both()
   r.duration = randomInt(9230, 11041)
   r.launch = now + r.duration + 600
   r.previous = -1
@@ -53,7 +65,11 @@ function launch(r, now, rematch = false) {
   snapshot(r, now, true)
 }
 function resetStart(r, now) {
-  r.a = new Authority(r.a.track, r.a.round + 1)
+  // Change the packet epoch, keeping both lanes. Only a completed
+  // rematch offer swaps the cars, never an interrupted countdown.
+  r.a = new Authority(r.a.track, r.a.round + 2)
+  r.lit = both()
+  r.prepared = both()
   r.duration = r.launch = 0
   r.ready = both()
   r.phase = 'lobby'
@@ -101,6 +117,12 @@ export function installRaces(server, options = {}) {
       )
       if (missing >= 0) {
         close(r, 'left', missing)
+        continue
+      }
+      // A background tab or a blocked renderer may still have a healthy
+      // socket. Neither seat can leave until both drew the full red grid.
+      if (r.phase === 'grid' && time >= r.launch - COMMIT_START && !r.lit.every(Boolean)) {
+        resetStart(r, time)
         continue
       }
       if (r.phase === 'grid' && time >= r.launch) {
@@ -168,6 +190,7 @@ export function installRaces(server, options = {}) {
           created: time,
           expires: time + (options.lobby ?? 15 * minute),
           phase: 'lobby',
+          lit: both(),
           duration: 0,
           launch: 0,
           previous: -1,
@@ -251,6 +274,19 @@ export function installRaces(server, options = {}) {
             r.expires = r.created + 35 * minute
             launch(r, time)
           } else status(r, time)
+          break
+        }
+        case 'lit': {
+          const remaining = r.launch - time
+          if (
+            r.phase !== 'grid' ||
+            remaining > CHECK_LIGHTS + 300 ||
+            remaining < COMMIT_START ||
+            r.lit[seat]
+          )
+            return
+          r.lit[seat] = true
+          if (r.lit.every(Boolean)) status(r, time)
           break
         }
         case 'wait':

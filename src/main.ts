@@ -1036,7 +1036,10 @@ export function startGame(landing: () => void, physical: Set<string>) {
         if (room && intro >= GO && !driver.car.finish) room.frame(driver.car)
         dirty = true
       }
-      if (dirty) render()
+      if (dirty) {
+        render()
+        if (friend?.running && intro < GO && !world.renderer.getContext().isContextLost()) friend.rendered()
+      }
       soundFrame({
         c: driver.car,
         t: track,

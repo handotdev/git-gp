@@ -122,7 +122,11 @@ async function page(index) {
   p.on('pageerror', (e) => errors.push(safe(e.message)))
   p.on('request', (r) => {
     const u = new URL(r.url())
-    if (u.pathname.match(/^\/api\/(record|claim|oauth)/) || u.host.includes('posthog'))
+    if (
+      u.pathname.match(/^\/api\/(record|claim|oauth)/) ||
+      u.host.includes('posthog') ||
+      u.pathname.startsWith('/_gp-pitwall/')
+    )
       errors.push('unexpected request')
   })
   p.on('websocket', (ws) => {
@@ -205,7 +209,8 @@ async function shot(p, k) {
     path: out + '/' + file,
     quality: 91,
     style:
-      'dialog input,dialog input::selection{color:transparent!important;background:#ebeee9!important}' +
+      'dialog input,dialog input::selection{color:transparent!important;-webkit-text-fill-color:transparent!important;caret-color:transparent!important;background:#ebeee9!important}' +
+      '.pit-link{position:relative}.pit-link:after{position:absolute;left:14px;content:"[redacted]";color:#63726b;font-size:13px}' +
       (track ? '.pit-name,#user{color:transparent!important}' : ''),
     timeout: 5000,
   })

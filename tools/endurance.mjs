@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { installRaces } from '../server/races.mjs'
-import { PROTOCOL, TICK_MS, HEADROOM } from '../src/race.ts'
+import { CHECK_LIGHTS, PROTOCOL, TICK_MS, HEADROOM } from '../src/race.ts'
 import { stats } from './pit-network.mjs'
 
 const rooms = Number(process.env.ROOMS || 6)
@@ -25,7 +25,17 @@ const open = [],
   faults = [],
   rounds = [],
   intervals = [],
-  drift = []
+  drift = new Map()
+// A histogram keeps the test's own memory flat across millions of ticks.
+function driftSummary() {
+  const entries = [...drift].sort(([a], [b]) => a - b)
+  const n = entries.reduce((sum, [, count]) => sum + count, 0)
+  const get = (q) => {
+    let k = Math.ceil(n * q)
+    for (const [value, count] of entries) if ((k -= count) <= 0) return value
+  }
+  return { n, min: get(0), p50: get(0.5), p95: get(0.95), p99: get(0.99), max: get(1) }
+}
 const start = performance.now()
 let totalBytes = 0,
   totalFrames = 0,
@@ -90,7 +100,8 @@ function sample() {
   for (const r of service.pool.values()) {
     if (r.phase === 'race') {
       const late = Math.floor((performance.now() - r.launch - HEADROOM) / TICK_MS) - r.a.match.tick
-      drift.push(Math.max(0, late))
+      const ticks = Math.max(0, late)
+      drift.set(ticks, (drift.get(ticks) ?? 0) + 1)
     }
     for (const p of r.clients) buffered += p?.bufferedAmount || 0
     for (const q of r.a.queue) queue = Math.max(queue, q.length)
@@ -142,6 +153,10 @@ try {
         p.ping = now + 950
       }
       if (!p.active || now < p.next) continue
+      if (now - p.launch >= -CHECK_LIGHTS && p.lit !== p.round) {
+        p.send({ t: 'lit', r: p.round })
+        p.lit = p.round
+      }
       const t = Math.max(1, Math.floor((now - p.launch) / TICK_MS) + 1)
       const dir = p.seat === p.round % 2 ? 1 : -1
       const offset = (t + p.i * 11) % 490
@@ -176,7 +191,7 @@ try {
     open: service.bus.clients.size,
     peakBuffer,
     peakRoomQueue,
-    driftTicks: stats(drift),
+    driftTicks: driftSummary(),
     simulation: service.stats,
     heap: stats(intervals.map((s) => s.heapUsed)),
     completed: rounds.map(([p]) => p.outcomes.length),
@@ -185,7 +200,11 @@ try {
   console.log(summary)
   await writeFile(
     out + '/report.json',
-    JSON.stringify({ summary, intervals, outcomes: rounds.map(([p]) => p.outcomes) }, null, 2),
+    JSON.stringify(
+      { summary, intervals, drift: Object.fromEntries(drift), outcomes: rounds.map(([p]) => p.outcomes) },
+      null,
+      2,
+    ),
   )
   assert(!faults.length && !service.pool.size && !service.bus.clients.size)
 } finally {

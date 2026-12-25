@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import { drivers } from './two-drivers.mjs'
 import { demo } from '../src/calendar.ts'
 import { browser, base } from './browser.mjs'
@@ -32,7 +33,11 @@ async function open(url, number) {
       .last()
       .click()
   const shot = async (name) =>
-    await p.screenshot({ path: out + '/' + number + name + '.png', animations: 'disabled' })
+    await p.screenshot({
+      path: out + '/' + number + name + '.png',
+      animations: 'disabled',
+      style: 'input[readonly],#link{visibility:hidden!important}',
+    })
   const state = async () =>
     p.evaluate(() => {
       const g = window.gp
@@ -123,6 +128,10 @@ async function invitations() {
   const link = await host()
   release()
   await a.evaluate(() => document.querySelector('#solo').requestSubmit())
+  assert.equal(await a.locator('[data-pit=audio]').getAttribute('aria-pressed'), 'false')
+  await tap('audio')
+  assert.equal(await a.locator('[data-pit=audio]').getAttribute('aria-pressed'), 'true')
+  await tap('audio')
   await tap('copy')
   await a.waitForSelector('dialog:has-text("Link selected")')
   assert(
@@ -163,6 +172,15 @@ async function invitations() {
   lift()
   await a.waitForSelector('[data-pit=ready]:enabled')
   assert.deepEqual(opened, [[0, 0], [1]])
+  assert(await c.locator('dialog h2:focus').count())
+  await c.keyboard.press('Enter')
+  assert(await c.locator('dialog[data-page=lobby]').count())
+  await c.keyboard.press('Shift+Tab')
+  assert(await c.evaluate(() => !!document.activeElement.closest('dialog')))
+  await c.tap('[data-pit=audio]')
+  assert.equal(await c.getAttribute('[data-pit=audio]', 'aria-pressed'), 'true')
+  assert.equal(await a.getAttribute('[data-pit=audio]', 'aria-pressed'), 'false')
+  await c.tap('[data-pit=audio]')
   assert.equal(await c.locator('.pit-driver:has-text("You"):has-text("24")').count(), 1)
   const third = await b.newPage()
   await third.goto(link)
@@ -193,8 +211,77 @@ async function invitations() {
   )
 }
 
+// A synthetic visibility signal exercises the app switch. The second
+// interruption actually suspends a renderer, without notifying the game,
+// changing its clock or blocking the peer or the room owner.
+async function latePhone() {
+  const { a, c, both, join, screenshot, close } = await drivers(b, { phone: true })
+  await join()
+  const switchApp = (hidden) =>
+    c.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  const light = async () => {
+    await a.locator('[data-pit=ready]:enabled').click()
+    return both(async (p) => {
+      await p.waitForFunction(() => gp.friend?.state?.phase === 'grid' && gp.intro > 5.76)
+      return p.evaluate(() => Math.sign(gp.friend.sim.own.u))
+    })
+  }
+  const state = (p) =>
+    p.evaluate(() => ({
+      epoch: gp.friend.state.r,
+      phase: gp.friend.state.phase,
+      ticks: gp.friend.sim.own.ticks,
+      lane: Math.sign(gp.friend.sim.own.u),
+      seat: gp.friend.panel.seat,
+    }))
+  const session = await c.context().newCDPSession(c)
+  await session.send('Debugger.enable')
+  await switchApp(true)
+  await a.waitForSelector('[data-pit=ready]:disabled')
+  assert.equal((await state(a)).phase, 'lobby')
+  await switchApp(false)
+  assert.deepEqual(await light(), [-1, 1])
+  await a.keyboard.down('w')
+  await switchApp(true)
+  await a.waitForSelector('dialog[data-page=lobby]')
+  assert(await a.isDisabled('[data-pit=ready]'))
+  await screenshot(a, 'interrupted-grid')
+  const hidden = await both(state)
+  assert(hidden.every((x) => x.phase === 'lobby' && !x.ticks))
+  await switchApp(false)
+  assert.deepEqual(await light(), [-1, 1])
+  const paused = new Promise((resolve) => session.once('Debugger.paused', () => resolve()))
+  await session.send('Debugger.pause')
+  await paused
+  let host
+  try {
+    await wait(6150)
+    host = await state(a)
+    assert.equal(host.phase, 'lobby')
+    assert.equal(host.ticks, 0)
+    assert(await a.isDisabled('[data-pit=ready]'))
+  } finally {
+    await session.send('Debugger.resume')
+    await session.send('Debugger.disable')
+  }
+  await a.waitForSelector('[data-pit=ready]:enabled')
+  await screenshot(c, 'resumed-grid')
+  assert.deepEqual(await light(), [-1, 1])
+  await both((p) => p.waitForFunction(() => gp.car.ticks >= 25))
+  const recovered = await both(state)
+  assert(recovered.every((x, i) => x.seat === i && x.phase === 'race' && x.epoch === host.epoch))
+  assert((await both((p) => p.evaluate(() => gp.car.v))).every((v) => v > 1))
+  console.log('Visibility switch, six-second renderer stall and fresh start', { hidden, host, recovered })
+  await a.keyboard.up('w')
+  await close()
+}
+
 try {
-  if (process.argv.includes('friend')) await invitations()
+  if (process.argv.includes('hidden')) await latePhone()
+  else if (process.argv.includes('friend')) await invitations()
   else {
     const pair = await connect()
     for (let leg = 0; leg < 2; leg++) {

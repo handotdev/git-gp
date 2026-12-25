@@ -81,7 +81,10 @@ export class Garage {
         (i) => i.getClientRects().length,
       )
       if (!items.length) return
-      if (e.shiftKey && document.activeElement === items[0]) {
+      if (
+        e.shiftKey &&
+        (document.activeElement === items[0] || document.activeElement?.id === 'pit-title')
+      ) {
         e.preventDefault()
         items.at(-1)!.focus()
       } else if (!e.shiftKey && document.activeElement === items.at(-1)) {
@@ -133,14 +136,21 @@ export class Garage {
   get active() {
     return this.el.isConnected
   }
-  open(phase: string, body: string, focus = 'exit', closable = true) {
+  open(phase: string, body: string, focus = 'title', closable = true) {
     if (!this.active) return
     const el = this.el
     this.phase = phase
     el.dataset.page = phase
     el.innerHTML = (closable ? closeButton : '') + body
+    // A held Enter from Join must never activate Leave. The title gives
+    // screen readers the new state without focusing the close button.
+    const target = focus === 'title' ? el.querySelector<HTMLElement>('#pit-title') : this.button(focus)
+    if (target) {
+      if (focus === 'title') target.tabIndex = -1
+      target.autofocus = true
+    }
     if (!el.open) el.showModal()
-    this.button(focus)?.focus({ preventScroll: true })
+    target?.focus({ preventScroll: true })
   }
   hide() {
     this.phase = ''
@@ -189,12 +199,13 @@ export class Garage {
       const share = host && typeof navigator.share === 'function'
       this.open(
         'lobby',
-        `<div class="pit-heading"><h2 id="pit-title">${host ? 'Invite a friend' : 'You’re in'}</h2><p class="pit-name"></p></div>
+        `<button type="button" class="pit-audio" data-pit="audio" aria-label="Sound"></button>
+        <div class="pit-heading"><h2 id="pit-title">${host ? 'Invite a friend' : 'You’re in'}</h2><p class="pit-name"></p></div>
       ${host ? `<div class="pit-link"><input aria-label="Invite link" readonly spellcheck="false" inputmode="none">${pitButton('copy', 'Copy link')}${share ? '<button class="pit-share" aria-label="Share invite" data-pit="share">' + shareIcon + '</button>' : ''}</div>` : ''}
       <div class="pit-drivers" aria-live="polite">${[0, 1].map((s) => `<div>${driverBadge(s, this.seat)}<span class="pit-state"></span></div>`).join('')}</div>
       <p role="status"></p>
       ${host ? pitButton('ready', 'Start race') : ''}`,
-        host ? 'copy' : 'exit',
+        host ? 'copy' : 'title',
       )
       this.el.querySelector('.pit-name')!.textContent = this.title
       const link = this.el.querySelector('input')
@@ -220,17 +231,21 @@ export class Garage {
       start.disabled = !prepared || !state.ready[1] || state.ready[0]
     }
     this.note(
-      !both
-        ? host
-          ? 'Share the link to bring your friend in.'
-          : 'Waiting for the host to reconnect…'
-        : !prepared
-          ? 'Preparing both cars…'
-          : host
-            ? state.ready[1]
-              ? 'Both drivers ready.'
-              : 'Waiting for your friend…'
-            : 'Waiting for the host to start…',
+      state.r > 0 && both && (!prepared || !state.ready[1])
+        ? 'Start paused. Waiting for both drivers…'
+        : !both
+          ? host
+            ? 'Share the link to bring your friend in.'
+            : 'Waiting for the host to reconnect…'
+          : !prepared
+            ? 'Preparing both cars…'
+            : host
+              ? state.ready[1]
+                ? state.r > 0
+                  ? 'Both drivers are back. Start when ready.'
+                  : 'Both drivers ready.'
+                : 'Waiting for your friend…'
+              : 'Waiting for the host to start…',
     )
   }
   private manual() {

@@ -54,11 +54,15 @@ export function inspectView(w) {
       grid = false,
       camera,
       night = false,
+      pair,
     },
     capture = false,
   ) {
-    const car = { ...start(), s, u, v, dist: s, ticks: 1000 }
-    const other = { ...car, s: s + delta, u: u + side, seat: 1 - seat }
+    const car = pair ? pair[seat] : { ...start(), s, u, v, dist: s, ticks: 1000 }
+    const other = pair
+      ? { ...pair[1 - seat], seat: 1 - seat }
+      : { ...car, s: s + delta, u: u + side, seat: 1 - seat }
+    w.traffic = { car: other, trace: () => undefined }
     const t = w.track
     w.night = night
     w.stage(car, grid ? 6.8 : GO, 0, steady, other)

@@ -6,11 +6,18 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { browser, base } from './browser.mjs'
 import { unpackMatch, TICK_MS } from '../src/race.ts'
+import { opening } from './race-lines.mjs'
 import { key as drive, useTouch } from './steer.mjs'
 import { network, stats } from './pit-network.mjs'
 
 const out = process.env.OUT || '.work/road-test'
 const duration = Number(process.env.DURATION || 55)
+const line = process.env.LINE
+if (line)
+  assert(
+    line === 'quarter' && process.env.PHONE !== '1',
+    'The rear-quarter start requires two manual throttles',
+  )
 const hz = Number(process.env.HZ || 60)
 const start = performance.now()
 const b = await browser()
@@ -102,6 +109,7 @@ function instrument(hz) {
       waiting = null
     }
     if (m) {
+      // Same tick, local simulation before and after reconciliation.
       const corr = m.correction
       if (corr)
         d.corrections.push([
@@ -193,6 +201,13 @@ function summarize(data, gateway) {
     events: data.events,
     outside: stats(values(outside, 1)),
     contact: stats(values(pairs, 1)),
+    residual: stats(values(data.samples, 2)),
+    contactResidual: stats(
+      values(
+        data.samples.filter((row) => row[5]),
+        2,
+      ),
+    ),
     worstTick: worst?.[0],
     settleMs: settle && round(settle[14] - worst[5]),
     confirmedCue: stats(correctionDelay),
@@ -307,9 +322,9 @@ async function measure(name) {
       await c.click('[data-pit=join]')
       await a.click('[data-pit=ready]:enabled')
     }
-    await many(async (p) => {
+    await many(async (p, i) => {
       await p.waitForSelector('.race-tools')
-      await drive(p, 'w')
+      if (!line || opening[line][i][0][1]) await drive(p, 'w')
     })
     await many((p) => p.waitForFunction(() => !!meters.go))
     const go = await many((p) => p.evaluate(() => meters.go))
@@ -325,15 +340,26 @@ async function measure(name) {
         await wait(at + duration)
         await drive(p, k, false)
       }
-      await press(primary, 1190, 500)
-      await press(opposite, 1690, 230)
-      if (i) {
-        await wait(3500)
-        await drive(p, 'w', false)
-        await press('s', 3510, 152)
-        await drive(p, 'w')
+      if (line) {
+        const moves = opening[line][i]
+        let last = moves[0][1]
+        for (const [at, next] of moves.slice(1)) {
+          await wait(at)
+          for (const k of last) if (!next.includes(k)) await drive(p, k, false)
+          for (const k of next) if (!last.includes(k)) await drive(p, k)
+          last = next
+        }
+      } else {
+        await press(primary, 1190, 500)
+        await press(opposite, 1690, 230)
+        if (i) {
+          await wait(3500)
+          await drive(p, 'w', false)
+          await press('s', 3510, 152)
+          await drive(p, 'w')
+        }
       }
-      for (let j = 0, t = 4300 + 115 * i; t < duration * 1000 - 420; j++) {
+      for (let j = 0, t = (line ? 4700 : 4300) + 115 * i; t < duration * 1000 - 420; j++) {
         const key = j % 4 === 1 || j % 4 === 2 ? opposite : primary
         await press(key, t, 107 + ((j * 17 + 13 * i) % 112))
         t += 364 + ((37 * j + i * 17) % 104)
@@ -345,7 +371,18 @@ async function measure(name) {
     const summary = data.map((d, i) => summarize(d, gateway[i]))
     for (const [i, d] of data.entries()) d.state = states[i]
     const paired = solo ? undefined : agreement(data)
-    const report = { case: name, duration, hz, skew, summary, errors, gateway, data, paired }
+    const report = {
+      case: name,
+      line: line ?? 'rub',
+      duration,
+      hz,
+      skew,
+      summary,
+      errors,
+      gateway,
+      data,
+      paired,
+    }
     await mkdir(out, { recursive: true, mode: 0o700 })
     await writeFile(out + '/' + name + '.json', JSON.stringify(report), { mode: 0o600 })
     log(

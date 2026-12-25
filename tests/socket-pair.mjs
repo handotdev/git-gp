@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { installRaces } from '../server/races.mjs'
-import { PROTOCOL } from '../src/race.ts'
+import { CHECK_LIGHTS, PROTOCOL } from '../src/race.ts'
 
 // The transport and the client streams are real. Only the injected authority
 // clock advances in larger steps, so expiry and long races need no sleep.
@@ -86,6 +86,14 @@ export async function fixture(t, config = {}) {
       await advance(200)
     }
   }
+  async function light(players, grid) {
+    await advance(grid.launch - clock - CHECK_LIGHTS)
+    for (const p of players) p.send({ t: 'lit', r: grid.r })
+    await Promise.all(
+      players.map((p) => p.get('status', (m) => m.phase === 'grid' && m.r === grid.r && m.armed)),
+    )
+    await advance(grid.launch - clock)
+  }
   async function start(players, r = 0) {
     await Promise.all(players.map((p) => ready(p, r)))
     const grid = await players[0].get('status', (m) => m.r === r && m.phase === 'grid')
@@ -96,8 +104,8 @@ export async function fixture(t, config = {}) {
         await p.get('pong', (m) => m.stamp === i)
       }
     }
-    await advance(grid.launch - clock)
+    await light(players, grid)
     return grid
   }
-  return { open, enter, ready, pair, advance, start, driveTo, service, traces, time: () => clock }
+  return { open, enter, ready, pair, advance, light, start, driveTo, service, traces, time: () => clock }
 }

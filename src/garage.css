@@ -34,6 +34,12 @@
 .gp-room .pit-x ~ :is(.pit-heading, h2) {
   padding-right: 31px;
 }
+.gp-room[data-page='lobby'] .pit-heading {
+  padding-right: 80px;
+}
+.gp-room #pit-title:focus {
+  outline: none;
+}
 .gp-room .pit-name {
   margin-top: 5px;
   font-size: 16px;
@@ -65,16 +71,24 @@
 .gp-room button[hidden] {
   display: none;
 }
-.gp-room :is(.pit-x, .pit-share) {
+.gp-room :is(.pit-x, .pit-audio, .pit-share) {
   width: 44px;
   min-height: 44px;
   padding: 0;
   border-radius: 50%;
 }
-.pit-x {
+.pit-x,
+.pit-audio {
   position: absolute;
   right: 14px;
   top: 16px;
+}
+.pit-audio {
+  right: 60px;
+}
+.pit-audio svg.icon {
+  width: 20px;
+  height: 20px;
 }
 .pit-x svg,
 .pit-share svg {
@@ -206,7 +220,7 @@
   .gp-room .pit-action:hover {
     background: #294338;
   }
-  .gp-room :is(.light, .pit-x, .pit-share):hover {
+  .gp-room :is(.light, .pit-x, .pit-audio, .pit-share):hover {
     background: #dfe5dd;
   }
 }
@@ -218,6 +232,13 @@
   .gp-room .pit-x {
     right: 9px;
     top: 12px;
+  }
+  .gp-room .pit-audio {
+    right: 54px;
+    top: 12px;
+  }
+  .gp-room[data-page='lobby'] .pit-heading {
+    padding-right: 77px;
   }
   .pit-driver {
     gap: 6px;

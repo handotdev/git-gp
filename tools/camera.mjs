@@ -1,6 +1,39 @@
 import { browser, base } from './browser.mjs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { course } from '../src/course.ts'
+import { demo } from '../src/calendar.ts'
+import { grid, stepPair } from '../src/contact.ts'
+import { keys } from '../src/replay.ts'
+import { result, signature } from '../src/race.ts'
+import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
+// Optionally sample both actual trajectories from the private demo tape
+// at 15 Hz. No drive inputs leave Node. Keep this to local dev builds.
+async function passes(path) {
+  assert(['127.0.0.1', 'localhost'].includes(new URL(base).hostname))
+  const tape = JSON.parse(await readFile(path, 'utf8'))
+  assert.equal(tape.track, null)
+  const track = course(demo())
+  assert.equal(tape.tag, signature(track))
+  const m = grid(tape.r),
+    cases = []
+  for (const packed of tape.inputs) {
+    stepPair(m, track, [keys(packed & 255), keys(packed >> 8)])
+    if (m.tick % 8 && m.touch?.tick !== m.tick) continue
+    const [a, b] = m.cars
+    if (Math.abs(a.s - b.s) > 8 || a.finish || b.finish) continue
+    for (const seat of [0, 1])
+      cases.push({
+        tick: m.tick,
+        seat,
+        pair: structuredClone(m.cars),
+        delta: m.cars[1 - seat].s - m.cars[seat].s,
+        side: m.cars[1 - seat].u - m.cars[seat].u,
+      })
+  }
+  assert.deepEqual(result(m), tape.outcome)
+  return cases
+}
+const pass = process.env.TRACE ? await passes(process.env.TRACE) : []
 const b = await browser()
 const out = process.env.OUT || '.work/camera'
 await mkdir(out, { recursive: true })
@@ -44,6 +77,37 @@ try {
       )
       return cases.map((c) => ({ case: c, ...window.shot(c) }))
     })
+    if (pass.length) {
+      const samples = []
+      for (let i = 0; i < pass.length; i += 64) {
+        const part = pass.slice(i, i + 64)
+        const shots = await p.evaluate((batch) => batch.map((c) => window.shot(c)), part)
+        for (const [j, shot] of shots.entries()) {
+          const { pair, ...state } = part[j]
+          samples.push({ ...state, ...shot })
+        }
+      }
+      const side = samples.filter((v) => Math.abs(v.delta) < 1.6 && Math.abs(v.side) < 4.1)
+      const cut = side.filter((r) => r.extent[1][0] < -1 || r.extent[1][1] > 1 || r.extent[1][2] < -1)
+      const blocked = samples.reduce((a, b) => (a.hidden > b.hidden ? a : b))
+      assert(side.length > 0)
+      console.log('On track', width, {
+        n: samples.length,
+        side: side.length,
+        clip: cut.length,
+        hidden: blocked.hidden,
+        tick: blocked.tick,
+      })
+      await writeFile(out + '/' + width + '-trace.json', JSON.stringify(samples), { mode: 0o600 })
+      for (const target of [blocked, cut[0]].filter(Boolean)) {
+        const c = pass.find((v) => v.tick === target.tick && v.seat === target.seat)
+        await p.evaluate((v) => window.shot(v, true), c)
+        await p.screenshot({
+          path: out + '/' + width + '-trace-' + target.tick + '-' + target.seat + '.jpg',
+          quality: 92,
+        })
+      }
+    }
     const board = rows.filter((row) => row.case.grid)
     const worst = rows.reduce((a, c) => (c.hidden > a.hidden ? c : a))
     const largest = rows.reduce((a, c) => (c.other > a.other ? c : a))
