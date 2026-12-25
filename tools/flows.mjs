@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { demo, iso, DAY } from '../src/calendar.ts'
 import { unpack } from '../src/replay.ts'
 const b = await browser(),
-  out = '.work/flows',
+  out = process.env.OUT || '.work/flows',
   errors = []
 await mkdir(out, { recursive: true })
 const asFile = (name, v) => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v)) })
@@ -76,12 +76,22 @@ try {
         },
       })
     })
+    // A GitHub fixture needs the same UTC day as its record service.
+    // Keep this session deterministic and isolated from real standings.
+    const today = iso(Date.now())
+    const start = iso(Date.parse(today) - 365 * DAY)
+    await p.route('**/api/record?*', (route) =>
+      route.fulfill({
+        headers: { Date: new Date(Date.parse(today) + DAY / 2).toUTCString() },
+        json: { day: today, record: null },
+      }),
+    )
     let lookups = 0
     await p.route('**/api/calendar?*', (route) => {
       const k = new URL(route.request().url()).searchParams.get('user')
       lookups++
       if (k === 'down') return route.abort()
-      if (k === 'empty') return route.fulfill({ json: { ...demo(2), origin: 'github', handle: k } })
+      if (k === 'empty') return route.fulfill({ json: { ...demo(2), start, origin: 'github', handle: k } })
       if (k === 'missing')
         return route.fulfill({
           status: 404,
