@@ -326,7 +326,10 @@ async function run() {
   const count = options.has('long') ? 5 : options.has('rematch') ? 2 : 1
   for (let i = 0; i < count; i++) {
     const round = 'r' + i
-    await many(peers, (p) => p.waitForSelector('.race-tools:not(.go)'))
+    await many(peers, async (p) => {
+      await p.waitForSelector('.race-tools:not(.go)')
+      assert(await p.locator('#hud').isVisible(), 'the grid restores the race overlay')
+    })
     const routes = line && opening[line]
     const toggle = () => many(peers, (p) => p.keyboard.press('h'))
     if (routes && options.has('road') && !i) await toggle()
@@ -474,6 +477,7 @@ async function run() {
       await p.waitForSelector('dialog[data-page=result]', { timeout: 245000 })
       await key(p, 'w', false)
       if (film) sessions[j].film = await films[j].stop()
+      assert(await p.locator('#hud').isHidden(), 'the result replaces the waiting message')
       await shot(p, round + '-result')
       const result = sessions[j].outcomes[i]
       assert(result?.times.every(Boolean) && result.why === 'finish', 'Did not both finish')

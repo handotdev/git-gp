@@ -15,8 +15,10 @@ Feature worktree `.work/git-gp-multiplayer`, branch `codex/git-gp-multiplayer`. 
 
 - On the isolated preview at `5b477d8`, 11 signed-out races passed, including the late guest across an owner boundary and a 1 ms finish. An additional WebKit phone rotation race exposed a 322 px Join button. The final dialog uses a vertical flex layout. Across Chrome, WebKit and Firefox the button now measures 46 px. The landscape room keeps the launch controls visible down to 500 × 320. See `dialogs-c`, `lobby-xs-c`, `layout-suite`, and the linked retests in the review folder.
 
+- On `49d2dcd`, Chrome and WebKit stayed connected through two viewport rotations. All seven hosted finishes matched. A waiting message persisted behind the WebKit result. The final style hides the old overlay and softens the stopped scene. See `hud-pair` for the result and next grid checks. Run `node tools/pair.mjs webkit phone rematch pixels` with the WebKit binary installed.
+
 ## Repeat
 
 Run `npm ci`, `npm test`, `npm run build`, `npm run format:check`. With `npm run dev`, run `DURATION=60 node tools/perf.mjs friend solo clean ordinary difficult asymmetric skipped` and `node tools/disconnect.mjs push`. Recreate a private trace after building with `NETWORK=ordinary node tools/trace.mjs quarter bridge photo`. Use `GP_URL=<preview> OUT=<private> npm run test:pair` for public UI checks. See [TESTS.md](TESTS.md).
 
-Final checkpoint in the sibling `git-gp-multiplayer-review` folder. Check `clean-review.log` for the clean clone, `REVIEWDEP.json` for the immutable preview, `review-*` for signed-out checks, `production-compare.json` for the production comparison and `REVIEW.md` for the URL and exact commit. Keep the first playable preview available. Stop for review.
+Final checkpoint in the sibling `git-gp-multiplayer-review` folder. Check `clean-release.log` for the clean clone, `RACEDEP.json` for the immutable preview, `release-*` for signed-out checks, `production-compare.json` for the production comparison and `REVIEW.md` for the URL and exact commit. Keep the first playable preview available. Stop for review.

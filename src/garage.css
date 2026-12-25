@@ -29,12 +29,18 @@
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
-/* Some browsers skip backdrop filters on a native dialog. Soften the
-   static home artwork directly, without filtering the racing canvas. */
-body:has(.gp-room[open]) .home > * {
+/* Some browsers skip backdrop filters on native dialogs. Soften only
+   the static home and the stopped finish frame. Retire the last HUD
+   with its waiting message until the next grid. */
+body:has(.gp-room[open]) .home > *,
+body:has(.gp-room[open][data-page='result']) #screen {
   filter: blur(9px);
 }
-body:has(.home) .gp-room::backdrop {
+body:has(.gp-room[open][data-page='result']) #hud {
+  visibility: hidden;
+}
+body:has(.home) .gp-room::backdrop,
+.gp-room[data-page='result']::backdrop {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
