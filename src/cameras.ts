@@ -30,13 +30,17 @@ export function viewfinder(w: World, c: Car, mode: Angle, reduced: boolean) {
     const yaw = bodyYaw(c)
     const side = Math.sin(yaw),
       forward = Math.cos(yaw)
+    // A portrait phone otherwise loses the car ahead as soon as it
+    // moves one lane over. Widen this lens without turning the driver's
+    // head or changing speed response as the other car passes.
+    const wide = w.traffic ? smooth(0.94, 0.44, w.W / w.H) * 14 : 0
     const x = vertical ? -0.45 : -0.52
     const eye = offset(p, c.u + side * x, vertical ? 1.46 : 1.32, x * forward)
     const look = offset(t.at(c.s + 11), c.u + clamp(side * 5.2, -2.8, 2.8), vertical ? 0.44 : -0.42)
     aim(
       eye,
       look,
-      (vertical ? 86 : 61) + speed * 7,
+      (vertical ? 86 : 61) + wide + speed * 7,
       reduced ? 0 : -Math.atan(p.bank) * 0.86 - c.turn * 0.012,
     )
     return 1

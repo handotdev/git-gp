@@ -57,6 +57,7 @@ export function createMirror() {
     const smoke = world.fx.pointHeight
     const height = smoke.value
     const otherSmoke = world.otherFX?.pointHeight
+    const previousHeight = otherSmoke?.value
     try {
       cars.vehicle.visible = false
       // Chase view fades a ghost immediately behind the driver. In the
@@ -81,7 +82,7 @@ export function createMirror() {
       cars.ghost.visible = rival
       cars.ghostOpacity.value = opacity
       smoke.value = height
-      if (otherSmoke) otherSmoke.value = height
+      if (otherSmoke && previousHeight !== undefined) otherSmoke.value = previousHeight
     }
     return box
   }

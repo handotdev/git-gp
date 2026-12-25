@@ -402,7 +402,7 @@ export class Hud {
       portrait = W / H <= 1.1
     const m = clamp(W * 0.028, 14, 50),
       ui = clamp(Math.min(W / 1280, H / 810), 0.75, 1.45)
-    const tsize = clamp(41 * ui, small ? 26 : 34, 58)
+    const tsize = st.friend && W < 360 ? 26 : clamp(41 * ui, small ? 26 : 34, 58)
     const xx = m + 11,
       yy = m + tsize * 0.59
     const duel = st.friend
@@ -515,7 +515,7 @@ export class Hud {
         c.v > corner.speed + 1.8 &&
         brakeMargin(c, corner, 0.46) > 0
       const watchTight = st.view === 'watch' && W < 390
-      const scale = portrait ? (watchTight ? 0.73 : 0.78) : ui
+      const scale = portrait ? (watchTight || (duel && W < 360) ? 0.73 : 0.78) : ui
       const sx = portrait ? Math.max(174 + 22 * scale, W * 0.592) : W * 0.5,
         sy = m + ui * 19
       this.turnBox = [sx - 68 * scale, sy - 19 * scale, 136 * scale, 49 * scale]
@@ -614,6 +614,11 @@ export class Hud {
         w / 8.2,
         true,
       )
+    } else if (duel) {
+      // A passing car fills the bottom corner in chase view. Group
+      // route and timing in the sky so neither can hide a rear wheel.
+      const width = Math.min(276, W * 0.265)
+      this.mini(st, c, t, m + 5, m + tsize * 1.5 + 44, width, width / 8.2, true)
     } else if ((touch && short) || compactWatch) {
       const width = Math.min(227, W * 0.292)
       this.mini(
@@ -704,11 +709,15 @@ export class Hud {
     g.restore()
     // A very early streak or peak can sit right under the launch cue.
     // The car only travels a few metres before the cue has faded.
-    if (!short && !st.practice?.countdown && (!portrait || (c.ticks >= 85 && c.dist > 0)))
-      this.landmark(st, c, t, portrait)
+    if (
+      !short &&
+      !st.practice?.countdown &&
+      (!portrait || (c.ticks >= 85 && c.dist > 0 && !duel?.warning && !duel?.waiting))
+    )
+      this.landmark(st, c, t, portrait || !!duel)
     g.restore()
   }
-  landmark(st: Status, c: Car, t: Course, portrait: boolean) {
+  landmark(st: Status, c: Car, t: Course, below: boolean) {
     const g = this.ctx,
       cal = t.cal
     const range = (i: number, n: number) =>
@@ -749,11 +758,11 @@ export class Hud {
     const delta = c.s - feature.s,
       k = smooth(-69, -46, delta) * smooth(125, 96, delta)
     const [x, y, w, h] = this.mapBox
-    const compact = portrait || w < 260
+    const compact = below || w < 260
     const height = compact ? 46 : 54,
       sub = compact ? 10 : 11
-    const y0 = portrait ? y + h + 4 : y - height - 5
-    const top = y0 + (st.reduced ? 0 : (1 - k) * (portrait ? -7 : 7))
+    const y0 = below ? y + h + 4 : y - height - 5
+    const top = y0 + (st.reduced ? 0 : (1 - k) * (below ? -7 : 7))
     g.save()
     g.globalAlpha *= k
     rounded(g, x, top, w, height, 5, navy)
@@ -982,7 +991,8 @@ export class Hud {
         g.globalAlpha = 1
         const text = warning || 'Finished. Waiting for your friend…'
         const width = Math.min(W - 24, text.length * 8 + 32)
-        const y = Math.max(105, H * 0.27)
+        const underMap = intro >= GO && W / H <= 1.1 ? this.mapBox[1] + this.mapBox[3] + 22 : 0
+        const y = Math.max(90, H * 0.25, underMap)
         rounded(g, (W - width) / 2, y, width, 32, 6, navy)
         this.text(text, W / 2, y + 16, 13, warning ? acid : light, 'center', sans, 600, width - 12)
       }

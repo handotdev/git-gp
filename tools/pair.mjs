@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { onTrack, opening } from './race-lines.mjs'
+import { key, useTouch } from './steer.mjs'
 import { network } from './pit-network.mjs'
 import { browser, base as source } from './browser.mjs'
 import { recorder, soundOn } from './duet.mjs'
@@ -25,7 +26,6 @@ const many = async (list, f) => Promise.all(list.map(f))
 const pit = (p, key) => p.locator('[data-pit=' + key + ']')
 const b = await browser()
 let engine = b
-const keypads = new Map()
 const film = options.has('film')
 const line = Object.keys(opening).find((k) => options.has(k))
 const frame = []
@@ -67,11 +67,11 @@ async function page(index) {
     ...(!index && { permissions: ['clipboard-read', 'clipboard-write'] }),
   })
   const chromium = !index || !options.has('webkit')
-  if (touch && chromium) keypads.set(p, await p.context().newCDPSession(p))
+  if (touch && chromium) await useTouch(p)
   const info = {
     index,
     viewport,
-    input: keypads.has(p) ? 'touch' : 'keyboard',
+    input: touch && chromium ? 'touch' : 'keyboard',
     engine: chromium ? 'chromium' : 'webkit',
     independentProcess: owner !== b,
     openedAt: now(),
@@ -197,19 +197,6 @@ async function page(index) {
   if (film) films.push(await recorder(p, index, out))
   peers.push(p)
   return p
-}
-async function key(p, letter, down = true) {
-  const touch = keypads.get(p)
-  const code = { w: 'gas', a: 'ArrowLeft', d: 'ArrowRight', s: 'ArrowDown', Shift: 'ShiftLeft' }[letter]
-  if (!touch || !code) return down ? p.keyboard.down(letter) : p.keyboard.up(letter)
-  if (code === 'gas') return
-  const box = await p.locator('[data-key=' + code + ']').boundingBox()
-  assert(box, 'touch control missing')
-  const point = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2, force: 0.88 }
-  await touch.send('Input.dispatchTouchEvent', {
-    type: down ? 'touchStart' : 'touchEnd',
-    touchPoints: down ? [point] : [],
-  })
 }
 async function shot(p, k) {
   if (!out) return

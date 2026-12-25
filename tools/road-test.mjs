@@ -6,6 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { browser, base } from './browser.mjs'
 import { unpackMatch, TICK_MS } from '../src/race.ts'
+import { key as drive, useTouch } from './steer.mjs'
 import { network, stats } from './pit-network.mjs'
 
 const out = process.env.OUT || '.work/road-test'
@@ -35,17 +36,30 @@ function instrument(hz) {
     wheel,
     lastRender = 0,
     next
+  const pressed = (sign, method) => {
+    if (!d.go || !wheel) return
+    d.method = method
+    d.events++
+    waiting = {
+      at: performance.now(),
+      turn: gp.car.turn,
+      wheel: wheel.rotation.y,
+      sign,
+    }
+  }
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!['KeyA', 'KeyD'].includes(e.code) || e.repeat || !d.go || !wheel) return
-      d.events++
-      waiting = {
-        at: performance.now(),
-        turn: gp.car.turn,
-        wheel: wheel.rotation.y,
-        sign: e.code === 'KeyA' ? -1 : 1,
-      }
+      if (!e.repeat && ['KeyA', 'KeyD'].includes(e.code)) pressed(e.code === 'KeyA' ? -1 : 1, 'keyboard')
+    },
+    true,
+  )
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      const code = e.target.closest('[data-key]')?.dataset.key
+      if (e.pointerType === 'touch' && ['ArrowLeft', 'ArrowRight'].includes(code))
+        pressed(code === 'ArrowLeft' ? -1 : 1, 'touch')
     },
     true,
   )
@@ -168,6 +182,7 @@ function summarize(data, gateway) {
   const seats = data.samples
   const near = seats.filter((v) => v[3] < 10)
   return {
+    method: data.method,
     pixels: data.pixels,
     target: hz,
     frames: stats(intervals),
@@ -260,13 +275,14 @@ async function measure(name) {
   const many = (f) => Promise.all(pages.map(f))
   try {
     for (let i = 0; i < (solo ? 1 : 2); i++) {
-      const touch = i === 1 && process.env.PHONE === '1'
+      const touch = (solo || i === 1) && process.env.PHONE === '1'
       const p = await b.newPage({
         viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
         deviceScaleFactor: touch ? 3 : 1,
         isMobile: touch,
         hasTouch: touch,
       })
+      if (touch) await useTouch(p)
       p.on('websocket', (ws) => {
         if (!ws.url().endsWith('/api/race')) return
         ws.on('framereceived', ({ payload }) => {
@@ -293,7 +309,7 @@ async function measure(name) {
     }
     await many(async (p) => {
       await p.waitForSelector('.race-tools')
-      await p.keyboard.down('w')
+      await drive(p, 'w')
     })
     await many((p) => p.waitForFunction(() => !!meters.go))
     const go = await many((p) => p.evaluate(() => meters.go))
@@ -305,17 +321,17 @@ async function measure(name) {
         opposite = i ? 'd' : 'a'
       const press = async (k, at, duration) => {
         await wait(at)
-        await p.keyboard.down(k)
+        await drive(p, k)
         await wait(at + duration)
-        await p.keyboard.up(k)
+        await drive(p, k, false)
       }
       await press(primary, 1190, 500)
       await press(opposite, 1690, 230)
       if (i) {
         await wait(3500)
-        await p.keyboard.up('w')
+        await drive(p, 'w', false)
         await press('s', 3510, 152)
-        await p.keyboard.down('w')
+        await drive(p, 'w')
       }
       for (let j = 0, t = 4300 + 115 * i; t < duration * 1000 - 420; j++) {
         const key = j % 4 === 1 || j % 4 === 2 ? opposite : primary
@@ -348,6 +364,7 @@ async function measure(name) {
       })),
     )
     assert(!errors.length)
+    if (process.env.PHONE === '1') assert.equal(data.at(-1).method, 'touch')
     assert(data.every((d) => !d.early && d.input.length >= 0.9 * d.events && d.events > 5))
     if (!solo) {
       assert.equal(gateway.length, 2)
