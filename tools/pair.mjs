@@ -366,7 +366,7 @@ async function run() {
       for (let target = 4700; target < finish && !sessions.every((s) => s.outcomes[i]); target += 100) {
         await at(target, () =>
           many(peers, (_, j) =>
-            control(j, onTrack(frame[j], j, (i + j) % 2 ? 1 : -1, now() - go, options.has('bridge'))),
+            control(j, onTrack(frame[j], j, (i + j) % 2 ? 1 : -1, now() - go, options)),
           ),
         )
       }

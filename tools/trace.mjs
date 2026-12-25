@@ -43,7 +43,9 @@ async function capture() {
     }
     const moves = process.argv
       .slice(2)
-      .filter((name) => ['quarter', 'rub', 'bridge', 'film', 'thread', 'brush'].includes(name))
+      .filter((name) =>
+        ['quarter', 'rub', 'bridge', 'film', 'thread', 'brush', 'photo', 'clear'].includes(name),
+      )
     const child = spawn(process.execPath, ['tools/pair.mjs', ...moves], { stdio: 'inherit', env })
     const [code] = await once(child, 'exit')
     assert.equal(code, 0)

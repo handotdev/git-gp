@@ -85,7 +85,8 @@ export const opening = {
     ],
   ],
 }
-export function action(c, side, gap, bridgeSpeed) {
+function action(c, side, rival, options) {
+  const gap = c.s - rival.s
   const v = c.v
   const bend = road.at(c.s + 0.21 * v)
   const aim = road.at(c.s + 0.49 * v)
@@ -97,21 +98,26 @@ export function action(c, side, gap, bridgeSpeed) {
   const brake = !!next && brakeMargin(c, next, 0.06) > (c.accel < -18 ? -0.8 : 1.8)
   const drift =
     !c.boostedTurn && v > 34 && c.charge < BOOST_CHARGE && (Math.abs(bend.k) > 0.002 || c.charge > 0)
-  if (bridgeSpeed !== undefined) {
+  const left = road.length - c.s
+  // In the optional photo-finish exercise, give the trailing driver
+  // another shot before the last two bends. Race flat out from 420 m.
+  const regroup = options.has('photo') && left < 1220 && left > 420
+  const crossing = road.crossings[0].s
+  const s = c.s - crossing
+  if (options.has('bridge')) {
     // In a bridge exercise, the leader can lift on the approach to
     // regroup. Squeeze in through the straight, unwind and catch the slide.
-    const crossing = road.crossings[0].s
-    const s = c.s - crossing
     if (s > 112 && s < 137 && Math.abs(gap) < 5) return side < 0 ? 'wd' : 'wa'
     if (s >= 137 && s < 151) return side < 0 ? 'wa' : 'wd'
-    if (!brake && s > -1250 && s < 86 && gap > 0.65 && !drift) {
-      const ahead = gap + (c.v - bridgeSpeed) * 1.2
-      if (ahead > 2.3) return (ahead > 11 ? 's' : '') + steering
-    }
+  }
+  const approaching = options.has('bridge') && s > -1250 && s < 86
+  if ((approaching || regroup) && !brake && gap > 0.65 && !drift) {
+    const ahead = gap + (c.v - rival.v) * 1.2
+    if (ahead > 2.3) return (ahead > 11 ? 's' : '') + steering
   }
   return (brake ? 's' : 'w') + steering + (drift ? 'h' : '')
 }
-export function onTrack(frame, seat, side, ms, bridge) {
+export function onTrack(frame, seat, side, ms, options) {
   if (!frame) return 'w'
   const m = unpackMatch(frame)
   const last = [...frame.last],
@@ -119,5 +125,5 @@ export function onTrack(frame, seat, side, ms, bridge) {
   const until = Math.min(m.tick + 38, Math.round(ms * 0.12))
   while (m.tick < until) simulate(m, road, last, queue)
   const c = m.cars[seat]
-  return c.finish ? '' : action(c, side, c.s - m.cars[1 - seat].s, bridge ? m.cars[1 - seat].v : undefined)
+  return c.finish ? '' : action(c, side, m.cars[1 - seat], options)
 }
