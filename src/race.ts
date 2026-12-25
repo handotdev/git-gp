@@ -6,7 +6,8 @@ import { grid, stepPair, type Match, type Seat, type Two } from './contact.ts'
 import { HANDLING, HZ, start, type Car } from './drive.ts'
 import { digest, id, keys } from './replay.ts'
 
-export const PROTOCOL = 1
+// Version 2 adds the measured wing and tyre outline to shared contact.
+export const PROTOCOL = 2
 export const TICK_MS = 1000 / HZ
 // This is input *arrival* headroom at the authority. Clients drive at
 // the synchronized present, never waiting for an input to make a round trip.

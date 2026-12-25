@@ -93,7 +93,8 @@ export function bodyYaw(c: Pick<Car, 'v' | 'side' | 'slip'> & Rotation) {
 export function railLimit(angle: number) {
   return HALF - 1.14 * Math.cos(angle) - 2.38 * Math.abs(Math.sin(angle))
 }
-function rails(c: Car, previous: number, dt: number) {
+type StepOptions = { deferFinish: boolean; rail: (yaw: number, side: number) => number }
+function rails(c: Car, previous: number, dt: number, options?: StepOptions) {
   const speed = Math.abs(c.v)
   const rolling = rollingYaw(c) + c.slowYaw
   let yaw = rolling
@@ -107,7 +108,7 @@ function rails(c: Car, previous: number, dt: number) {
     c.spin *= Math.min(1, speed * 2)
     yaw = previous + c.spin * dt
   }
-  const bound = railLimit(yaw)
+  const bound = options ? options.rail(yaw, Math.sign(c.u)) : railLimit(yaw)
   if (Math.abs(c.u) >= bound) {
     const sign = Math.sign(c.u)
     const sin = Math.sin(yaw)
@@ -185,7 +186,13 @@ function cornerBoost(c: Car, t: Course, curvature: number, held: boolean, slidin
   c.chargeUntil = c.ticks + DRIFT_EXIT_TICKS
 }
 
-export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDLING, deferFinish = false) {
+export function tick(
+  c: Car,
+  t: Course,
+  input: Input,
+  handling: Handling = HANDLING,
+  options?: StepOptions,
+) {
   if (c.finish || c.ticks >= MAX_TICKS) return
   if (input.reset) {
     const { safe, ticks, hits, boosts, peak, resets, dist } = c
@@ -306,7 +313,7 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
     c.slowYaw = difference - clamp(difference, -travel, travel)
   }
   if (physical) {
-    rails(c, heading, dt)
+    rails(c, heading, dt, options)
     // At parking speed the final contact angle becomes part of the
     // steering arc. It must not vanish as the impact animation expires.
     if (handling >= 5 && c.yawOffset && Math.abs(c.v) < 12) {
@@ -354,7 +361,7 @@ export function tick(c: Car, t: Course, input: Input, handling: Handling = HANDL
   if (c.s < c.safe) c.safe = Math.max(0, Math.floor(c.s / 90) * 90)
   if (c.s < t.length && c.s >= c.safe + 90 && Math.abs(c.u) < 5.9 && c.clean > 0.65)
     c.safe = Math.floor(c.s / 90) * 90
-  if (!deferFinish) crossLine(c, t, old)
+  if (!options?.deferFinish) crossLine(c, t, old)
 }
 
 // A wheel-to-wheel push can move either car across the beam within this

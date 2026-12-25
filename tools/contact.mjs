@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { demo, DAY, iso, rnd } from '../src/calendar.ts'
 import { course, dailyTrack } from '../src/course.ts'
 import { code, keys } from '../src/replay.ts'
-import { bodyYaw, GRID_BACK, pilot, railLimit } from '../src/drive.ts'
-import { grid, penetration, stepPair } from '../src/contact.ts'
+import { bodyYaw, GRID_BACK, pilot } from '../src/drive.ts'
+import { grid, pairRail, penetration, stepPair } from '../src/contact.ts'
 const count = Number(process.argv[2] ?? 32)
 const stats = {
   courses: count,
@@ -69,7 +69,7 @@ for (let i = 0; i < count; i++) {
       stats.maxOverlap = Math.max(stats.maxOverlap, depth)
     }
     for (const c of m.cars) {
-      const edge = Math.abs(c.u) - railLimit(bodyYaw(c))
+      const edge = Math.abs(c.u) - pairRail(bodyYaw(c), Math.sign(c.u))
       stats.outside = Math.max(stats.outside, edge)
       stats.reverse = Math.min(stats.reverse, c.v)
       stats.speed = Math.max(stats.speed, c.v)

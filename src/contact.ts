@@ -1,5 +1,6 @@
 import { clamp, mix, smooth } from './calendar.ts'
-import { offset, type Course } from './course.ts'
+import { intersect, reach } from './footprint.ts'
+import { HALF, offset, type Course } from './course.ts'
 import {
   bodyYaw,
   crossLine,
@@ -15,12 +16,7 @@ import {
   type Input,
 } from './drive.ts'
 
-// Metres in the GLB's coordinate frame. The front wing projects a little
-// farther from the origin than the tail and the tyres are the widest part.
-const LENGTH = 2.6,
-  WIDTH = 1.145,
-  CENTER = 0.05,
-  INERTIA = 3.05
+const INERTIA = 3.05
 export const GRID_SIDE = 1.92
 export type Seat = 0 | 1
 export type Two<T> = [T, T]
@@ -48,8 +44,8 @@ function body(track: Course, pose: Pose) {
   return {
     x,
     z,
-    px: pos.x + center(x),
-    pz: pos.z + center(z),
+    px: pos.x,
+    pz: pos.z,
     fx: Math.cos(p.yaw),
     fz: Math.sin(p.yaw),
     scale: 1 / (1 - p.k * pose.u),
@@ -57,65 +53,8 @@ function body(track: Course, pose: Pose) {
     u: pose.u,
   }
 }
-const center = (v: number) => v * CENTER
 type Body = ReturnType<typeof body>
 const now = (c: Car): Pose => ({ s: c.s, u: c.u, yaw: bodyYaw(c) })
-function radius(b: Body, x: number, z: number) {
-  return LENGTH * Math.abs(x * b.x + z * b.z) + WIDTH * Math.abs(z * b.x - x * b.z)
-}
-
-// Separating axes of both cars in one world-space road tangent plane.
-// Positive depth means penetration. There is no padded proximity force.
-function intersect(a: Body, b: Body) {
-  const dx = b.px - a.px,
-    dz = b.pz - a.pz
-  let depth = Infinity,
-    nx = 0,
-    nz = 0,
-    ref = 0
-  for (let i = 0; i < 4; i++) {
-    const axis = i < 2 ? a : b
-    const x = i & 1 ? -axis.z : axis.x,
-      z = i & 1 ? axis.x : axis.z
-    const span = dx * x + dz * z
-    const d = radius(a, x, z) + radius(b, x, z) - Math.abs(span)
-    if (d <= 0) return
-    if (d < depth) {
-      depth = d
-      const sign = span < 0 ? -1 : 1
-      nx = sign * x
-      nz = sign * z
-      ref = i
-    }
-  }
-  // Clip the incident edge against the reference face. On a square hit
-  // use the shared patch centre instead of spuriously catching a corner.
-  const face = ref < 2 ? a : b,
-    inc = ref < 2 ? b : a
-  const sign = ref < 2 ? 1 : -1,
-    tx = -nz,
-    tz = nx
-  const half = ref & 1 ? LENGTH : WIDTH
-  const f = nx * inc.x + nz * inc.z,
-    r = nz * inc.x - nx * inc.z
-  const forward = Math.abs(f) > Math.abs(r)
-  const normal = sign * Math.sign(forward ? f : r) * (forward ? LENGTH : WIDTH)
-  const extent = forward ? WIDTH : LENGTH
-  const plane = ref & 1 ? WIDTH : LENGTH
-  const offset = (inc.px - face.px) * tx + (inc.pz - face.pz) * tz - normal * (forward ? -r : f)
-  const tangent = forward ? f : -r
-  const lo = Math.max(-half, offset - Math.abs(tangent) * extent)
-  const hi = Math.min(half, offset + Math.abs(tangent) * extent)
-  const tilt = sign * (forward ? r : f) * tangent
-  const along = clamp(
-    mix((lo + hi) * 0.5, tilt < 0 ? hi : lo, smooth(0.012, 0.075, Math.abs(tilt))),
-    -half,
-    half,
-  )
-  const x = face.px + nx * (plane - depth * 0.5) * sign + tx * along
-  const z = face.pz + nz * (plane - depth * 0.5) * sign + tz * along
-  return { depth, nx, nz, x, z }
-}
 
 export function penetration(t: Course, a: Car, b: Car) {
   if (Math.abs(a.s - b.s) > 8) return 0
@@ -156,10 +95,10 @@ type Contact = NonNullable<ReturnType<typeof intersect>>
 function impulse(cars: Two<Car>, a: Body, b: Body, h: Contact, angular: Two<number>) {
   const [one, two] = cars,
     { nx, nz, x, z } = h
-  const ax = x - a.px + center(a.x),
-    az = z - a.pz + center(a.z)
-  const bx = x - b.px + center(b.x),
-    bz = z - b.pz + center(b.z)
+  const ax = x - a.px,
+    az = z - a.pz
+  const bx = x - b.px,
+    bz = z - b.pz
   const va = velocity(one, a),
     vb = velocity(two, b)
   const dx = vb.x - va.x + az * angular[0] - bz * angular[1]
@@ -197,11 +136,28 @@ function impulse(cars: Two<Car>, a: Body, b: Body, h: Contact, angular: Two<numb
   return { strength: load, scrub: Math.min(Math.abs(slip), load * 8) }
 }
 
+// Keep the established driving limit, covering the last centimetre of
+// tyre and the front wing at high yaw with the same hull as car contact.
+export function pairRail(yaw: number, side: number) {
+  return Math.min(railLimit(yaw), HALF - reach(yaw, side))
+}
+const pairStep = { deferFinish: true, rail: pairRail }
+
 // A rail supports load from a pinned car in the same step as the car
 // impulse. Keep tangential motion, dissipate the outward component.
 function constrain(c: Car) {
-  const bound = railLimit(bodyYaw(c))
+  const heading = bodyYaw(c)
+  if (c.s < GRID_BACK) {
+    c.s = GRID_BACK
+    if (c.v < 0) {
+      // At the apron corner stopping the wheels also changes rollingYaw.
+      // Carry the pre-stop heading, then project against the side rail.
+      c.v = c.side = c.spin = 0
+      c.slowYaw += heading - bodyYaw(c)
+    }
+  }
   const sign = Math.sign(c.u)
+  const bound = pairRail(heading, sign)
   if (Math.abs(c.u) >= bound - 1e-5) {
     c.u = sign * Math.min(bound, Math.abs(c.u))
     if (sign * c.side > 0) {
@@ -211,12 +167,10 @@ function constrain(c: Car) {
       c.side = 0
       c.onRail = true
       c.boost = c.charge = c.clean = 0
-      c.u = sign * Math.min(Math.abs(c.u), railLimit(bodyYaw(c)))
+      c.bump = 0.48
+      c.yawOffset = 0
+      c.yawOffset = heading - bodyYaw(c)
     }
-  }
-  if (c.s < GRID_BACK) {
-    c.s = GRID_BACK
-    if (c.v < 0) c.v = c.side = 0
   }
 }
 function shift(c: Car, b: Body, x: number, z: number) {
@@ -302,8 +256,8 @@ export function stepPair(m: Match, t: Course, input: Two<Input>, contact = true)
     const pull = clamp(c.yawOffset, -0.24, 0.24) * c.v * DT * 2.75 * smooth(0, 0.38, c.bump)
     c.side = clamp(c.side + pull, -Math.abs(c.v), Math.abs(c.v))
   }
-  tick(a, t, input[0], HANDLING, true)
-  tick(b, t, input[1], HANDLING, true)
+  tick(a, t, input[0], HANDLING, pairStep)
+  tick(b, t, input[1], HANDLING, pairStep)
   if (!a.finish) constrain(a)
   if (!b.finish) constrain(b)
   if (contact && !a.finish && !b.finish && Math.abs(a.s - b.s) < 8) {

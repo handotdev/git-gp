@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
-import { bodyYaw, idle, railLimit } from '../src/drive.ts'
-import { energy, grid, stepPair, penetration } from '../src/contact.ts'
+import { bodyYaw, GRID_BACK, idle, railLimit } from '../src/drive.ts'
+import { energy, grid, stepPair, penetration, pairRail } from '../src/contact.ts'
 const road = course(demo())
 const gas = { ...idle(), gas: true },
   free = [idle(), idle()]
@@ -19,6 +19,8 @@ function legal(m) {
   for (const c of m.cars) {
     assert(Number.isFinite(c.s + c.v + c.u + bodyYaw(c) + c.spin))
     assert(Math.abs(c.u) <= railLimit(bodyYaw(c)) + 0.00001)
+    assert(c.s >= GRID_BACK)
+    assert(Math.abs(c.u) <= pairRail(bodyYaw(c), Math.sign(c.u)) + 1e-6)
     assert(c.v <= 87 && c.v >= -11.5)
   }
 }
@@ -28,7 +30,7 @@ function forward(m, steps = 1, inputs = free) {
     legal(m)
   }
 }
-test('a pass with three centimetres of air is identical to two uncoupled lines', () => {
+test('a pass with two centimetres of air is identical to two uncoupled lines', () => {
   const m = set({ s: 0, v: 72, u: -1.16 }, { s: 8, v: 50, u: 1.16 })
   const clean = structuredClone(m)
   for (let i = 0; i < 88; i++) {
@@ -139,5 +141,55 @@ test('a nudge counts once, a 37 ms photo finish and a dead heat use sub-tick tim
     })
     forward(m, 18)
     assert.equal(m.cars[1].finish - m.cars[0].finish, Math.round(gap * 1000))
+  }
+})
+
+test('a front wing can tuck past the rear wing before touching a tyre', () => {
+  for (const sign of [-1, 1]) {
+    const m = set({ v: 63 }, { s: 5.34, v: 60, u: sign * 2.18 })
+    const freeRun = structuredClone(m)
+    forward(m, 23)
+    for (let i = 0; i < 23; i++) stepPair(freeRun, road, free, false)
+    // Bounding boxes already overlap. The tapered wings still clear.
+    assert(m.cars[1].s - m.cars[0].s < 4.8)
+    assert.deepEqual(m, freeRun)
+    forward(m, 16)
+    assert(m.touch && sign * m.touch.side > 0.8)
+    assert(m.touch.strength < 0.6)
+    assert(m.cars[1].side * sign > 0 && m.cars[0].side * sign < 0)
+  }
+})
+
+test('a backwards shove into the apron corner cannot pivot the tail through the rail', () => {
+  for (const s of [-1, 1]) {
+    const m = set(
+      {
+        s: GRID_BACK,
+        u: s * 7.46,
+        v: -1.38,
+        turn: s * 0.55,
+        side: s * 0.124,
+        slip: -s * 0.067,
+        spin: -s * 0.25,
+      },
+      {
+        s: GRID_BACK + 2,
+        u: s * 4.67,
+        v: 39.52,
+        turn: -s * 0.081,
+        side: s * 18.53,
+        slip: -s * 0.474,
+        spin: -s * 1.11,
+      },
+    )
+    assert.equal(penetration(road, ...m.cars), 0)
+    forward(m, 4)
+    const angle = bodyYaw(m.cars[0])
+    forward(m)
+    assert.equal(m.touch?.tick, 5)
+    assert(Math.abs(bodyYaw(m.cars[0]) - angle) < 0.001)
+    forward(m, 75)
+    forward(m, 150, [{ ...gas, turn: -s }, gas])
+    assert(m.cars[0].s > GRID_BACK + 8)
   }
 })
