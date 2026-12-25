@@ -27,7 +27,7 @@ export function validFrame(f) {
     Math.abs(f[8] ?? 0) < 3
   )
 }
-export function installRooms(server) {
+export function installRooms(server, races) {
   const rooms = new Map(),
     bus = new WebSocketServer({
       noServer: true,
@@ -36,6 +36,7 @@ export function installRooms(server) {
       clientTracking: true,
     })
   server.on('upgrade', (req, sock, head) => {
+    if (races && req.url === '/api/race') return races.upgrade(req, sock, head)
     if (req.url?.split('?')[0] !== '/api/room') {
       sock.destroy()
       return

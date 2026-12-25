@@ -1,3 +1,4 @@
+import { installRaces } from './races.mjs'
 import { installRooms } from './rooms.mjs'
 import { calendarAPI } from './calendar.mjs'
 import http from 'node:http'
@@ -26,11 +27,11 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(503).end('Records unavailable')
     }
   }
-  if (url.pathname === '/api/room')
+  if (url.pathname === '/api/room' || url.pathname === '/api/race')
     return res.writeHead(426, { Upgrade: 'websocket' }).end('WebSocket required')
   if (url.pathname.startsWith('/api/')) return res.writeHead(404).end('Not found')
   if (vite) return vite.middlewares(req, res)
   return assets(req, res, url.pathname)
 })
-installRooms(server)
+installRooms(server, installRaces(server))
 server.listen(port, host, () => console.log('git.gp  http://' + host + ':' + port))

@@ -1,3 +1,7 @@
+import { fixture } from './socket-pair.mjs'
+import { PROTOCOL, raceYear, Authority, HEADROOM, signature } from '../src/race.ts'
+import { grid, stepPair } from '../src/contact.ts'
+import { keys } from '../src/replay.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validFrame } from '../server/rooms.mjs'
@@ -139,4 +143,174 @@ test('a delayed opponent stays inside the rails and snaps back on recovery', () 
   ]) {
     assert.equal(validFrame(packet), false)
   }
+})
+test('an invite has one guest seat even with simultaneous joins and a duplicate tab', async (t) => {
+  const f = await fixture(t)
+  const a = await f.enter({ t: 'create', date: null })
+  const hello = { t: 'join', id: a.seat.id }
+  const [one, two] = await Promise.all([f.open(hello), f.open(hello)])
+  const first = await Promise.race([one.get('seat').then(() => one), two.get('seat').then(() => two)])
+  const second = first === one ? two : one
+  assert.equal((await second.get('error')).why, 'full')
+  const oldTicket = a.seat.ticket
+  assert.notEqual(a.seat.id, oldTicket)
+  const refreshed = await f.enter({ ...hello, ticket: oldTicket })
+  assert.equal(refreshed.seat.seat, 0)
+  assert.equal((await a.get('error')).why, 'replaced')
+  const bad = await f.open({ ...hello, ticket: 'x'.repeat(32) })
+  assert.equal((await bad.get('error')).why, 'seat')
+  assert.equal(f.service.pool.size, 1)
+  refreshed.send({ t: 'leave' })
+  assert.equal((await first.get('error')).why, 'left')
+  assert.equal(f.service.pool.size, 0)
+})
+
+test('origin, malformed input, version, late readiness, stale data and expiry', async (t) => {
+  const f = await fixture(t, { lobby: 800 })
+  await assert.rejects(f.open(null, 'https://invalid.example'))
+  for (const [m, why] of [
+    [{ v: PROTOCOL + 1, t: 'create' }, 'version'],
+    [{ t: 'join', id: 'x' }, 'expired'],
+    [{ t: 'create', date: {} }, 'calendar'],
+  ]) {
+    const p = await f.open(m)
+    assert.equal((await p.get('error')).why, why)
+  }
+  const x = await f.open()
+  x.send('{')
+  assert.equal((await x.get('error')).why, 'bad')
+  const [a, b] = await f.pair()
+  await f.ready(a)
+  b.send({ t: 'ready', r: 0, tag: a.seat.tag })
+  await f.advance(550)
+  assert.equal(f.service.pool.get(a.seat.id).phase, 'lobby')
+  b.send({ t: 'prepared', r: 0, tag: 'old' })
+  assert.equal((await b.get('error')).why, 'version')
+  await f.advance(300)
+  assert.equal((await a.get('error')).why, 'expired')
+  assert.equal(f.service.pool.size, 0)
+})
+
+test('two simultaneous races stay isolated and reject a client claiming a finish', async (t) => {
+  const f = await fixture(t)
+  const race = await f.pair(),
+    other = await f.pair()
+  assert.notEqual(race[0].seat.id, other[0].seat.id)
+  for (const pair of [race, other]) await Promise.all(pair.map((p) => f.ready(p)))
+  const [a, b] = race
+  const state = await a.get('status', (m) => m.phase === 'grid')
+  assert.equal((await b.get('status', (m) => m.phase === 'grid')).launch, state.launch)
+  a.send({ t: 'i', r: 0, commands: [[1, 1, 23]] })
+  a.send({ t: 'i', r: -1, commands: [[2, 1, 24]] })
+  await b.get('input')
+  assert.equal(other[1].messages.filter((m) => m.t === 'input').length, 0)
+  assert.equal(f.service.pool.get(a.seat.id).a.match.tick, 0)
+  a.send({ t: 'finish', r: 0, ms: 12345 })
+  assert.equal((await a.get('error')).why, 'bad')
+  assert.equal(f.service.pool.get(a.seat.id).outcome, undefined)
+  assert.equal(f.service.pool.get(other[1].seat.id).phase, 'grid')
+})
+
+test('frozen daily road survives midnight, changed activity, reconnect and input rejection', async (t) => {
+  const f = await fixture(t)
+  const inputYear = { ...demo(), origin: 'github', start: '2025-12-31' }
+  const [a, b] = await f.pair(inputYear)
+  const tag = a.seat.tag
+  assert.equal(a.seat.date.generator, 3)
+  assert.equal(tag, signature(course(raceYear(inputYear))))
+  inputYear.counts = inputYear.counts.map((x) => x + 1)
+  assert.notEqual(
+    tag,
+    signature(course(raceYear({ ...inputYear, levels: undefined, start: '2026-01-01' }))),
+  )
+  await f.start([a, b])
+  await f.advance(HEADROOM - 1)
+  assert.equal(f.service.pool.get(a.seat.id).a.match.tick, 0)
+  await f.driveTo(96, [a, b])
+  b.s.terminate()
+  await a.get('status', (m) => !m.connected[1] && m.phase === 'race')
+  await f.advance(310)
+  const q = await f.enter({ t: 'join', id: b.seat.id, ticket: b.seat.ticket })
+  assert.equal(q.seat.tag, tag)
+  const live = await q.get('frame')
+  assert(live.tick > 96)
+  q.send({ t: 'i', r: 0, commands: [[35, live.tick + 1, 255]] })
+  assert.equal((await q.get('error')).why, 'bad')
+  a.send({ t: 'leave' })
+  await f.advance(1)
+  assert.equal(f.service.pool.size, 0)
+})
+
+test('authoritative clocks, finish through disconnection, trace replay and rematches', async (t) => {
+  const f = await fixture(t)
+  const players = await f.pair()
+  const [a, b] = players
+  await f.start(players)
+  const r = f.service.pool.get(a.seat.id)
+  await f.driveTo(800, players, 0, (k) => (k >= 144 && k < 218 ? [30, 16] : [23, 23]))
+  assert(r.a.match.touch)
+  while (!r.a.firstFinish && r.a.match.cars.every((c) => c.s < r.a.track.length - 22))
+    await f.driveTo(r.a.match.tick + 1, players)
+  const index = r.a.match.cars[0].s > r.a.match.cars[1].s ? 0 : 1
+  const p = players[index],
+    other = players[1 - index]
+  p.s.terminate()
+  await other.get('status', (s) => s.phase === 'race' && !s.connected[index])
+  await f.driveTo(r.a.match.tick + 125, players)
+  assert(r.a.match.cars[index].finish)
+  players[index] = await f.enter({ t: 'join', id: p.seat.id, ticket: p.seat.ticket })
+  await f.driveTo(19000, players)
+  const outcomes = await Promise.all(players.map((p) => p.get('status', (m) => m.phase === 'result')))
+  assert.deepEqual(outcomes[0].outcome, outcomes[1].outcome)
+  assert(outcomes[0].outcome.times.every(Boolean))
+  const trace = f.traces[0],
+    m = grid(),
+    uncoupled = grid()
+  for (const packet of trace.inputs) {
+    const inputs = [keys(packet & 255), keys(packet >> 8)]
+    stepPair(m, r.a.track, inputs)
+    stepPair(uncoupled, r.a.track, inputs, false)
+  }
+  assert.deepEqual(m, r.a.match)
+  assert(m.touch)
+  assert(m.cars.every((c, i) => c.finish !== uncoupled.cars[i].finish))
+  for (let round = 1; round <= 2; round++) {
+    const [a, b] = players
+    a.send({ t: 'again', r: round - 1 })
+    await b.get('status', (s) => s.again[0] && s.r === round - 1)
+    b.send({ t: 'again', r: round - 1 })
+    const status = await a.get('status', (s) => s.r === round && s.phase === 'grid')
+    assert.equal(r.a.match.tick, 0)
+    assert.equal(Math.sign(r.a.match.cars[0].u), round % 2 ? 1 : -1)
+    for (let i = 0; i < 2; i++) {
+      await f.advance((status.launch - f.time()) / 2)
+      for (const p of players) {
+        p.send({ t: 'ping', stamp: i })
+        await p.get('pong', (s) => s.stamp === i)
+      }
+    }
+    await f.advance(status.launch - f.time())
+    a.send({ t: 'i', r: round - 1, commands: [[300, 1, 24]] })
+    await f.driveTo(16000, players, round)
+    const final = await b.get('status', (s) => s.r === round && s.phase === 'result')
+    assert.equal(final.outcome.why, 'finish')
+    assert.deepEqual(
+      final.outcome,
+      (await a.get('status', (s) => s.r === round && s.phase === 'result')).outcome,
+    )
+  }
+  assert.equal(f.traces.length, 3)
+  assert(f.service.stats.maxQueue < 20)
+  assert.notEqual(b.seat.ticket, a.seat.ticket)
+})
+test('a lost controller coasts then stops, without reverse or an unbounded queue', () => {
+  const a = new Authority(course(demo()), 1)
+  assert.deepEqual(a.accept(0, [[1, 1, 23]]), [[1, 1, 23]])
+  assert.deepEqual(a.accept(0, [[1, 1, 23]]), [])
+  assert.equal(a.accept(0, [[2, 40, 23]]), undefined)
+  assert.equal(a.accept(0, [[2, 1, -1]]), undefined)
+  for (let t = 0; t < 1000; t += 40) a.advance(t)
+  assert(a.match.cars[0].s > 0 && a.match.cars[0].v === 0)
+  assert.deepEqual(a.accept(0, [[2, 1, 23]]), [])
+  assert.equal(a.queue[0].length, 0)
 })
