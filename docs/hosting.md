@@ -62,13 +62,23 @@ After a release, check that `/_gp-pitwall/static/array.js` serves JavaScript and
 
 Download [the sample](../public/sundaze.json). Use a valid `handle`, a UTC `start` in YYYY-MM-DD format and exactly 365 nonnegative integer `counts`. Optional `levels` must be 365 integers from 0 to 4, with 0 only on empty days. The game can also import a raw response to the [server query](../server/calendar.mjs) with 365 consecutive days.
 
-Open the menu in the top right. Choose **Settings → Import JSON** or **Race a friend → Use two JSON files**. Open a `.gp` file from **Settings → Open replay**. Files stay in the browser until you choose to share a challenge. Imported calendars are labeled.
+Open the menu in the top right. Choose **Settings → Import JSON** or **Home & Away → Use two JSON files**. Open a `.gp` file from **Settings → Open replay**. Files stay in the browser until you choose to share a challenge. Imported calendars are labeled.
 
 ## Deploy
 
-- Vercel uses [vercel.json](../vercel.json), Vite's `dist` and the three functions in `api/`. No build secrets are required. `VITE_ROOM_URL` can point to a separate WebSocket endpoint at build time. Treat it as public.
-- On one Node host, `npm start` serves the game, adapter and relay on the same port. Default bind is `127.0.0.1:4267`. Set `HOST` and `PORT` for the host. Forward WebSocket upgrades at `/api/room` and preserve the public Host and Origin through the TLS proxy.
-- A room lives in memory on one process. The configured Vercel Function has a 300-second limit and new connections can land on different instances. Use prompt starts for live play. If a room expires, fills up or lands on another server, the game offers the asynchronous race. See [WebSocket lifecycle and coordination](https://vercel.com/docs/functions/websockets).
+- Vercel uses [vercel.json](../vercel.json), Vite's `dist` and the four functions in `api/`. No build secrets are required. `VITE_ROOM_URL` can point to a separate WebSocket endpoint at build time. Treat it as public.
+- On one Node host, `npm start` serves the game, adapter and relay on the same port. Default bind is `127.0.0.1:4267`. Set `HOST` and `PORT` for the host. Forward WebSocket upgrades at `/api/room` and `/api/race` and preserve the public Host and Origin through the TLS proxy.
+- A Home & Away room lives in memory on one process. The configured Vercel Function has a 300-second limit and new connections can land on different instances. Use prompt starts for live play. If a room expires, fills up or lands on another server, the game offers the asynchronous race. See [WebSocket lifecycle and coordination](https://vercel.com/docs/functions/websockets).
 - For reliable live pairing across deployments, run a single long-lived Node instance, for example `HOST=0.0.0.0 PORT=4267 GP_ALLOWED_ORIGIN=https://your-game.example npm start` behind TLS. Set the frontend's `VITE_ROOM_URL=wss://rooms.example/api/room` and rebuild. Match the exact game origin, without a trailing slash. Multiple relay workers would need shared room state and pub/sub.
 
-Links carry a compressed, checksummed replay after the `#`. The calendar lookup never receives a replay. The live relay receives a room code, course digest, transient positions and completed input traces. It holds no account or leaderboard. All parties need the same generator version. The browser saves preferences and personal bests locally when storage is available.
+### Play with friend
+
+The single-track race uses `/api/race`. One Node process holds both seats, the host’s calendar, physics at 120 Hz and the finish clock. On a separate server the client derives that path from a `VITE_ROOM_URL` ending in `/api/room`. Use one owner with the exact allowed game origin as above. The 300-second Home & Away relay cannot host this mode by itself.
+
+For the isolated Vercel review build, set `GP_PREVIEW_RACES=1` at build and runtime only for that preview and leave `VITE_ROOM_URL` unset. Use the unique deployment URL. The preview checks for this origin and Vercel’s preview environment. A same-origin POST to `/api/arena` uses project OIDC to find or start one ephemeral Sandbox per deployment and 40-minute window in sfo1. The bundled server has no credentials and outbound networking is disabled. Each browser connects directly to its owner over WSS. Joining only looks up a running owner. A public window prefix routes a room through a window change. New rooms keep enough time on the owner to finish. Compute and data transfer can incur charges. Vercel previews disable the analytics client, record storage and GitHub sign-in.
+
+An invite carries a random room key in the URL fragment. Only an explicit join takes the open seat. A separate per-tab ticket allows a 15-second in-race reconnect. Keep links private. Avoid logging fragments, socket messages, calendar bodies or session storage. Lobbies last 15 minutes. The trailing driver has up to 45 seconds after the first finish within a four-minute race limit. A room including rematches lasts at most 35 minutes. If its owner stops, create a new race.
+
+### Home & Away and challenges
+
+Challenge links carry a compressed, checksummed replay after the `#`. The calendar lookup never receives a replay. The live relay receives a room code, course digest, transient positions and completed input traces. It holds no account or leaderboard. All parties need the same generator version. The browser saves preferences and personal bests locally when storage is available.

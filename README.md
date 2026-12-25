@@ -16,9 +16,19 @@ npm start
 
 Open [localhost:4267](http://127.0.0.1:4267). The first start installs locked dependencies, builds the game and starts one HTTP and WebSocket server. Later starts can run offline. For development use `npm ci` and `npm run dev`.
 
-Enter a GitHub username or paste a profile or repository link, then choose **Race**. You can also open a track directly at `/username`. Your contribution calendar appears as the racing line starts to draw. The menu in the top right opens **Race a friend**, **How to drive** and **Settings**.
+Enter a GitHub username or paste a profile or repository link, then choose **Race**. You can also open a track directly at `/username`. Your contribution calendar appears as the racing line starts to draw. The menu in the top right opens **Home & Away**, **How to drive** and **Settings**.
 
 Choose **Race demo track** for a 5.31 km sprint with 23 turns. A 40-day streak lights up the first sector. The 37-day break becomes a 445 m bridge. Watch for the right-left combination after the crossing. Or open the [demo ghost](http://127.0.0.1:4267/?example=1), [18-second film](http://127.0.0.1:4267/?reel=1), [night cut](http://127.0.0.1:4267/?reel=1&night=1) or [uncut replay](http://127.0.0.1:4267/?film=1).
+
+## Play with friend
+
+1. Select **Play with friend** and race a GitHub profile or **Race demo track**.
+2. Use **Copy link** and send it privately. Your friend opens it and taps **Join race**. You drive red 07. They drive blue 24.
+3. When both drivers are ready, choose **Start race**. You can hold the throttle through all five lights. Touch drivers accelerate automatically.
+
+You share one road. Brake late and you can push the car ahead wide. Press the speaker in the lobby to hear contact. The race menu leaves the clock running. Reload the same tab to recover a lost connection within 15 seconds. After the finish, choose **Rematch** on both screens to swap lanes and race again on the same track.
+
+This mode is unranked. There are no ghosts, solo bests, saved replays or record claims in a private race. Opening a profile directly still starts **Single player**. For the separate two-track challenge use **Home & Away**.
 
 ## Drive
 
@@ -45,7 +55,7 @@ On touchscreens the car accelerates automatically. Slide one thumb between the a
 
 Tap a day on the finish calendar to watch that section. **Race data** compares monthly splits. Pick a point on the plot to watch or practice 420 m against your previous line. Practice leaves the result intact. Choose **Share** to download a PNG or share the poster through a compatible app. **Post on X** opens the composer directly with your caption and track link. Paste the copied poster into your post. If clipboard access is blocked, attach the downloaded PNG. **Make clip** cuts a personal 18-second film, with a share link and local video export on compatible browsers.
 
-## Race a friend
+## Solo records and challenges
 
 Each GitHub username gets a fresh track and an open record at **midnight UTC**. The route uses the last 365 completed days of activity. Each new date changes how the road winds around the blocks, even on a quiet week.
 
@@ -56,7 +66,7 @@ Choose **Not now** to keep the run local. You can still choose **Publish record*
 - **Share → Share link** copies the short track URL for a solo GitHub race. Friends follow the current record there. For Home & Away, imports and the demo, the same button copies a self-contained challenge. Use **Save replay** to keep the exact recording.
 - **Home & Away** scores both years by combined time. Exchange links after each player completes both legs. **Live room** starts both cars together and switches to challenge links on disconnect.
 
-The calendar owner and the record holder can be different people. Anyone with a link or replay file can read its calendars and inputs. GitHub verifies the account publishing a record. The server replays the inputs to check the finish time. Automated inputs are possible.
+The calendar owner and the record holder can be different people. Anyone with a challenge link or replay file can read its calendars and inputs. GitHub verifies the account publishing a record. The server replays the inputs to check the finish time. Automated inputs are possible.
 
 ## Course generation
 
