@@ -5,7 +5,7 @@ import { GO } from './grid.ts'
 import { wordmark } from './identity.ts'
 import { Vector3 } from 'three'
 import { palette, clamp, smooth, ease, mix, weekDays } from './calendar.ts'
-import { offset, U, type Course } from './course.ts'
+import { BLOCK, offset, U, type Course, type Knot } from './course.ts'
 import {
   time,
   gap,
@@ -343,52 +343,54 @@ export class Hud {
       g.fillStyle = guide[d.level]
       g.fillRect(x + u * d.w, y + v * d.r, Math.max(1, u - 0.9), Math.max(1, v - 0.93))
     }
-    const point = (s: number) => {
-      const p = t.at(s)
-      return [x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5)]
+    const px = (p: Knot) => x + u * (U(p.x) + 0.5)
+    const py = (p: Knot) => y + v * (p.z / BLOCK + 3.5)
+    const point = (s: number) => t.at(clamp(s, 0, t.length))
+    const me = point(c.s)
+    const other = st.ghost && point(st.ghost.s)
+    // Trace the course once, including both exact positions between sampled
+    // knots. The progress colour changes at the local car, even on a bend.
+    let i = 0
+    const traceTo = (end: Knot) => {
+      while (i < t.knots.length && t.knots[i].s < end.s) {
+        const p = t.knots[i]
+        g.lineTo(px(p), py(p))
+        i += 15
+      }
+      g.lineTo(px(end), py(end))
     }
     g.beginPath()
-    for (let i = 0; i < t.knots.length; i += 15) {
-      const p = t.knots[i]
-      g.lineTo(x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5))
-    }
+    if (other && other.s < me.s) traceTo(other)
+    traceTo(me)
+    g.strokeStyle = st.friend?.seat ? '#508fff' : '#ff5834'
+    g.lineWidth = 2.54
+    g.stroke()
+    g.beginPath()
+    g.moveTo(px(me), py(me))
+    if (other && other.s > me.s) traceTo(other)
+    traceTo(t.knots[t.knots.length - 1])
     g.strokeStyle = light
     g.lineWidth = 1.55
     g.stroke()
-    g.beginPath()
-    for (let i = 0; i < t.knots.length; i += 15) {
-      const p = t.knots[i]
-      if (p.s > c.s) break
-      g.lineTo(x + u * (U(p.x) + 0.5), y + v * (p.z / 88 + 3.5))
-    }
-    g.strokeStyle = '#ff5834'
-    g.lineWidth = 2.54
-    g.stroke()
-    const dot = ([a, b]: number[], col: string, r: number) => {
+    const dot = (p: Knot, col: string, r: number) => {
       g.beginPath()
-      g.arc(a, b, r, 0, Math.PI * 2)
+      g.arc(px(p), py(p), r, 0, Math.PI * 2)
       g.fillStyle = col
       g.fill()
       g.strokeStyle = light
       g.lineWidth = 1.5
       g.stroke()
     }
-    if (st.friend && st.ghost) {
-      // A few car lengths occupy less than one pixel on the year map.
-      // Split the markers across the line without shifting progress along
-      // it. Keep the colour order stable while the drivers trade places.
-      const me = point(Math.min(t.length, c.s))
-      const other = point(Math.min(t.length, st.ghost.s))
-      const paired = smooth(19, 10, Math.abs(me[0] - other[0]))
-      const mid = clamp((me[1] + other[1]) * 0.5, y + 7, y + h - 7)
-      const offset = st.friend.seat ? 5.8 : -5.8
-      me[1] = mix(me[1], mid + offset, paired)
-      other[1] = mix(other[1], mid - offset, paired)
-      dot(other, st.friend.seat ? redCar : blueCar, 4.0)
-      dot(me, st.friend.seat ? blueCar : redCar, 5.1)
+    if (st.friend && other) {
+      const [r, b] = st.friend.seat ? [other, me] : [me, other]
+      // Leave a blue rim behind Red at a dead heat. Only radii change,
+      // never the centres or the stacking order on either screen.
+      const overlap = smooth(9, 0, Math.hypot(px(r) - px(b), py(r) - py(b)))
+      dot(b, blueCar, mix(4.7, 6.8, overlap))
+      dot(r, redCar, mix(4.7, 3.6, overlap))
     } else {
-      if (st.ghost) dot(point(st.ghost.s), blue, 3.5)
-      dot(point(c.s), red, 4.3)
+      if (other) dot(other, blue, 3.5)
+      dot(me, st.friend?.seat ? blueCar : red, 4.3)
     }
   }
   timing(st: Status) {
