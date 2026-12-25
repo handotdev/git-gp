@@ -5,7 +5,6 @@ import './garage.css'
 
 const key = (id: string) => 'gp.seat.' + id
 const closeButton = `<button type="button" class="pit-x" data-pit="exit" aria-label="Leave"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="m5 5 10 10M5 15 15 5"/></svg></button>`
-const shareIcon = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M8 11H5v10h14V11h-3"/></svg>`
 export const pitButton = (name: string, text: string, secondary = false) =>
   `<button type="button" class="pit-action${secondary ? ' light' : ''}" data-pit="${name}">${text}</button>`
 export const driverBadge = (seat: number, me: number) =>
@@ -113,7 +112,6 @@ export class Garage {
       if (a === 'exit') this.exit()
       else if (a === 'join') start()
       else if (a === 'copy') void this.copy()
-      else if (a === 'share') void this.share()
       else if (a) this.action(a)
     }
     if (id && !/^[a-zA-Z0-9_-]{32}$/.test(id))
@@ -196,12 +194,11 @@ export class Garage {
   lobby(state: Status) {
     const host = this.seat === 0
     if (this.phase !== 'lobby') {
-      const share = host && typeof navigator.share === 'function'
       this.open(
         'lobby',
         `<button type="button" class="pit-audio" data-pit="audio" aria-label="Sound"></button>
         <div class="pit-heading"><h2 id="pit-title">${host ? 'Invite a friend' : 'You’re in'}</h2><p class="pit-name"></p></div>
-      ${host ? `<div class="pit-link"><input aria-label="Invite link" readonly spellcheck="false" inputmode="none">${pitButton('copy', 'Copy link')}${share ? '<button class="pit-share" aria-label="Share invite" data-pit="share">' + shareIcon + '</button>' : ''}</div>` : ''}
+      ${host ? `<div class="pit-link"><input aria-label="Invite link" readonly spellcheck="false" inputmode="none">${pitButton('copy', 'Copy link')}</div>` : ''}
       <div class="pit-drivers" aria-live="polite">${[0, 1].map((s) => `<div>${driverBadge(s, this.seat)}<span class="pit-state"></span></div>`).join('')}</div>
       <p role="status"></p>
       ${host ? pitButton('ready', 'Start race') : ''}`,
@@ -263,13 +260,6 @@ export class Garage {
       this.copied = window.setTimeout(() => (button.textContent = 'Copy link'), 1900)
     } catch {
       this.manual()
-    }
-  }
-  private async share() {
-    try {
-      await navigator.share({ title: 'Race me on git.gp', url: this.url })
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) this.manual()
     }
   }
 }

@@ -91,7 +91,7 @@ body:has(.home) .gp-room::backdrop,
 .gp-room button[hidden] {
   display: none;
 }
-.gp-room :is(.pit-x, .pit-audio, .pit-share) {
+.gp-room :is(.pit-x, .pit-audio) {
   width: 44px;
   min-height: 44px;
   padding: 0;
@@ -110,8 +110,7 @@ body:has(.home) .gp-room::backdrop,
   width: 20px;
   height: 20px;
 }
-.pit-x svg,
-.pit-share svg {
+.pit-x svg {
   width: 22px;
 }
 .pit-action {
@@ -119,8 +118,7 @@ body:has(.home) .gp-room::backdrop,
   color: white;
   padding: 0 16px;
 }
-.pit-action.light,
-.gp-room .pit-share {
+.pit-action.light {
   background: #e9ede7;
   color: #17271e;
 }
@@ -168,9 +166,6 @@ body:has(.home) .gp-room::backdrop,
   padding-inline: 10px;
   min-height: 44px;
   border-radius: 9px;
-}
-.pit-link .pit-share {
-  border-radius: 8px;
 }
 .pit-drivers > div {
   display: flex;
@@ -234,7 +229,7 @@ body:has(.home) .gp-room::backdrop,
   .gp-room .pit-action:hover {
     background: #294338;
   }
-  .gp-room :is(.light, .pit-x, .pit-audio, .pit-share):hover {
+  .gp-room :is(.light, .pit-x, .pit-audio):hover {
     background: #dfe5dd;
   }
 }

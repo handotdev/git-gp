@@ -95,12 +95,8 @@ async function invitations() {
             },
           },
         })
-        Object.defineProperty(navigator, 'share', {
-          value: async ({ url }) => {
-            window.sharedOK = url === location.href
-            throw new DOMException('cancel', 'AbortError')
-          },
-        })
+        // The invite row stays copy-only even on browsers with native sharing.
+        Object.defineProperty(navigator, 'share', { value: async () => {} })
       })
     },
   })
@@ -132,6 +128,7 @@ async function invitations() {
   await tap('audio')
   assert.equal(await a.locator('[data-pit=audio]').getAttribute('aria-pressed'), 'true')
   await tap('audio')
+  assert.deepEqual(await a.locator('.pit-link button').allTextContents(), ['Copy link'])
   await tap('copy')
   await a.waitForSelector('dialog:has-text("Link selected")')
   assert(
@@ -144,8 +141,6 @@ async function invitations() {
       )
     }),
   )
-  await tap('share')
-  assert(await a.evaluate(() => window.sharedOK))
   for (let i = 0; i < 9; i++) {
     await a.keyboard.press(i < 5 ? 'Tab' : 'Shift+Tab')
     assert(await a.evaluate(() => !!document.activeElement.closest('dialog')))
@@ -223,7 +218,7 @@ async function invitations() {
   await third.close()
   await close()
   console.log(
-    'Private link passed. Cancellation, double submit, focus, denied clipboard, native share cancellation, prefetch, refresh, late assets, full/expired/malformed.',
+    'Private link passed. Cancellation, double submit, focus, copy-only invites, denied clipboard, prefetch, refresh, late assets, full/expired/malformed.',
   )
 }
 
