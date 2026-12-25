@@ -106,7 +106,7 @@ export class Prediction {
   private seq = 0
   private previous = NEUTRAL
   private sampled = -Infinity
-  private lastSend = -Infinity
+  private sendAt = -Infinity
   private smoothing: Two<Offset> = [zero(), zero()]
   private displayAt = 0
   private catchingUp = -1
@@ -175,7 +175,7 @@ export class Prediction {
         this.seq = this.resumeSeq
         this.resumeSeq = undefined
         this.commands = [[], []]
-        this.sampled = this.lastSend = -Infinity
+        this.sampled = this.sendAt = -Infinity
         this.knock = m.touch?.tick ?? this.knock
         this.strike = undefined
       }
@@ -206,8 +206,12 @@ export class Prediction {
     if (this.outgoing.length > 16) this.outgoing.shift()
   }
   drain(now: number) {
-    if (!this.outgoing.length || now - this.lastSend < 25) return
-    this.lastSend = now
+    // Let a brake or countersteer leave on its own frame immediately
+    // after a held update. Permit a burst of three but average 32 packets
+    // per second, leaving space for heartbeats and jitter in the relay.
+    if (!this.outgoing.length || now < this.sendAt) return
+    const interval = 1000 / 32
+    this.sendAt = Math.max(this.sendAt, now - interval * 2) + interval
     const commands = this.outgoing
     this.outgoing = []
     return { t: 'i', r: this.round, commands }

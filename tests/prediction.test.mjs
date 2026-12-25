@@ -256,3 +256,30 @@ test('avoid alternating position calls when two noses are level on a jittery lin
     }
   }
 })
+
+test('a pedal change can leave right after a held packet without flooding the owner', () => {
+  const p = new Prediction(road, 0, 0)
+  p.drive(-200, gas, 0)
+  const first = p.drain(0)
+  assert(first)
+  p.drive(at(2), () => ({ ...idle(), brake: true }), 0)
+  const braking = p.drain(17)
+  assert(braking)
+  assert(braking.commands.at(-1)[2] & 32)
+  const times = [0, 17]
+  for (let i = 3; i <= 1100; i++) {
+    if (i % 10 === 0) {
+      const a = new Authority(road, 0)
+      advance(a, i - 2)
+      p.receive(frame(a))
+    }
+    p.drive(at(i), i % 2 ? gas : turn, 0)
+    const batch = p.drain(at(i))
+    if (batch) {
+      assert(batch.commands.length <= 16)
+      times.push(at(i))
+    }
+  }
+  assert(times.length > 280)
+  for (const t of times) assert(times.filter((u) => u >= t && u < t + 1000).length <= 35)
+})

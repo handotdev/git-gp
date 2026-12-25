@@ -5,9 +5,9 @@ import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { demo } from '../src/calendar.ts'
 import { course } from '../src/course.ts'
-import { idle } from '../src/drive.ts'
+import { keys } from '../src/replay.ts'
 import { Prediction } from '../src/prediction.ts'
-import { PROTOCOL } from '../src/race.ts'
+import { NEUTRAL, PROTOCOL } from '../src/race.ts'
 import { stats } from './pit-network.mjs'
 
 export function observe(v) {
@@ -15,15 +15,17 @@ export function observe(v) {
   if (
     !['localhost', '127.0.0.1'].includes(location.hostname) ||
     sim.predicted.tick !== 0 ||
-    sim.track.cal.data.origin !== 'demo' ||
-    sim.seq > 1
+    sim.track.cal.data.origin !== 'demo'
   )
     throw Error('Expected an idle local demo grid')
   const tape = (window.study = {
     v,
     round: sim.round,
     seat: sim.seat,
-    neutral: sim.seq === 1,
+    // On a phone auto-throttle can arrive before the instrument is
+    // attached, even from the other player. Recreate the actual first
+    // sample and any unacknowledged patch already on the grid.
+    initial: { seq: sim.seq, code: sim.previous },
     entries: [],
     frames: [],
   })
@@ -31,6 +33,8 @@ export function observe(v) {
     if (m?.t === 'input' || m?.t === 'frame') tape.entries.push(structuredClone(m))
   }
   take(sim.base)
+  const queued = sim.commands[sim.other]
+  if (queued.length) take({ t: 'input', r: sim.round, seat: sim.other, commands: queued })
   const receive = sim.receive.bind(sim)
   sim.receive = (m) => {
     take(m)
@@ -67,8 +71,9 @@ export function observe(v) {
 
 function replay(track, t) {
   assert.equal(t.v, PROTOCOL)
-  const p = new Prediction(track, t.seat, t.round)
-  if (t.neutral) p.drive(-12000, idle, 0)
+  const { seq, code } = t.initial ?? { seq: t.neutral ? 1 : 0, code: NEUTRAL }
+  const p = new Prediction(track, t.seat, t.round, Math.max(0, seq - 1))
+  if (seq) p.drive(-12000, () => keys(code), 0)
   let i = 0,
     prior
   const actual = [],
