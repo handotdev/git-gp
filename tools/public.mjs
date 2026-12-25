@@ -83,7 +83,9 @@ try {
     const found = html.match(/property="og:image" content="([^"]+)"/)?.[1]
     assert(found)
     assert.equal(html.match(/name="twitter:image" content="([^"]+)"/)?.[1], found)
-    assert(html.includes('git.gp — Your commits build the track.'))
+    assert(html.includes('<title>git.gp - Race your commits</title>'))
+    assert(html.includes('<meta property="og:title" content="git.gp - Race your commits"'))
+    assert(html.includes('git.gp - Your commits build the track.'))
     console.log('Share art', found)
     const art = await fetch(new URL(found, base))
     assert.equal(art.status, 200)
