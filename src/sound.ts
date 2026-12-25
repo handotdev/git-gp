@@ -51,6 +51,7 @@ export type AudioState = {
   warmup?: { seconds: number; throttle: boolean }
   score?: number
   strike?: Strike
+  rubbing?: number
   rival?: Car
 }
 export class Synth {
@@ -68,7 +69,7 @@ export class Synth {
   song: GainNode
   impact: AudioBuffer
   private struck?: Strike
-  private other?: { motor: Tone; pan: AudioParam }
+  private other?: { motor: Tone; pan: AudioParam; rubber: GainNode; grit: BiquadFilterNode }
   echo: DelayNode
   last = { intro: -1, g: 1, charge: 0, boost: 0, hits: 0, s: 0, ticks: 0, on: false, beat: -1, finish: 0 }
   constructor(ctx: BaseAudioContext) {
@@ -190,9 +191,12 @@ export class Synth {
       if (i % 8 === 3) echo(root * 12, 0.046, 0.85, -0.63)
     }
   }
-  private pass(c: Car, other: Car | undefined, t: number) {
+  private pass(c: Car, other: Car | undefined, t: number, rubbing = 0) {
     if (!other || other.finish || c.finish || Math.abs(other.s - c.s) > 54) {
-      if (this.other) set(this.other.motor.gain, 0, t, 0.045)
+      if (this.other) {
+        set(this.other.motor.gain, 0, t, 0.045)
+        set(this.other.rubber.gain, 0, t, 0.024)
+      }
       return
     }
     // The other engine sits lower in the mix and crosses the stereo
@@ -202,8 +206,19 @@ export class Synth {
       const p = this.ctx.createStereoPanner()
       p.connect(this.engine)
       const filterNode = filter(this.ctx, p, 'lowpass', 1700, 0.64)
+      // A soft, moving band of rubber noise can last through several
+      // loaded ticks. One continuous source keeps it free of repeated attacks.
+      const rubber = gain(this.ctx, p)
+      const grit = filter(this.ctx, rubber, 'bandpass', 2400, 1.45)
+      const source = this.ctx.createBufferSource()
+      source.buffer = this.impact
+      source.loop = true
+      source.connect(grit)
+      source.start(0, 0.53)
       this.other = {
         pan: p.pan,
+        rubber,
+        grit,
         motor: wave(
           this.ctx,
           filterNode,
@@ -219,12 +234,18 @@ export class Synth {
     const d = Math.hypot(gap, side)
     const shift = clamp(((c.v - other.v) * gap) / (4 + d), -32, 32)
     const pitch = mix(g === 1 ? 40 : 85, 126, rpm) * (1 + shift / 342)
-    const gain =
+    const volume =
       ((0.068 + 0.068 * clamp(other.accel / 10 + 0.32) + 0.025 * clamp(other.boost)) * smooth(54, 2, d)) /
       (1 + d * 0.046)
     set(this.other.pan, clamp(side / (2 + Math.abs(gap) * 0.44), -0.89, 0.89), t, 0.047)
     set(this.other.motor.hz, pitch, t, 0.045)
-    set(this.other.motor.gain, gain, t, 0.049)
+    set(this.other.motor.gain, volume, t, 0.049)
+    const slip = clamp(Math.hypot(other.v - c.v, other.side - c.side) / 10)
+    const pressure = clamp(rubbing * 1.5) * smooth(9, 5, d)
+    const level = (0.145 + 0.14 * clamp(km / 200) + 0.235 * slip) * pressure
+    if (pressure)
+      set(this.other.grit.frequency, 1690 + 1600 * slip + 270 * Math.sin(c.dist * 1.73), t, 0.018)
+    set(this.other.rubber.gain, level, t, level > 0 ? 0.013 : 0.03)
   }
   update(state: AudioState, t = this.ctx.currentTime) {
     const { intro, outro, c, on, music } = state
@@ -235,9 +256,19 @@ export class Synth {
       const p = pan * 0.67
       // Short rubber scrub and a lower suspension knock. Deliberately
       // drier and shorter than a hit against the Armco.
-      this.hit(t, 2860, 0.57 * power, 0.11, 'noise', 732, p)
-      this.hit(t, 177, 0.68 * power, 0.24, 'triangle', 48, p * 0.73)
-      this.hit(t + 0.008, 937, 0.45 * power, 0.18 + 0.16 * clamp(scrub / 7), 'noise', 426, p)
+      const across = Math.abs(pan)
+      const rasp = clamp(scrub / 7)
+      this.hit(t, 2860, 0.63 * power, 0.08 + 0.06 * rasp, 'noise', 495 + 428 * across, p)
+      this.hit(
+        t,
+        143 + 65 * across - 19 * power,
+        0.73 * power,
+        0.24 - 0.053 * across,
+        'triangle',
+        46,
+        p * 0.73,
+      )
+      this.hit(t + 0.008, 858 + 327 * rasp, 0.45 * power, 0.18 + 0.16 * rasp, 'noise', 426, p)
       this.hit(t + 0.012, 389, 0.17 * power, 0.125, 'sine', 236, p)
     }
     this.struck = strike
@@ -246,7 +277,7 @@ export class Synth {
       last.on = false
       return
     }
-    this.pass(c, intro >= GO ? state.rival : undefined, t)
+    this.pass(c, intro >= GO ? state.rival : undefined, t, state.rubbing)
     const g = gear(c.v),
       km = Math.abs(c.v) * 3.6,
       u = clamp((km - boundaries[g - 1]) / (boundaries[g] - boundaries[g - 1]))
@@ -266,7 +297,7 @@ export class Synth {
     }
     // Make space for the brief, directional knock without turning the
     // whole mix up. Restore the engine immediately after the suspension settles.
-    const dip = strike ? 0.48 * strike.power * smooth(0.145, 0.016, strike.age) : 0
+    const dip = strike ? 0.56 * strike.power * smooth(0.159, 0.023, strike.age) : 0
     set(
       this.engine.gain,
       engineUp * (1 - dip) * (state.score === undefined ? 1 : 0.673),

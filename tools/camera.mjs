@@ -28,6 +28,7 @@ async function passes(path) {
         tick: m.tick,
         seat,
         pair: history[m.tick],
+        touch: m.touch,
         delta: m.cars[1 - seat].s - m.cars[seat].s,
         side: m.cars[1 - seat].u - m.cars[seat].u,
       })

@@ -138,6 +138,12 @@ export class Prediction {
   get rival() {
     return this.cars[this.other]
   }
+  // Only the server can sustain a scrape. Let pressure drop if a new
+  // packet is late instead of looping a hit or a stale contact forever.
+  get rubbing() {
+    if (!this.base?.rub || this.coasting || this.own.finish || this.rival.finish) return 0
+    return this.base.rub * smooth(47, 25, this.predicted.tick - this.base.tick)
+  }
   loseControl() {
     if (this.coasting) return
     this.coasting = true

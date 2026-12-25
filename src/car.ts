@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { offset, type Course } from './course.ts'
 import { clamp, smooth } from './calendar.ts'
-import { bodyYaw, type Car } from './drive.ts'
+import { bodyYaw, HZ, type Car } from './drive.ts'
+import type { Touch } from './contact.ts'
 import { traceDistrict } from './reflections.ts'
 import { uniforms } from './sea.ts'
 
@@ -318,7 +319,14 @@ export function createCars() {
       solid.add(live)
     }
   })
-  const place = (track: Course, c: Ghost, obj: T.Group, rig: T.Group, accel: number) => {
+  const place = (
+    track: Course,
+    c: Ghost,
+    obj: T.Group,
+    rig: T.Group,
+    accel: number,
+    suspension?: { roll: number; pitch: number },
+  ) => {
     const p = track.at(c.s)
     obj.position.copy(offset(p, c.u))
     obj.rotation.set(-Math.atan(p.bank), -p.yaw, Math.atan(p.grade), 'YZX')
@@ -328,9 +336,15 @@ export function createCars() {
     for (const part of rig.children) {
       if (!part.name) continue
       if (part.name === 'Coach') {
+        part.rotation.z = clamp(accel * 0.00076, -0.014, 0.012) + (suspension?.pitch ?? 0)
+        part.rotation.x = steer * -0.022 + (suspension?.roll ?? 0)
         part.position.y = bounce
-        part.rotation.z = clamp(accel * 0.00076, -0.014, 0.012)
-        part.rotation.x = steer * -0.022
+        if (suspension) {
+          // Limit compression at the low corners of the wing. Wheels
+          // and the contact shadow stay planted on the road.
+          const dip = Math.abs(part.rotation.z) * 2.65 + Math.abs(part.rotation.x) * 1.13
+          part.position.y = Math.max(bounce, dip - 0.055)
+        }
       } else {
         part.rotation.order = 'YXZ'
         part.rotation.z = -c.dist / 0.398
@@ -345,6 +359,7 @@ export function createCars() {
     lights: Float32Array,
     high: boolean,
     steady: boolean,
+    touch?: Touch | null,
   ) {
     const physical = other?.seat !== undefined
     const seat = other?.seat === 0 ? 1 : 0
@@ -355,7 +370,17 @@ export function createCars() {
     second.material = numbers[1 - seat]
     ghostRig.visible = !physical
     solid.visible = otherShade.visible = physical
-    place(track, c, vehicle, playerRig, c.accel)
+    // Load both suspensions from the same physical tick. Steering and
+    // wheel travel stay independent. Never re-start this motion on ACK.
+    let pitch = 0,
+      roll = 0
+    if (physical && !steady && touch && c.ticks >= touch.tick && c.ticks - touch.tick < 33) {
+      const age = (c.ticks - touch.tick) / HZ
+      const force = Math.sin(age * 43) * Math.exp(-age * 15) * clamp(touch.strength / 4.3)
+      roll = force * touch.side * (seat ? -0.054 : 0.054)
+      pitch = force * clamp(c.s - other.s, -1, 1) * (1 - Math.abs(touch.side)) * 0.014
+    }
+    place(track, c, vehicle, playerRig, c.accel, physical ? { roll, pitch } : undefined)
     shine.value = high ? 1 : 0
     portal.value.w = 0
     const streak = track.cal.streak
@@ -377,7 +402,7 @@ export function createCars() {
     ghost.visible = !!other && Math.abs(other.s - c.s) < 260
     if (other && ghost.visible) {
       if (physical) {
-        place(track, other, ghost, solid, other.accel ?? 0)
+        place(track, other, ghost, solid, other.accel ?? 0, { roll: -roll, pitch: -pitch })
         rivalLamp.value =
           Math.abs(other.v) < 1 || Math.sign(other.v) * (other.accel ?? 0) < -5 || other.hit ? 4.5 : 0.75
         ghost.visible = vehicle.visible

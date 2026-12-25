@@ -867,7 +867,9 @@ export function startGame(landing: () => void, physical: Set<string>) {
     if (intro <= 1 && !outro) prime()
     const match = friend?.sim
     world.strike = match?.strike
-    world.traffic = match ? { car: match.rival, trace: match.rivalTrace } : undefined
+    world.traffic = match
+      ? { car: match.rival, trace: match.rivalTrace, touch: match.predicted.touch }
+      : undefined
     const car = match ? runOff(driver.car, elapsed) : driver.car
     if (touch && view === 'race' && intro < GO) {
       ui.firstElementChild?.classList.toggle('lights', intro >= 5)
@@ -1046,6 +1048,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
         intro,
         outro,
         strike: friend?.sim?.strike,
+        rubbing: friend?.sim?.rubbing,
         rival: friend?.sim?.rival,
         warmup:
           intro < GO && racing()

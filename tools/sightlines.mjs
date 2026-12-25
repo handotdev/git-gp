@@ -56,6 +56,7 @@ export function inspectView(w) {
       night = false,
       pair,
       history,
+      touch,
     },
     capture = false,
   ) {
@@ -64,7 +65,7 @@ export function inspectView(w) {
       ? { ...pair[1 - seat], seat: 1 - seat }
       : { ...car, s: s + delta, u: u + side, seat: 1 - seat }
     const trace = (i) => (tick) => history?.[history.length - 1 - (car.ticks - tick)]?.[i]
-    w.traffic = { car: other, trace: trace(1 - seat) }
+    w.traffic = { car: other, trace: trace(1 - seat), touch }
     w.night = night
     w.stage(car, grid ? 6.8 : GO, 0, steady, other, history ? trace(seat) : undefined)
     if (camera) viewfinder(w, car, camera, steady)

@@ -208,3 +208,25 @@ test('a stalled stream hiding a brake tap slows the leader on screen before the 
           assert.equal(p.predicted.touch.tick, a.match.touch.tick)
         }
 })
+
+test('a sustained scrub requires known pressure, fades on silence and stops on a disconnect', () => {
+  const a = new Authority(road, 0)
+  advance(a, 40)
+  for (const seat of [0, 1]) {
+    const p = new Prediction(road, seat, 0)
+    a.match.rub = 0
+    p.receive(frame(a))
+    p.drive(at(54), gas, 0)
+    p.predicted.rub = 1
+    assert.equal(p.rubbing, 0)
+    a.match.rub = 0.75
+    p.receive(frame(a))
+    p.drive(at(55), gas, 0)
+    assert.equal(p.rubbing, 0.75)
+    p.drive(at(75), gas, 0)
+    assert(p.rubbing > 0 && p.rubbing < 0.75)
+    if (seat) p.loseControl()
+    else p.drive(at(90), gas, 0)
+    assert.equal(p.rubbing, 0)
+  }
+})

@@ -1,3 +1,4 @@
+import type { Touch } from './contact.ts'
 import type { Strike } from './prediction.ts'
 import { visibility } from './visibility.ts'
 import { architecture } from './architecture.ts'
@@ -41,7 +42,7 @@ export class World {
   optics = true
   rearView = false
   strike?: Strike
-  traffic?: { car: Car; trace: Trace }
+  traffic?: { car: Car; trace: Trace; touch?: Touch | null }
   otherFX?: ReturnType<typeof effects>
   night = false
   private flushInstances = false
@@ -189,7 +190,7 @@ export class World {
       light.sample(c.s, 2),
       light.sample(c.s, 3),
     )
-    this.cars.drive(t, c, ghost, this.signal, this.high, reduced)
+    this.cars.drive(t, c, ghost, this.signal, this.high, reduced, this.traffic?.touch)
     this.fx.update(t, c, this.renderer.domElement.height, f > 0.8 && !reduced, trace, this.strike)
     // Sharing the material isn't enough. Braking, drift and boost must
     // be visible on the car you are trying to catch. Allocate these once,
