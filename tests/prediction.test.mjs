@@ -4,7 +4,9 @@ import { Prediction, RaceClock } from '../src/prediction.ts'
 import { Authority, TICK_MS, controls, NEUTRAL } from '../src/race.ts'
 import { course } from '../src/course.ts'
 import { demo } from '../src/calendar.ts'
-import { idle } from '../src/drive.ts'
+import { bodyYaw, idle } from '../src/drive.ts'
+import { outline } from '../src/footprint.ts'
+import { penetration } from '../src/contact.ts'
 
 const road = course(demo())
 const gas = () => ({ ...idle(), gas: true })
@@ -282,4 +284,77 @@ test('a pedal change can leave right after a held packet without flooding the ow
   }
   assert(times.length > 280)
   for (const t of times) assert(times.filter((u) => u >= t && u < t + 1000).length <= 35)
+})
+
+// Reconstruct the two separate lanes in a delayed, high-refresh brake
+// test. Skip the first 26 ticks of downstream traffic, then resume at
+// 150 ms of age. The other driver lifted before their frame arrived.
+function* lateBrake(seat, stride, left, right) {
+  const other = 1 - seat
+  const a = new Authority(road, 0),
+    p = new Prediction(road, seat, 0)
+  Object.assign(a.match.cars[seat], { s: 96, ticks: 418, clean: 2, ...left })
+  Object.assign(a.match.cars[other], { s: 96.37, ticks: 418, clean: 2, v: 49.5, ...right })
+  a.match.tick = 418
+  a.last = [
+    [1, 417, 23],
+    [1, 417, 23],
+  ]
+  p.receive(frame(a))
+  for (let tick = 418; tick < 486; tick += stride) {
+    const before = p.rival.s
+    if (tick >= 444) {
+      while (a.match.tick < tick - 18) {
+        const n = a.match.tick + 1
+        a.accept(other, [[n - 416, n, n < 439 ? 39 : 23]])
+        a.accept(seat, [[n - 416, n, 23]])
+        a.advance(n)
+      }
+      p.receive(frame(a))
+    }
+    const m = p.drive(at(tick), gas, 18)
+    const driver = m.cars[seat],
+      rival = m.cars[other]
+    const error = Math.hypot(
+      p.rival.s - p.own.s - (rival.s - driver.s),
+      p.rival.u - p.own.u - (rival.u - driver.u),
+    )
+    yield { tick, before, m, p, driver, rival, error }
+  }
+}
+
+test('a late brake in a separate lane keeps the rival rolling without calling a false pass', () => {
+  for (const seat of [0, 1])
+    for (const stride of [1, 2, 4]) {
+      let corrected = false
+      const stream = lateBrake(seat, stride, { u: -3.02, v: 49.1, side: -1.1 }, { u: 2.19, side: -0.9 })
+      for (const { tick, before, m, p, error } of stream) {
+        assert(p.rival.s >= before - 0.08)
+        assert(p.lead * (p.own.s - p.rival.s) >= 0)
+        assert.equal(m.touch, null)
+        assert.equal(penetration(road, p.own, p.rival), 0)
+        assert(error <= 1.55 + 1e-6)
+        if (error > 1e-6) {
+          assert(tick >= 444 && tick < 454)
+          corrected = true
+        }
+      }
+      if (stride === 1) assert(corrected)
+    }
+})
+
+test('a late brake into a squeeze keeps both views on the exact collision footprints', () => {
+  function span(car, side) {
+    const yaw = bodyYaw(car)
+    return Math.max(...outline.map(({ x, z }) => side * (x * Math.sin(yaw) + z * Math.cos(yaw))))
+  }
+  for (const seat of [0, 1])
+    for (const width of [2.4, 2.85, 3.12, 3.59, 5.04]) {
+      const stream = lateBrake(seat, 1, { u: -width / 2, v: 48, side: 1 }, { u: width / 2, side: -1 })
+      for (const { m, p, driver, rival, error } of stream) {
+        const air = rival.u - driver.u - span(driver, 1) - span(rival, -1)
+        if ((Math.abs(rival.s - driver.s) <= 6 && air <= 1) || m.rub) assert(error < 1e-6)
+        assert(penetration(road, p.own, p.rival) < 0.002)
+      }
+    }
 })

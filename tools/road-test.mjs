@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { browser, base } from './browser.mjs'
-import { observe, review } from './view-study.mjs'
+import { observe, review, wingClearance } from './view-study.mjs'
 import { unpackMatch, TICK_MS, PROTOCOL } from '../src/race.ts'
 import { opening } from './race-lines.mjs'
 import { key as drive, useTouch } from './steer.mjs'
@@ -157,6 +157,7 @@ function instrument(hz) {
         m.predicted.rub,
         f.warning === 'Weak connection' ? 1 : 0,
         m.lead,
+        dist <= 6 && separationError > 1e-7 ? [actual, rival] : null,
       ])
     }
   }
@@ -197,6 +198,10 @@ function summarize(data, gateway) {
   const seats = data.samples
   const near = seats.filter((v) => v[3] < 10)
   const reach = near.filter((row) => row[3] <= 6 || row[20] > 0)
+  // Keep the original six-metre measurement as well as a tighter
+  // check on the cars that can actually reach each other, plus 1 m of air.
+  const open = reach.filter((row) => row[23]).map((row) => wingClearance(...row[23]))
+  const fighting = reach.filter((row) => row[20] > 0 || !row[23] || wingClearance(...row[23]) <= 1)
   const wrong = seats.slice(1).flatMap((r, i) => {
     const last = seats[i]
     return r[17] > 0 && last[17] > 0 && r[18] === last[18] ? [Math.max(0, last[12] - r[12])] : []
@@ -228,6 +233,8 @@ function summarize(data, gateway) {
     changeAge: stats(values(corr, 4)),
     nearMismatch: stats(values(near, 4)),
     atReach: stats(values(reach, 4)),
+    fighting: stats(values(fighting, 4)),
+    openLane: stats(open),
     backward: stats(wrong),
     weakFrames: seats.filter((r) => r[21]).length,
     strikes: data.hits.length,
@@ -434,7 +441,9 @@ async function measure(name) {
     await writeFile(out + '/' + name + '.json', JSON.stringify(report), { mode: 0o600 })
     if (study)
       assert(
-        report.replay.every((d) => d.physics.max === 0 && d.view.max === 0 && d.atReach.max === 0),
+        report.replay.every(
+          (d) => d.physics.max === 0 && d.view.max === 0 && d.fighting.max === 0 && d.atReach.max <= 1.55,
+        ),
         'view replay did not match to the millimetre',
       )
     log(
@@ -450,6 +459,8 @@ async function measure(name) {
         settle: d.settleMs,
         close: d.nearMismatch.max,
         reach: d.atReach.max,
+        fighting: d.fighting.max,
+        spare: d.openLane.min,
         backward: d.backward.max,
         strikes: d.strikes,
       })),
@@ -460,7 +471,12 @@ async function measure(name) {
     if (!solo) {
       assert.equal(gateway.length, 2)
       assert(gateway.every((g) => !g.drops && g.maxRate <= 45))
-      assert(summary.every((d) => d.atReach.max < 0.00001 && d.strikes))
+      assert(summary.every((d) => d.fighting.max < 0.00001 && d.strikes))
+      for (const d of summary) {
+        if (d.openLane.n && name !== 'ordinary' && name !== 'clean')
+          assert(d.openLane.min >= 1 && d.atReach.max <= 1.55)
+        else assert(d.atReach.max === 0)
+      }
       // In the extra four metres before contact, a correction can use
       // spare room to keep the leading car rolling forwards under braking.
       // Keep the full error distribution in addition to the exact reach check.

@@ -4,11 +4,24 @@
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { demo } from '../src/calendar.ts'
+import { bodyYaw } from '../src/drive.ts'
+import { outline } from '../src/footprint.ts'
 import { course } from '../src/course.ts'
 import { keys } from '../src/replay.ts'
 import { Prediction } from '../src/prediction.ts'
 import { NEUTRAL, PROTOCOL } from '../src/race.ts'
 import { stats } from './pit-network.mjs'
+
+// Independent check against all ten vertices. A small distance along
+// the road does not imply contact if the cars are in opposite lanes.
+export function wingClearance(driver, rival) {
+  const side = Math.sign(rival.u - driver.u)
+  function width(car, sign) {
+    const angle = bodyYaw(car)
+    return Math.max(...outline.map(({ x, z }) => sign * (x * Math.sin(angle) + z * Math.cos(angle))))
+  }
+  return Math.abs(rival.u - driver.u) - width(driver, side) - width(rival, -side)
+}
 
 export function observe(v) {
   const sim = window.gp.friend.sim
@@ -80,7 +93,8 @@ function replay(track, t) {
     view = [],
     backward = [],
     changes = [],
-    residual = []
+    residual = [],
+    close = []
   for (const a of t.entries) {
     if (a.t !== 'draw') {
       assert(a.t === 'input' || a.t === 'frame')
@@ -103,8 +117,11 @@ function replay(track, t) {
       ),
     )
     const gap = p.rival.s - p.own.s
-    if (m.rub || Math.abs(rival.s - own.s) <= 6)
-      residual.push(Math.hypot(gap - (rival.s - own.s), p.rival.u - p.own.u - (rival.u - own.u)))
+    if (m.rub || Math.abs(rival.s - own.s) <= 6) {
+      const offset = Math.hypot(gap - (rival.s - own.s), p.rival.u - p.own.u - (rival.u - own.u))
+      residual.push(offset)
+      if (m.rub || wingClearance(own, rival) <= 1) close.push(offset)
+    }
     if (
       prior &&
       m.tick <= prior.tick + 5 &&
@@ -126,6 +143,7 @@ function replay(track, t) {
     backward: stats(backward),
     gapChange: stats(changes),
     atReach: stats(residual),
+    fighting: stats(close),
   }
 }
 

@@ -1,7 +1,8 @@
 import { clamp, mix, smooth } from './calendar.ts'
 import { grid, type Match, type Seat, type Two, type Touch } from './contact.ts'
 import { type Course } from './course.ts'
-import { type Car, type Input } from './drive.ts'
+import { bodyYaw, type Car, type Input } from './drive.ts'
+import { reach } from './footprint.ts'
 import { code } from './replay.ts'
 import {
   fresh,
@@ -67,10 +68,18 @@ export type Correction = {
 // An ordered stall can conceal a stab of the brakes. While the cars
 // still have clear road between them, shed a large longitudinal error
 // over several frames instead of reversing the rival in a single draw.
-// Stop smoothing before reach, even on the inside of a tight corner.
-function paceRival(previous: Car, view: Car, target: number, ahead: number, room: number, ticks: number) {
+// Stop before reach, even on the inside of a tight corner.
+function paceRival(
+  previous: Car,
+  view: Car,
+  target: number,
+  ahead: number,
+  room: number,
+  ticks: number,
+  spare: number,
+) {
   if (
-    room <= 0 ||
+    (room <= 0 && !spare) ||
     previous.finish ||
     previous.resets !== view.resets ||
     previous.v <= 0 ||
@@ -85,8 +94,18 @@ function paceRival(previous: Car, view: Car, target: number, ahead: number, room
   const error = clamp(view.s, min, max) - target
   // A 6 m centre gap leaves 47 cm before the two bounding circles
   // plus a tenth of a metre of air. 'room' already includes curvature.
-  const limit = Math.min(4, error * ahead > 0 ? room * 2 : room + 0.47)
+  const lengthwise = room > 0 ? Math.min(4, error * ahead > 0 ? room * 3 : room + 0.47) : 0
+  const limit = Math.max(spare, lengthwise)
   view.s = target + clamp(error, -limit, limit)
+}
+
+// A late brake packet can arrive after the leader has already rubbed a
+// rail. Allow a little forward travel during the correction only on
+// separate lines. Measure the empty road between the rotated wings.
+function laneClearance(driver: Car, rival: Car) {
+  const side = Math.sign(rival.u - driver.u)
+  const width = reach(bodyYaw(driver), side) + reach(bodyYaw(rival), -side)
+  return smooth(1, 2.08, Math.abs(rival.u - driver.u) - width)
 }
 
 export class Prediction {
@@ -329,10 +348,19 @@ export class Prediction {
     // when no fresh controls or snapshots arrived for over 200 ms.
     const unknown = m.tick - Math.max(last[this.other][1], anchor)
     if (unknown > 24) this.catchingUp = m.tick + 30
-    const stale =
-      ahead > 0 && rival.v > 0 && !m.rub && !this.coasting
-        ? Math.min(9, (3.5 * 120) / rival.v) * clamp((unknown - 24) / 31) ** 2 * smooth(0, 1, room)
+    // A leader pulling away can afford more buffer. A slowing car
+    // already loses ground, especially if it is touching the outside
+    // rail. Reserve less path then, or when the lines are separate.
+    const apart =
+      gap < 15 && !m.rub && (m.tick <= this.catchingUp || this.rival.s - rival.s > 0.018)
+        ? laneClearance(driver, rival)
         : 0
+    let stale = 0
+    if (unknown > 24 && ahead > 0 && rival.v > 0 && room > 0 && !m.rub && !this.coasting) {
+      const metres = 2 + 1.5 * smooth(-3, 2.5, rival.v - driver.v)
+      const ticks = Math.min(9, (metres * 120) / rival.v)
+      stale = ticks * clamp((unknown - 24) / 31) ** 2 * smooth(0, 1, room) * (1 - 0.5 * apart)
+    }
     this.buffer = Math.max(stale, far * clamp(1.5 + jitter * 0.1, 1.5, 5))
     const delta = clamp(ms - this.displayAt, 0, 150)
     this.displayAt = ms
@@ -395,10 +423,14 @@ export class Prediction {
         !m.rub &&
         !this.coasting &&
         (m.tick <= this.catchingUp || v.s < this.cars[seat].s)
-      )
-        paceRival(this.cars[seat], v, c.s + ownError.s, ahead, room, m.tick - old.tick)
+      ) {
+        const spare = this.rival.s - v.s > 0.018 ? apart * 1.55 : 0
+        paceRival(this.cars[seat], v, c.s + ownError.s, ahead, room, m.tick - old.tick, spare)
+      }
       this.cars[seat] = v
     }
+    // Wait until the displayed and simulated order agree to call a pass.
+    if (apart && this.lead * (this.own.s - this.rival.s) < 0) this.lead = 0
     return m
   }
 }
