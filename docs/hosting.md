@@ -51,10 +51,16 @@ The browser loads the SDK separately and skips it when Do Not Track or Global Pr
 | `track_requested`, `track_load_failed` | A valid home submission, direct profile link or demo request, and any failure shown for that request. |
 | `race_started` | First playable tick after the lights go out. Restarts are marked. Watching and practice are excluded. |
 | `race_finished` | Crossing the line, with lap time in milliseconds, personal best, impacts and boosts. |
+| `multiplayer_room_created`, `multiplayer_joined` | The room assigns a new host or guest seat. A reconnect keeps the existing seat. |
+| `multiplayer_invite_copied`, `multiplayer_invite_opened` | The clipboard write succeeds, or a browser without a seat opens a well-formed invite. These can repeat. Opening a link does not join the room. |
+| `multiplayer_room_failed` | Creating or joining fails before the driver has a seat. Only a fixed reason category is sent. |
+| `multiplayer_round_ended` | The host receives the official outcome. `end_reason` is `finish`, `timeout` or `left`. Only `finish` counts as both drivers finishing. |
 | `share_opened`, `share_action` | Opening the sheet and choosing a method. `x_composer` records opening the composer. It cannot confirm publication. |
 | `record_claim_started`, `record_claimed` | Leaving for GitHub and receiving a confirmed win from the record API. |
 
-Run `node tools/analytics.mjs` with Chrome installed to exercise the browser SDK against a disposable local collector. It supplies its own test token and simulates a GitHub callback.
+Private races use `race_mode=multiplayer` and `player_role=host` or `guest`. The older live relay keeps `race_mode=live`. Both private drivers report `race_started` at the server's start signal and `race_finished` at their own confirmed crossing. Filter starts to the host to count races once. Filter those starts to `round_type=rematch` for rematches. A cancelled grid does not count. These are browser observations, so blocking analytics or closing the host's tab can leave a race uncounted.
+
+Run `node tools/analytics.mjs` with Chrome installed to exercise the browser SDK against a disposable local collector. It supplies its own test token, simulates a GitHub callback and checks a private race, a rematch and page reloads. Invite pages are classified as `/room`. Room IDs and seat tickets stay out of analytics.
 
 After a release, check that `/_gp-pitwall/static/array.js` serves JavaScript and `/_gp-pitwall/array/<project-token>/config` serves JSON. In an analytics-enabled session, check for successful same-origin POSTs to `/_gp-pitwall/e/` and confirm events arrive in PostHog. The game bundles its SDK and disables flag polling, so asset and `/flags/` requests may be absent during normal play.
 
@@ -73,7 +79,11 @@ Open the menu in the top right. Choose **Settings → Import JSON** or **Home & 
 
 ### Play with friend
 
+Share links use `/race/join#race=<key>`. Serve `dist/invite.html` at `/race/join` with or without a trailing slash. It loads the same game as `dist/index.html` and includes the multiplayer title, description and `/og-race.jpg` for link previews. Crawlers receive only the public path. Older `/#race=<key>` links still join through the homepage and retain its preview. Single-segment names including `/race` and `/join` remain GitHub tracks.
+
 The single-track race uses `/api/race`. One Node process holds both seats, the host’s calendar, physics at 120 Hz and the finish clock. On a separate server the client derives that path from a `VITE_ROOM_URL` ending in `/api/room`. Use one owner with the exact allowed game origin as above. The 300-second Home & Away relay cannot host this mode by itself.
+
+The time gap uses the last forward crossing of the trailing driver's position on the track. The server sends one signed split for both seats. The leader sees a negative time and the trailing driver sees a positive time. The readout clears when the cars are level or the confirmed race state falls behind.
 
 In Vercel production, `www.git.gp` and `git-gp.vercel.app` share the same race server. The apex redirects to `www`. The build and function use `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` to select the fixed origins in [hosting.mjs](../server/hosting.mjs). Leave `VITE_ROOM_URL` unset to use this configuration. For a review, set `GP_PREVIEW_RACES=1` at build and runtime only for that preview. Open the unique deployment URL. Each preview has its own server and disables the analytics client, record storage and GitHub sign-in.
 

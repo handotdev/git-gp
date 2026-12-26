@@ -197,6 +197,8 @@ async function page(index) {
         }
         const lead = match.cars[0].s - match.cars[1].s
         if (Math.abs(lead) > 0.5 && match.cars.every((c) => !c.finish)) {
+          if (match.cars.every((c) => c.s > 0) && !(Number.isInteger(m.gapMs) && lead * m.gapMs <= 0))
+            errors.push('Missing or inverted time gap at tick ' + m.tick)
           if (info.direction && info.direction !== Math.sign(lead)) info.overtakes.push([m.r, m.tick])
           info.direction = Math.sign(lead)
         }
@@ -268,7 +270,8 @@ async function run() {
   await a.waitForSelector('[data-pit=copy]:has-text("Copied")', { timeout: 3000 })
   const invite = await a.evaluate(() => navigator.clipboard.readText())
   assert(invite === (await a.locator('dialog input').inputValue()), 'invite copy failed')
-  assert(invite.startsWith(new URL(base).origin + '/') && /#race=[\w-]{32}$/.test(invite))
+  assert(new URL(invite).origin === new URL(base).origin && /#race=[\w-]{32}$/.test(invite))
+  assert.equal(new URL(invite).pathname, '/race/join')
   await shot(a, 'invite')
   sessions[0].copiedAt = now()
   tell('Host copied a private invite on this deployment')
@@ -495,6 +498,7 @@ async function run() {
       await shot(p, round + '-result')
       const result = sessions[j].outcomes[i]
       assert(result?.times.every(Boolean) && result.why === 'finish', 'Did not both finish')
+      assert.equal(frame[j].gapMs, result.times[0] - result.times[1])
       const first = result.winner ?? 0
       await checkColors(p, j, [first, 1 - first])
       const reported = await p.locator('.pit-drivers > div > strong').allTextContents()

@@ -1,6 +1,7 @@
 import './game.css'
 import './cover.css'
 import { Garage } from './garage.ts'
+import { isInvitePath } from './cards.ts'
 import { mountCover } from './cover.ts'
 import { svgMark } from './identity.ts'
 import { githubOwner, profileName } from './conditions.ts'
@@ -112,9 +113,10 @@ const oauth = query.has('state') && (query.has('code') || query.has('error'))
 // Remove the single-use OAuth response before loading any optional modules.
 if (oauth) history.replaceState(null, '', location.pathname)
 startAnalytics(oauth)
-if (location.hash.startsWith('#race=') && !oauth) {
+const invite = location.hash.startsWith('#race=') ? location.hash.slice(6) : undefined
+if ((invite !== undefined || isInvitePath(location.pathname)) && !oauth) {
   landing()
-  privateRace(undefined, location.hash.slice(6) || '-')
+  privateRace(undefined, invite || '-')
 } else if (oauth) openLink(query)
 else if (location.hash || ['film', 'reel', 'example'].some((key) => query.has(key))) openLink()
 else {

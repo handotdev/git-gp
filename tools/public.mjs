@@ -7,6 +7,7 @@ import { unpack } from '../src/replay.ts'
 import { feature } from '../src/feature.ts'
 import { time } from '../src/drive.ts'
 import { mirrorBox } from '../src/mirror.ts'
+import { cardMeta, homeCard, inviteCard, invitePath } from '../src/cards.ts'
 
 const root = process.env.OUT || '.work/public'
 const tests = process.argv.slice(2)
@@ -68,7 +69,7 @@ try {
     const qr = await fetch(base)
     const html = await qr.text()
     assert.match(html, /git\.gp/)
-    for (const path of ['/Octocat', '/octocat/', '/a-2/?night=1', '/' + 'a'.repeat(39)]) {
+    for (const path of ['/Octocat', '/octocat/', '/race', '/join', '/a-2/?night=1', '/' + 'a'.repeat(39)]) {
       const response = await fetch(base + path)
       assert.equal(response.status, 200, 'Profile route ' + path)
       assert.equal(await response.text(), html, 'Profile page ' + path)
@@ -80,16 +81,15 @@ try {
       assert.match(icon.headers.get('content-type'), /^image\//)
       assert((await icon.arrayBuffer()).byteLength > 200)
     }
-    const found = html.match(/property="og:image" content="([^"]+)"/)?.[1]
-    assert(found)
-    assert.equal(html.match(/name="twitter:image" content="([^"]+)"/)?.[1], found)
     assert(html.includes('<title>git.gp - Race your commits</title>'))
-    assert(html.includes('<meta property="og:title" content="git.gp - Race your commits"'))
-    assert(html.includes('git.gp - Your commits build the track.'))
-    console.log('Share art', found)
-    const art = await fetch(new URL(found, base))
-    assert.equal(art.status, 200)
-    assert.match(art.headers.get('Content-Type'), /^image\/jpeg/)
+    // Preview bots receive no fragment and don't run the game.
+    const invite = await fetch(base + invitePath, { headers: { 'User-Agent': 'Twitterbot/1.0' } })
+    assert.equal(invite.status, 200)
+    const shared = await invite.text()
+    assert.equal(await (await fetch(base + invitePath + '/?night=1')).text(), shared)
+    assert(!shared.includes('#race='))
+    assert(!shared.includes(homeCard.title))
+    assert.equal(shared.match(/<script[^>]+src="[^"]+"/)?.[0], html.match(/<script[^>]+src="[^"]+"/)?.[0])
     const mp4 = await fetch(base + '/sundaze.mp4', { headers: { Range: 'bytes=0-4095' } })
     assert.equal(mp4.status, 206)
     assert.equal((await mp4.arrayBuffer()).byteLength, 4096)
@@ -98,15 +98,34 @@ try {
     const saved = unpack(await (await fetch(base + '/sundaze.gp')).text())
     assert.equal(saved.a[0].ms, feature.rival)
     const { p, snap } = await visit()
-    assert.deepEqual(
-      await p.evaluate(async (url) => {
-        const image = new Image()
-        image.src = url
-        await image.decode()
-        return [image.naturalWidth, image.naturalHeight]
-      }, found),
-      [1200, 630],
-    )
+    for (const [page, card] of [
+      [html, homeCard],
+      [shared, inviteCard],
+    ]) {
+      assert(page.includes('<title>' + card.title + '</title>'))
+      const found = page.match(/property="og:image" content="([^"]+)"/)?.[1]
+      assert(found?.endsWith(card.image))
+      if (base.startsWith('https:')) assert(found.startsWith('https://'))
+      const origin = found.slice(0, -card.image.length)
+      for (const [key, value] of Object.entries(cardMeta(card, origin))) {
+        const attr = key.startsWith('og:') ? 'property' : 'name'
+        const tag = attr + '="' + key + '"'
+        assert.equal(page.split(tag).length, 2, 'Exactly one ' + key)
+        assert(page.includes(tag + ' content="' + value + '"'))
+      }
+      const art = await fetch(new URL(found, base))
+      assert.equal(art.status, 200)
+      assert.match(art.headers.get('Content-Type'), /^image\/jpeg/)
+      assert.deepEqual(
+        await p.evaluate(async (url) => {
+          const image = new Image()
+          image.src = url
+          await image.decode()
+          return [image.naturalWidth, image.naturalHeight]
+        }, found),
+        [1200, 630],
+      )
+    }
     await snap('home')
     assert.deepEqual(await p.locator('.home [data-do=example]').allTextContents(), ['Race demo track'])
     assert.equal(await p.locator('.home [data-do=example] svg').count(), 0)

@@ -1,4 +1,6 @@
 import { miniature, colorFor } from './livery.ts'
+import { homeCard, inviteCard, invitePath, showCard } from './cards.ts'
+import { capture } from './analytics.ts'
 import type { Seat } from './contact.ts'
 import type { Status } from './race.ts'
 import './garage.css'
@@ -35,6 +37,7 @@ export class Garage {
   ) {
     this.name = name
     this.id = id
+    if (id) showCard(inviteCard)
     this.trigger = document.querySelector(id ? '#user' : name ? '#solo button' : '[data-do="example"]')
     if (id) {
       try {
@@ -57,6 +60,7 @@ export class Garage {
       this.cleanup()
       if (!back)
         history.replaceState(null, '', '/' + (location.search === '?night=1' ? location.search : ''))
+      showCard(homeCard)
       close()
       if (this.trigger?.isConnected) this.trigger.focus({ preventScroll: true })
       else document.querySelector<HTMLInputElement>('#user')?.focus({ preventScroll: true })
@@ -120,6 +124,7 @@ export class Garage {
         'Check that you have the entire link, or ask your friend for a new one.',
       )
     else if (id && !this.ticket) {
+      capture('multiplayer_invite_opened', { race_mode: 'multiplayer', player_role: 'guest' })
       this.open(
         'join',
         `<div class="pit-welcome">${miniature('blue')}<h2 id="pit-title">Join your friend</h2><p>You’ll drive the blue car.</p></div>${pitButton('join', 'Join race')}`,
@@ -185,11 +190,12 @@ export class Garage {
     this.seat = seat
     this.title = track
     this.url =
-      location.origin + '/' + (location.search === '?night=1' ? location.search : '') + '#race=' + id
+      location.origin + invitePath + (location.search === '?night=1' ? location.search : '') + '#race=' + id
     try {
       sessionStorage.setItem(key(id), ticket)
     } catch {}
     if (location.href !== this.url) history.replaceState({ privateRace: true }, '', this.url)
+    showCard(inviteCard)
   }
   lobby(state: Status) {
     const host = this.seat === 0
@@ -255,6 +261,7 @@ export class Garage {
     const button = this.button('copy')!
     try {
       await navigator.clipboard.writeText(this.url)
+      capture('multiplayer_invite_copied', { race_mode: 'multiplayer', player_role: 'host' })
       button.textContent = 'Copied'
       clearTimeout(this.copied)
       this.copied = window.setTimeout(() => (button.textContent = 'Copy link'), 1900)

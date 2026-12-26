@@ -971,6 +971,7 @@ export function startGame(landing: () => void, physical: Set<string>) {
       status.friend = {
         seat: match.seat,
         lead: match.lead,
+        gapMs: match.gapMs,
         hidden: friend.hideHud,
         warning: friend.warning,
         cover: match.cover,

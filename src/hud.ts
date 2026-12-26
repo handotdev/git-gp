@@ -58,7 +58,15 @@ export type Status = {
   ghostName?: string
   recordTime?: number
   live?: boolean
-  friend?: { seat: 0 | 1; lead: number; hidden: boolean; warning: string; waiting: boolean; cover: number }
+  friend?: {
+    seat: 0 | 1
+    lead: number
+    gapMs?: number
+    hidden: boolean
+    warning: string
+    waiting: boolean
+    cover: number
+  }
   badge?: string
   history?: Replay
   reduced: boolean
@@ -425,9 +433,9 @@ export class Hud {
         ? 'FINISHED'
         : duel.lead === 0
           ? 'SIDE BY SIDE'
-          : (duel.lead > 0 ? 'P1  +' : 'P2  −') +
-            Math.abs(duel.lead).toFixed(Math.abs(duel.lead) < 100 ? 1 : 0) +
-            ' M'
+          : duel.lead > 0
+            ? 'P1'
+            : 'P2'
       : st.view === 'watch'
         ? st.ghostName === 'CPU'
           ? 'CPU  /  REPLAY'
@@ -456,7 +464,32 @@ export class Hud {
       : st.recordTime && st.gap !== undefined
         ? TODAYS_RECORD.toUpperCase() + '  ' + time(st.recordTime)
         : timeLabel
-    this.text(detail, xx, yy + tsize * 0.75, small ? 10 : 12, light, 'left', mono, 500, tsize * 3.96 - 5)
+    const row = yy + tsize * 0.75,
+      labelSize = small ? 10 : 12,
+      labelWidth = tsize * 3.96 - 5
+    this.text(detail, xx, row, labelSize, light, 'left', mono, 500, labelWidth)
+    if (duel && !duel.waiting && duel.lead !== 0 && !st.capture) {
+      const distance = Math.abs(duel.lead)
+      const metres = distance.toFixed(distance < 10 ? 1 : 0) + 'm'
+      this.text(metres, xx + labelWidth, row, labelSize, light, 'right', mono, 500)
+      if (duel.gapMs !== undefined) {
+        const color = duel.gapMs < 0 ? acid : '#ffb399'
+        const size = Math.min(labelSize * 1.3, tsize * 0.39)
+        // Leave room for five fixed-width characters on the right so a
+        // change in the metre count never moves or rescales the split.
+        this.text(
+          gap(duel.gapMs) + 's',
+          xx + labelSize * 2,
+          row,
+          size,
+          color,
+          'left',
+          mono,
+          600,
+          labelWidth - labelSize * 5.5,
+        )
+      }
+    }
     if (st.gap !== undefined) {
       const delta = st.gap,
         txt = gap(delta),

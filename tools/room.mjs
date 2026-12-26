@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { drivers } from './two-drivers.mjs'
 import { demo } from '../src/calendar.ts'
+import { homeCard, inviteCard, invitePath } from '../src/cards.ts'
 import { browser, base } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { mkdir } from 'node:fs/promises'
@@ -122,6 +123,8 @@ async function invitations() {
   assert.equal(await a.inputValue('#user'), 'sample')
   assert(await a.locator('#solo button:focus').count())
   const link = await host()
+  assert.equal(new URL(link).pathname, invitePath)
+  assert.equal(await a.title(), inviteCard.title)
   release()
   await a.evaluate(() => document.querySelector('#solo').requestSubmit())
   assert.equal(await a.locator('[data-pit=audio]').getAttribute('aria-pressed'), 'false')
@@ -147,6 +150,8 @@ async function invitations() {
   }
   await c.goto(link)
   await c.waitForSelector('[data-pit=join]')
+  assert.equal(await c.title(), inviteCard.title)
+  assert.equal(await c.locator('meta[name=description]').getAttribute('content'), inviteCard.description)
   assert.deepEqual(opened, [[0], []])
   assert.equal(await a.locator('.pit-state.online').count(), 1)
   await a.reload()
@@ -206,6 +211,8 @@ async function invitations() {
   assert.deepEqual(opened[1], [1, 1])
   await a.keyboard.press('Escape')
   assert.equal(await a.locator('dialog').count(), 0)
+  assert.equal(await a.title(), homeCard.title)
+  assert.equal(await a.locator('meta[name=description]').getAttribute('content'), homeCard.description)
   assert(
     (await a.locator('.home [data-do=example]:focus').count()) || (await a.locator('#user:focus').count()),
   )
@@ -215,6 +222,11 @@ async function invitations() {
   await third.waitForSelector('dialog:has-text("expired")')
   await third.goto(base + '/#race=bad')
   await third.waitForSelector('dialog:has-text("Invite unavailable")')
+  await third.goto(base + invitePath)
+  await third.waitForSelector('dialog:has-text("Invite unavailable")')
+  await third.goto(base + '/' + new URL(link).hash)
+  await third.waitForSelector('[data-pit=join]')
+  assert.equal(await third.title(), inviteCard.title)
   await third.close()
   await close()
   console.log(

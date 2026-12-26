@@ -63,6 +63,7 @@ export type Status = {
   t: 'status'
   r: number
   phase: Phase
+  rematch?: boolean
   armed: boolean
   connected: Two<boolean>
   prepared: Two<boolean>
@@ -90,6 +91,8 @@ export type Frame = {
   r: number
   now: number
   tick: number
+  // Red's elapsed time minus Blue's at the trailing car's station.
+  gapMs?: number
   cars: Two<number[]>
   touch: Match['touch']
   rub: number
@@ -101,6 +104,8 @@ export type WireMessage =
   Welcome | Frame | Status | Patch | { t: 'pong'; now: number; stamp: number } | { t: 'error'; why: string }
 
 const fields = [...Object.keys(start()), 'bump'] as (keyof Car)[]
+const finishIndex = fields.indexOf('finish')
+export const packedFinish = (v: number[]) => v[finishIndex]
 export const packCar = (c: Car) => fields.map((k) => Number(c[k] ?? 0))
 export function unpackCar(v: number[]): Car {
   const c: Car = start()
@@ -162,6 +167,41 @@ export function fresh(): Two<Command> {
   ]
 }
 
+// The owner records just the centreline distance at each confirmed tick.
+// Forward steps are indexed by their starting station. After reversing or
+// recovering, a new crossing supersedes the earlier one at that station.
+export class PassageTimes {
+  private positions = [0]
+  private forward: number[] = []
+  record(s: number) {
+    const i = this.positions.length - 1
+    const start = this.positions[i]
+    if (s > start) {
+      while (this.forward.length && this.positions[this.forward.at(-1)!] >= start) this.forward.pop()
+      this.forward.push(i)
+    }
+    this.positions.push(s)
+  }
+  at(s: number, finish = 0) {
+    let lo = 0,
+      hi = this.forward.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (this.positions[this.forward[mid]] <= s) lo = mid + 1
+      else hi = mid
+    }
+    if (!lo) return
+    const i = this.forward[lo - 1]
+    const a = this.positions[i],
+      b = this.positions[i + 1]
+    if (s > b) return
+    const start = i * TICK_MS
+    // The timing beam can be crossed partway through the last tick.
+    const end = finish && b === this.positions.at(-1) ? finish : (i + 1) * TICK_MS
+    return start + ((s - a) / (b - a)) * (end - start)
+  }
+}
+
 export class Authority {
   track: Course
   match: Match
@@ -169,6 +209,7 @@ export class Authority {
   queue: Two<Command[]> = [[], []]
   last = fresh()
   firstFinish = 0
+  private passages = [new PassageTimes(), new PassageTimes()]
   constructor(t: Course, round: number) {
     this.track = t
     this.match = grid(round)
@@ -237,6 +278,7 @@ export class Authority {
     while (m.tick < target) {
       const touch = m.touch
       const packed = simulate(m, this.track, this.last, this.queue)
+      for (const i of seats) this.passages[i].record(m.cars[i].s)
       record?.(packed)
       // A burst can span two separate knocks. Preserve the first one.
       if (touch !== m.touch && m.tick < target) impact?.()
@@ -248,6 +290,18 @@ export class Authority {
     }
     if (m.tick === RACE_LIMIT) return result(m, 'timeout')
   }
+  private gapMs() {
+    const { cars, tick } = this.match
+    const [red, blue] = cars
+    if (red.finish && blue.finish) return red.finish - blue.finish
+    if (red.s === blue.s) return 0
+    const leader = red.s > blue.s ? 0 : 1
+    const station = cars[1 - leader].s
+    if (station < 0) return
+    const crossed = this.passages[leader].at(station, cars[leader].finish)
+    if (crossed === undefined) return
+    return (leader ? 1 : -1) * Math.round(tick * TICK_MS - crossed)
+  }
   frame(now: number): Frame {
     const m = this.match
     return {
@@ -255,6 +309,7 @@ export class Authority {
       r: this.round,
       now,
       tick: m.tick,
+      gapMs: this.gapMs(),
       cars: [packCar(m.cars[0]), packCar(m.cars[1])],
       touch: m.touch,
       rub: m.rub,

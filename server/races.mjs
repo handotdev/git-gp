@@ -45,6 +45,7 @@ function status(r, now) {
     r: r.a.round,
     now,
     phase: r.phase,
+    rematch: r.rematch,
     armed: r.lit.every(Boolean),
     connected: r.clients.map(Boolean),
     prepared: r.prepared,
@@ -60,6 +61,9 @@ function snapshot(r, now, critical = false) {
   all(r, r.a.frame(now), !critical)
 }
 function launch(r, now, rematch = false) {
+  // Interrupted countdowns also advance the packet epoch. Only a second
+  // race after a result is a rematch, even if its countdown gets reset.
+  if (rematch) r.rematch = true
   r.expires = r.created + lifetime
   r.phase = 'grid'
   r.lit = both()

@@ -17,6 +17,8 @@
       "source": "/_gp-pitwall/:path(.*)",
       "destination": "https://us.i.posthog.com/:path"
     },
+    { "source": "/race/join", "destination": "/invite.html" },
+    { "source": "/race/join/", "destination": "/invite.html" },
     { "source": "/:username([A-Za-z0-9][A-Za-z0-9-]{0,38})", "destination": "/index.html" },
     { "source": "/:username([A-Za-z0-9][A-Za-z0-9-]{0,38})/", "destination": "/index.html" }
   ],

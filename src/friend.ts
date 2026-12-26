@@ -1,4 +1,5 @@
 import { type Year, year } from './calendar.ts'
+import { capture, type FriendRound } from './analytics.ts'
 import { course, type Course } from './course.ts'
 import { idle, time, type Input } from './drive.ts'
 import { type Seat } from './contact.ts'
@@ -14,6 +15,8 @@ import {
   RACE_LIMIT,
   raceYear,
   signature,
+  packedFinish,
+  unpackCar,
   REJOIN,
   type WireMessage,
   type Welcome,
@@ -109,6 +112,16 @@ export class Friend {
   }
   private fail(id: string, detail?: string) {
     if (this.ended) return
+    if (!this.panel.ticket) {
+      capture('multiplayer_room_failed', {
+        race_mode: 'multiplayer',
+        player_role: this.panel.id ? 'guest' : 'host',
+        failure_reason:
+          id === 'expired' || id === 'full' || id === 'calendar' || id === 'version' || id === 'busy'
+            ? id
+            : 'connection',
+      })
+    }
     this.close()
     this.hooks.stop()
     if (this.state?.outcome && (id === 'left' || id === 'expired' || id === 'connection')) {
@@ -224,6 +237,13 @@ export class Friend {
   private assign(m: Welcome) {
     const t = this.course ?? course(raceYear(m.date))
     if (m.tag !== signature(t)) return this.fail('version')
+    if (!this.panel.ticket) {
+      capture(m.seat === 0 ? 'multiplayer_room_created' : 'multiplayer_joined', {
+        race_mode: 'multiplayer',
+        player_role: m.seat === 0 ? 'host' : 'guest',
+        track_type: t.cal.data.origin,
+      })
+    }
     this.ticket = m
     this.sequence = m.seq
     this.connected = true
@@ -283,6 +303,14 @@ export class Friend {
       this.send({ t: 'wait', r: this.state.r })
     }
   }
+  private details(state: Status): FriendRound {
+    return {
+      race_mode: 'multiplayer',
+      player_role: this.panel.seat === 0 ? 'host' : 'guest',
+      track_type: this.course!.cal.data.origin,
+      round_type: state.rematch ? 'rematch' : 'first',
+    }
+  }
   private receive(m: WireMessage) {
     switch (m.t) {
       case 'seat':
@@ -299,6 +327,11 @@ export class Friend {
         return
       case 'status':
         if (m.r < (this.state?.r ?? 0) || !this.course) return
+        // Count confirmed transitions, never an initial snapshot on reload.
+        if (this.state?.phase === 'grid' && m.phase === 'race')
+          capture('race_started', { ...this.details(m), restart: false, ghost_visible: false })
+        if (this.state?.phase === 'race' && m.outcome && this.panel.seat === 0)
+          capture('multiplayer_round_ended', { ...this.details(m), end_reason: m.outcome.why })
         if (!this.sim || this.sim.round !== m.r) {
           this.sim = new Prediction(this.course, this.panel.seat, m.r, this.sequence)
           this.sequence = 0
@@ -307,10 +340,28 @@ export class Friend {
         this.prepare()
         this.update()
         return
-      case 'frame':
       case 'input':
-        this.sim?.receive(m)
-        if (m.t === 'frame' && this.sim && !this.sim.coasting) this.disconnected = false
+        return this.sim?.receive(m)
+      case 'frame': {
+        if (!this.sim || !this.state) return
+        const previous = this.sim.base
+        this.sim.receive(m)
+        if (this.sim.base !== m) return
+        if (!this.sim.coasting) this.disconnected = false
+        // The first finisher can leave before the other driver crosses.
+        // Record each driver's official crossing, never a predicted time.
+        const seat = this.panel.seat
+        if (previous && packedFinish(m.cars[seat]) && !packedFinish(previous.cars[seat])) {
+          const car = unpackCar(m.cars[seat])
+          capture('race_finished', {
+            ...this.details(this.state),
+            lap_time_ms: car.finish,
+            personal_best: false,
+            wall_hits: car.hits,
+            boosts: car.boosts,
+          })
+        }
+      }
     }
   }
   private update() {

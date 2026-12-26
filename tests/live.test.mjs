@@ -264,6 +264,11 @@ test('authoritative clocks, finish through disconnection, trace replay and remat
   const outcomes = await Promise.all(players.map((p) => p.get('status', (m) => m.phase === 'result')))
   assert.deepEqual(outcomes[0].outcome, outcomes[1].outcome)
   assert(outcomes[0].outcome.times.every(Boolean))
+  const [red, blue] = outcomes[0].outcome.times
+  for (const player of players) {
+    const final = await player.get('frame', (m) => m.tick === r.a.match.tick)
+    assert.equal(final.gapMs, red - blue)
+  }
   const trace = f.traces[0],
     m = grid(),
     uncoupled = grid()
@@ -281,6 +286,8 @@ test('authoritative clocks, finish through disconnection, trace replay and remat
     await b.get('status', (s) => s.again[0] && s.r === round - 1)
     b.send({ t: 'again', r: round - 1 })
     const status = await a.get('status', (s) => s.r === round && s.phase === 'grid')
+    assert.equal(status.rematch, true)
+    assert.equal((await a.get('frame', (m) => m.r === round && !m.tick)).gapMs, 0)
     assert.equal(r.a.match.tick, 0)
     assert.equal(status.duration - (status.launch - status.now), 4000)
     assert(status.launch - status.now >= 5230 && status.launch - status.now <= 7040)
@@ -333,6 +340,7 @@ test('hiding during the lights disarms the start and old controls cannot launch 
   a.send({ t: 'i', r: 0, commands: [[2, 1, 23]] })
   await f.advance(275)
   const second = await f.start([a, b], pause.r)
+  assert(!second.rematch, 'a cancelled countdown is still the first race')
   assert(second.launch > first.launch - 1900)
   await f.advance(275)
   assert(r.a.match.tick > 0)

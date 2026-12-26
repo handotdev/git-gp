@@ -1,14 +1,25 @@
 import type { Year } from './calendar.ts'
+import { isInvitePath } from './cards.ts'
 
 type Track = { track_type: Year['origin'] }
 export type RaceDetails = Track & {
   race_mode: 'solo' | 'daily' | 'challenge' | 'home_away' | 'live'
 }
+type Multiplayer = { race_mode: 'multiplayer'; player_role: 'host' | 'guest' }
+export type FriendRound = Multiplayer & Track & { round_type: 'first' | 'rematch' }
 type Events = {
   track_requested: Track
   track_load_failed: Track
-  race_started: RaceDetails & { restart: boolean; ghost_visible: boolean }
-  race_finished: RaceDetails & {
+  multiplayer_room_created: Multiplayer & Track
+  multiplayer_invite_copied: Multiplayer
+  multiplayer_invite_opened: Multiplayer
+  multiplayer_joined: Multiplayer & Track
+  multiplayer_room_failed: Multiplayer & {
+    failure_reason: 'full' | 'expired' | 'version' | 'calendar' | 'busy' | 'connection'
+  }
+  multiplayer_round_ended: FriendRound & { end_reason: 'finish' | 'timeout' | 'left' }
+  race_started: (RaceDetails | FriendRound) & { restart: boolean; ghost_visible: boolean }
+  race_finished: (RaceDetails | FriendRound) & {
     lap_time_ms: number
     personal_best: boolean
     wall_hits: number
@@ -25,8 +36,8 @@ type Events = {
 // Classify the landing URL before the game replaces it with a track or replay.
 // A path segment can be a GitHub login and a fragment can contain a whole race.
 export function entryPath({ pathname, hash, searchParams }: URL) {
+  if (hash.startsWith('#room=') || hash.startsWith('#race=') || isInvitePath(pathname)) return '/room'
   if (hash.startsWith('#world=') || pathname !== '/') return '/:username'
-  if (hash.startsWith('#room=') || hash.startsWith('#race=')) return '/room'
   if (hash.startsWith('#gp=')) return '/challenge'
   if (/^#(record|finish)=/.test(hash)) return '/results'
   if (hash || searchParams.has('film') || searchParams.has('reel')) return '/replay'

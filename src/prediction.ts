@@ -204,6 +204,14 @@ export class Prediction {
   get rival() {
     return this.cars[this.other]
   }
+  get gapMs() {
+    const frame = this.base
+    if (frame?.gapMs === undefined || this.coasting || this.predicted.tick - frame.tick > 42) return
+    const delta = this.seat === 0 ? frame.gapMs : -frame.gapMs
+    // A predicted pass can precede the next confirmed frame. Never show
+    // the previous leader's advantage beside the new leader's position.
+    if (this.lead * delta < 0) return delta
+  }
   // Only the server can sustain a scrape. Let pressure drop if a new
   // packet is late instead of looping a hit or a stale contact forever.
   get rubbing() {

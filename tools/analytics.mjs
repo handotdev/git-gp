@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createServer as viteServer } from 'vite'
 import { demo, raceDay } from '../src/calendar.ts'
 import { dailyTrack } from '../src/course.ts'
+import { installRaces } from '../server/races.mjs'
 import { browser } from './browser.mjs'
 
 const events = []
@@ -36,6 +37,10 @@ const server = createServer(async (req, res) => {
   res.end('{"status":1}')
 }).listen(0, '127.0.0.1')
 await once(server, 'listening')
+const rooms = installRaces(server)
+server.on('upgrade', (req, socket, head) => {
+  if (req.url === '/api/race') rooms.upgrade(req, socket, head)
+})
 const base = 'http://127.0.0.1:' + server.address().port
 // Exercise the Vercel branch with the existing direct host still configured.
 process.env.VERCEL = '1'
@@ -45,6 +50,8 @@ const vite = await viteServer({
   define: {
     'import.meta.env.VITE_POSTHOG_TOKEN': JSON.stringify(token),
     'import.meta.env.VITE_POSTHOG_HOST': JSON.stringify('https://us.i.posthog.com'),
+    'import.meta.env.VITE_ROOM_URL': "''",
+    'import.meta.env.GP_MANAGED_ROOMS': false,
   },
 })
 const b = await browser()
@@ -89,6 +96,88 @@ async function page() {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })
   })
   return p
+}
+
+async function multiplayer() {
+  const host = await page()
+  const guest = await page()
+  const initial = named('multiplayer_invite_opened').length
+  const starts = named('race_started').length
+  const finishes = named('race_finished').length
+  await host.route('**/api/calendar', (r) => r.fulfill({ json: track }))
+  await host.goto(base)
+  await host.locator('.player-choice label').nth(1).click()
+  await host.fill('#user', track.handle)
+  await host.click('#solo button')
+  const invite = await host.locator('dialog input').inputValue()
+  assert.equal(new URL(invite).pathname, '/race/join')
+  await host.click('[data-pit=copy]')
+  await guest.goto(invite)
+  await guest.waitForSelector('[data-pit=join]')
+  assert.equal((await received('multiplayer_room_created')).track_type, 'github')
+  assert.equal((await received('multiplayer_invite_copied')).player_role, 'host')
+  assert.equal((await received('multiplayer_invite_opened', initial + 1)).$pathname, '/room')
+  assert.equal(named('multiplayer_joined').length, 0)
+  await guest.click('[data-pit=join]')
+  await host.waitForSelector('[data-pit=ready]:enabled')
+  const [room] = rooms.pool.values()
+  secrets.push(room.id, ...room.keys)
+  assert.equal((await received('multiplayer_joined')).player_role, 'guest')
+  // Interrupt the first grid. Even though the packet epoch changes, the
+  // next launch still counts as a first race and only one start per seat.
+  await host.click('[data-pit=ready]:enabled')
+  await guest.waitForFunction(() => gp.friend.state.phase === 'grid')
+  await guest.reload()
+  await guest.waitForFunction(() => window.gp?.friend?.state?.ready[1])
+  await host.click('[data-pit=ready]:enabled')
+  for (const round of ['first', 'rematch']) {
+    const second = round === 'rematch'
+    if (second) await Promise.all([host, guest].map((p) => p.click('[data-pit=again]:enabled')))
+    await host.waitForFunction(() => gp.friend.state.phase === 'race' && gp.friend.sim.base?.tick > 8)
+    const n = second ? 4 : 2
+    await received('race_started', starts + n)
+    // On this isolated server only, drive the last few centimetres. Both
+    // browsers still see real frames and the official finish from the room.
+    for (const [i, car] of room.a.match.cars.entries()) {
+      Object.assign(car, { s: room.a.track.length - 0.1, v: 35, u: i ? 3 : -3 })
+      await received('race_finished', finishes + n - 1 + i)
+      const finish = named('race_finished').at(-1).properties
+      assert.equal(finish.player_role, i ? 'guest' : 'host')
+      assert.equal(finish.lap_time_ms, car.finish)
+    }
+    const end = await received('multiplayer_round_ended', n / 2)
+    assert.equal(end.player_role, 'host')
+    assert.equal(end.end_reason, 'finish')
+    assert.equal(end.round_type, round)
+    for (const event of ['race_started', 'race_finished']) {
+      const pair = named(event)
+        .slice(-2)
+        .map((e) => e.properties)
+      assert.deepEqual(pair.map((p) => p.player_role).sort(), ['guest', 'host'])
+      for (const props of pair) {
+        assert.equal(props.race_mode, 'multiplayer')
+        assert.equal(props.track_type, 'github')
+        assert.equal(props.round_type, round)
+      }
+    }
+  }
+  // A restored result is not another finish or another invite open.
+  await host.reload()
+  await host.waitForSelector('dialog[data-page=result]')
+  await Promise.all(
+    [host, guest].map(async (p) => {
+      await p.unrouteAll()
+      await p.context().unrouteAll()
+      await p.goto(base + '/done')
+      await p.close()
+    }),
+  )
+  assert.equal(named('multiplayer_room_created').length, 1)
+  assert.equal(named('multiplayer_invite_opened').length, initial + 1)
+  assert.equal(named('multiplayer_joined').length, 1)
+  assert.equal(named('multiplayer_round_ended').length, 2)
+  assert.equal(named('race_started').length, starts + 4)
+  assert.equal(named('race_finished').length, finishes + 4)
 }
 
 try {
@@ -152,11 +241,15 @@ try {
   await guest.goto(base + '/#race=' + privateInvite)
   await guest.waitForSelector('[data-pit=join]')
   assert.equal((await received('$pageview', 4)).$pathname, '/room')
+  await guest.click('[data-pit=join]')
+  assert.equal((await received('multiplayer_room_failed')).failure_reason, 'expired')
   await guest.unrouteAll()
   await guest.context().unrouteAll()
   await guest.goto(base + '/done')
   await received('$pageleave', 4)
   await guest.close()
+
+  await multiplayer()
 
   const blocked = await page()
   await blocked.route('**/src/posthog.ts*', (r) => r.abort())
@@ -175,13 +268,20 @@ try {
     }, key)
     await optedOut.goto(base)
     await optedOut.waitForFunction(() => window.gp)
+    await optedOut.goto(base + '/race/join#race=' + privateInvite)
+    await optedOut.click('[data-pit=join]')
+    await optedOut.waitForSelector('dialog[data-page=error]')
     await optedOut.close()
   }
   assert.equal(events.length, total)
   assert.deepEqual(errors, [])
   const payload = JSON.stringify(events)
   for (const secret of secrets) assert(!payload.includes(secret), 'Private data in analytics')
-  for (const { properties } of events) {
+  for (const { event, properties } of events) {
+    if (event.startsWith('multiplayer_')) {
+      assert.equal(properties.race_mode, 'multiplayer')
+      assert(['host', 'guest'].includes(properties.player_role))
+    }
     assert.equal(properties.$process_person_profile, false)
     assert.equal(properties.$current_url, base + properties.$pathname)
     assert(['/', '/:username', '/results', '/room'].includes(properties.$pathname))
